@@ -25,7 +25,15 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
 }));
 
-app.use(express.json());
+// Basic Security Headers
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
+app.use(express.json({ limit: '1mb' }));
 
 // Static Public & Dist Assets (Dist first for compiled bundles)
 const clientDistPath = path.resolve(__dirname, '../../client/dist');
@@ -41,24 +49,26 @@ if (fs.existsSync(clientPublicPath)) {
 
 // Health & Info Endpoint
 app.get('/api/health', async (req, res) => {
-  let dbStatus = Boolean(process.env.PG_HOST && process.env.PG_PASSWORD);
+  let dbConnected = false;
   try {
     const dbTest = await pool.query('SELECT 1');
     if (dbTest && dbTest.rows) {
-      dbStatus = true;
+      dbConnected = true;
     }
-  } catch (err) {
-    dbStatus = Boolean(process.env.PG_HOST && process.env.PG_PASSWORD);
+  } catch {
+    dbConnected = false;
   }
+
+  const keyId = process.env.RAZORPAY_KEY_ID || '';
 
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
     database: {
       provider: 'Supabase PostgreSQL',
-      host: process.env.PG_HOST || 'db.maquznfqgsyjkxxrcrjx.supabase.co',
-      connected: dbStatus,
-      mode: dbStatus ? 'live_supabase_postgresql' : 'in_memory_fallback'
+      configured: Boolean(process.env.PG_HOST && process.env.PG_PASSWORD),
+      connected: dbConnected,
+      mode: dbConnected ? 'live_supabase_postgresql' : 'in_memory_fallback'
     },
     auth: {
       provider: 'JWT + Supabase PostgreSQL',
@@ -66,9 +76,8 @@ app.get('/api/health', async (req, res) => {
     },
     paymentGateway: {
       provider: 'Razorpay',
-      ready: true,
-      testKeyId: process.env.RAZORPAY_KEY_ID || 'rzp_test_TtQD9j8rwIQeBw',
-      mode: 'test_sandbox'
+      ready: Boolean(keyId && process.env.RAZORPAY_KEY_SECRET),
+      mode: keyId.startsWith('rzp_test_') ? 'test_sandbox' : (keyId ? 'live' : 'unconfigured')
     }
   });
 });

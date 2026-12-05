@@ -1,93 +1,161 @@
 import React, { useState, useEffect } from 'react';
 import { useShop } from '../context/ShopContext';
-import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Sparkles, ArrowRight } from 'lucide-react';
 
-const bannerData = [
+const HERO_SLIDES = [
   {
     id: 1,
-    subtitle: 'Great Indian Festive Sale',
-    title: "Women's & Men's Latest Trends",
-    price: '₹499',
+    tag: 'Great Indian Vibe Sale',
+    title: 'Upgrade Your Wardrobe & Daily Style',
+    subtitle: 'Up to 60% Off on Fashion, Jackets, Kurtas & Footwear • Express Delivery in Jalgaon',
+    cta: 'Shop Fashion',
+    targetCategory: 'fashion',
     image: '/assets/images/banner-1.jpg'
   },
   {
     id: 2,
-    subtitle: 'Vibe Premium Premiere',
-    title: 'Designer Sunglasses & Smartwatches',
-    price: '₹799',
+    tag: 'Electronics & Wearables Carnival',
+    title: 'Smartwatches, Audio & Tech Essentials',
+    subtitle: 'AMOLED Bluetooth Calling Smartwatches & Accessories Starting ₹799',
+    cta: 'Shop Electronics',
+    targetCategory: 'electronics',
     image: '/assets/images/banner-2.jpg'
   },
   {
     id: 3,
-    subtitle: 'Flash Value Dhamaka',
-    title: 'Casual Streetwear & Footwear',
-    price: '₹349',
+    tag: 'Blockbuster Super Value',
+    title: 'Festive Deals Across Top Categories',
+    subtitle: 'Instant UPI & Razorpay Bank Discounts • Easy 7-Day Returns',
+    cta: "Explore Today's Deals",
+    targetPage: 'deals',
     image: '/assets/images/banner-3.jpg'
+  },
+  {
+    id: 4,
+    tag: 'Beauty, Grooming & Luxury Fragrances',
+    title: 'Curated Self-Care & Signature Perfumes',
+    subtitle: 'Ayurvedic Hair Care & Artisanal Eau De Parfum Starting ₹399',
+    cta: 'Shop Beauty',
+    targetCategory: 'beauty',
+    image: '/assets/images/cta-banner.jpg'
   }
 ];
 
 export const Banner = () => {
-  const { setActivePage } = useShop();
+  const { setSelectedCategory, setActivePage } = useShop();
   const [currentSlide, setCurrentSlide] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
 
   useEffect(() => {
+    if (isPaused) return;
     const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % bannerData.length);
+      setCurrentSlide((prev) => (prev + 1) % HERO_SLIDES.length);
     }, 5000);
     return () => clearInterval(timer);
-  }, []);
+  }, [isPaused]);
 
-  const nextSlide = () => setCurrentSlide((prev) => (prev + 1) % bannerData.length);
-  const prevSlide = () => setCurrentSlide((prev) => (prev - 1 + bannerData.length) % bannerData.length);
+  const nextSlide = () => setCurrentSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+  const prevSlide = () => setCurrentSlide((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length);
+
+  const handleSlideCta = (slide) => {
+    if (slide.targetPage) {
+      setActivePage(slide.targetPage);
+      return;
+    }
+    setSelectedCategory(slide.targetCategory || 'all');
+    setActivePage('home');
+    setTimeout(() => {
+      const target = document.getElementById('best-sellers-section');
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
 
   return (
-    <div className="banner">
-      <div className="banner-fluid-wrapper">
-        <div className="slider-container has-scrollbar">
-          {bannerData.map((item, index) => (
-            <div
-              key={item.id}
-              className={`slider-item ${index === currentSlide ? 'active' : ''}`}
-              style={{ display: index === currentSlide ? 'block' : 'none' }}
-            >
-              <img
-                src={item.image}
-                alt={item.title}
-                className="banner-img"
-              />
+    <section
+      className="vb-hero-section"
+      aria-label="Featured Promotions"
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
+    >
+      <div className="vb-hero-slider">
+        {HERO_SLIDES.map((slide, index) => (
+          <div
+            key={slide.id}
+            className={`vb-hero-slide ${index === currentSlide ? 'is-active' : ''}`}
+            aria-hidden={index !== currentSlide}
+          >
+            <img
+              src={slide.image}
+              alt={slide.title}
+              className="vb-hero-img"
+            />
+            <div className="vb-hero-scrim" />
 
-              <div className="banner-content">
-                <p className="banner-subtitle">
-                  <Sparkles size={14} style={{ display: 'inline', marginRight: 4 }} />
-                  {item.subtitle}
-                </p>
-                <h2 className="banner-title">{item.title}</h2>
-                <p className="banner-text">
-                  starting from <b>{item.price}</b>
-                </p>
+            <div className="vb-hero-content">
+              <span className="vb-hero-badge">
+                <Sparkles size={13} />
+                {slide.tag}
+              </span>
+              <h1 className="vb-hero-title">{slide.title}</h1>
+              <p className="vb-hero-subtitle">{slide.subtitle}</p>
+              <div className="vb-hero-cta-row">
                 <button
+                  type="button"
+                  className="vb-hero-cta"
+                  onClick={() => handleSlideCta(slide)}
+                >
+                  <span>{slide.cta}</span>
+                  <ArrowRight size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="vb-hero-cta-secondary"
                   onClick={() => {
-                    const el = document.getElementById('products-section');
+                    const el = document.getElementById('todays-deals-section');
                     if (el) el.scrollIntoView({ behavior: 'smooth' });
                   }}
-                  className="banner-btn"
                 >
                   Shop Now
                 </button>
               </div>
             </div>
-          ))}
-
-          <div className="banner-nav">
-            <button className="banner-nav-btn prev" onClick={prevSlide} aria-label="Previous Banner">
-              <ChevronLeft size={20} />
-            </button>
-            <button className="banner-nav-btn next" onClick={nextSlide} aria-label="Next Banner">
-              <ChevronRight size={20} />
-            </button>
           </div>
+        ))}
+
+        {/* Previous / Next Controls */}
+        <button
+          type="button"
+          className="vb-hero-arrow vb-hero-arrow--prev"
+          onClick={prevSlide}
+          aria-label="Previous promotional slide"
+        >
+          <ChevronLeft size={26} />
+        </button>
+
+        <button
+          type="button"
+          className="vb-hero-arrow vb-hero-arrow--next"
+          onClick={nextSlide}
+          aria-label="Next promotional slide"
+        >
+          <ChevronRight size={26} />
+        </button>
+
+        {/* Indicators */}
+        <div className="vb-hero-dots" role="tablist" aria-label="Slide selector">
+          {HERO_SLIDES.map((slide, idx) => (
+            <button
+              key={slide.id}
+              type="button"
+              role="tab"
+              aria-selected={idx === currentSlide}
+              aria-label={`Go to slide ${idx + 1}`}
+              className={`vb-hero-dot ${idx === currentSlide ? 'active' : ''}`}
+              onClick={() => setCurrentSlide(idx)}
+            />
+          ))}
         </div>
       </div>
-    </div>
+    </section>
   );
 };

@@ -100,7 +100,7 @@ CREATE TABLE IF NOT EXISTS blogs (
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- 8. Orders Table (With Accept / Reject Order Tracking)
+-- 8. Orders Table (With Accept / Reject Order Tracking & Payment Verification)
 CREATE TABLE IF NOT EXISTS orders (
   id VARCHAR(64) PRIMARY KEY,
   user_id INT REFERENCES users(id) ON DELETE SET NULL,
@@ -111,17 +111,25 @@ CREATE TABLE IF NOT EXISTS orders (
   total_amount DECIMAL(10, 2) NOT NULL,
   payment_method VARCHAR(50) DEFAULT 'razorpay',
   payment_status VARCHAR(50) DEFAULT 'pending',
-  order_status VARCHAR(50) DEFAULT 'pending', -- 'pending' | 'accepted' | 'rejected' | 'processing' | 'shipped' | 'delivered'
+  payment_id VARCHAR(128),
+  razorpay_order_id VARCHAR(128),
+  order_status VARCHAR(50) DEFAULT 'pending', -- 'pending' | 'accepted' | 'rejected' | 'processing' | 'shipped' | 'delivered' | 'cancelled'
   admin_notes TEXT,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- If orders table already exists in Supabase, ensure admin_notes column exists:
+-- If orders table already exists in Supabase, ensure required columns exist:
 DO $$ 
 BEGIN 
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'orders' AND column_name = 'admin_notes') THEN 
     ALTER TABLE orders ADD COLUMN admin_notes TEXT; 
-  END IF; 
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'orders' AND column_name = 'payment_id') THEN 
+    ALTER TABLE orders ADD COLUMN payment_id VARCHAR(128); 
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'orders' AND column_name = 'razorpay_order_id') THEN 
+    ALTER TABLE orders ADD COLUMN razorpay_order_id VARCHAR(128); 
+  END IF;
 END $$;
 
 -- 9. Order Items Table

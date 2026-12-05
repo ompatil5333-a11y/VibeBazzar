@@ -40,7 +40,8 @@ export const CheckoutModal = () => {
     cartTotal,
     clearCart,
     formatPrice,
-    user
+    user,
+    token
   } = useShop();
 
   const [form, setForm] = useState({
@@ -90,98 +91,34 @@ export const CheckoutModal = () => {
     setTimeout(() => setCopiedId(false), 2000);
   };
 
-  // 1. Instant UPI Payment Processing (Test Mode / Live)
-  const handleUpiPayment = async () => {
-    const cleanUpi = upiId.trim() || 'testuser@okhdfcbank';
+  const authHeaders = () => {
+    const h = { 'Content-Type': 'application/json' };
+    if (token) h['Authorization'] = `Bearer ${token}`;
+    return h;
+  };
 
-    // Step A: Verify UPI in Test Mode via backend endpoint
-    const verifyRes = await fetch('/api/payment/upi/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        upiId: cleanUpi,
-        amount: cartTotal
-      })
-    });
+  // Launch Razorpay Checkout (used for both UPI & Cards/NetBanking with strict server signature verification)
+  const launchRazorpayCheckout = async (preferredMode) => {
+    const cleanUpi = upiId.trim();
+    if (preferredMode === 'upi') {
+      if (!cleanUpi || !/^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/.test(cleanUpi)) {
+        setError('Please enter a valid UPI ID / VPA (e.g., username@okhdfcbank).');
+        return;
+      }
+    }
 
-    const verifyData = await verifyRes.json();
-    if (!verifyRes.ok || !verifyData.success) {
-      setError(verifyData.message || 'UPI Payment verification failed.');
+    const scriptLoaded = await loadRazorpayScript();
+    if (!scriptLoaded || !window.Razorpay) {
+      setError('Unable to load Razorpay Checkout. Please check your connection/adblocker or use Cash on Delivery.');
       return;
     }
 
-    // Step B: Record Final Paid Order into Supabase PostgreSQL
-    const res = await fetch('/api/orders', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        userId: user ? user.id : null,
-        customerName: form.name,
-        customerEmail: form.email,
-        customerPhone: form.phone,
-        shippingAddress: `${form.address}, ${form.city} ${form.zip}`,
-        items: cart,
-        totalAmount: cartTotal,
-        paymentMethod: 'upi',
-        paymentStatus: 'paid',
-        paymentId: verifyData.paymentId
-      })
-    });
-
-    const data = await res.json();
-    if (res.ok && data.success) {
-      setOrderComplete({
-        ...data.order,
-        paymentId: verifyData.paymentId,
-        upiId: cleanUpi
-      });
-      clearCart();
-    } else {
-      setError(data.message || 'Payment authorized but failed to record order.');
-    }
-  };
-
-  // 2. Cash On Delivery Processing
-  const handleCashOnDelivery = async () => {
-    try {
-      const res = await fetch('/api/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: user ? user.id : null,
-          customerName: form.name,
-          customerEmail: form.email,
-          customerPhone: form.phone,
-          shippingAddress: `${form.address}, ${form.city} ${form.zip}`,
-          items: cart,
-          totalAmount: cartTotal,
-          paymentMethod: 'cash_on_delivery',
-          paymentStatus: 'pending'
-        })
-      });
-
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setOrderComplete(data.order);
-        clearCart();
-      } else {
-        setError(data.message || 'Failed to place Cash on Delivery order.');
-      }
-    } catch (err) {
-      setError('Cannot connect to order server: ' + err.message);
-    }
-  };
-
-  // 3. Razorpay Payment Processing (Cards, NetBanking, Wallets)
-  const handleRazorpayPayment = async () => {
-    const scriptLoaded = await loadRazorpayScript();
-
-    // Initialize payment order on backend
+    // Initialize payment order on backend (amount computed server-side from DB prices)
     const orderRes = await fetch('/api/payment/razorpay/create-order', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify({
-        amount: cartTotal,
+        items: cart.map((item) => ({ id: item.id, quantity: item.quantity })),
         currency: 'INR'
       })
     });
@@ -192,66 +129,20 @@ export const CheckoutModal = () => {
       return;
     }
 
-    // Check if test simulation or real Razorpay modal
-    if (!scriptLoaded || orderData.isSimulated || !window.Razorpay) {
-      // Sandbox Test Simulation Fallback
-      try {
-        const verifyRes = await fetch('/api/payment/razorpay/verify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            razorpay_order_id: orderData.orderId,
-            razorpay_payment_id: `pay_test_${Date.now()}`,
-            razorpay_signature: 'simulated_test_sig'
-          })
-        });
-
-        const saveRes = await fetch('/api/orders', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId: user ? user.id : null,
-            customerName: form.name,
-            customerEmail: form.email,
-            customerPhone: form.phone,
-            shippingAddress: `${form.address}, ${form.city} ${form.zip}`,
-            items: cart,
-            totalAmount: cartTotal,
-            paymentMethod: 'razorpay',
-            paymentStatus: 'paid'
-          })
-        });
-
-        const saveData = await saveRes.json();
-        if (saveRes.ok && saveData.success) {
-          setOrderComplete({
-            ...saveData.order,
-            paymentId: `pay_test_${Date.now()}`
-          });
-          clearCart();
-        } else {
-          setError(saveData.message || 'Payment verified but order creation failed.');
-        }
-      } catch (simErr) {
-        setError('Sandbox payment test error: ' + simErr.message);
-      }
-      return;
-    }
-
-    // Launch official Razorpay Checkout Modal (Test Mode)
     const options = {
       key: orderData.keyId,
       amount: orderData.amount,
       currency: orderData.currency || 'INR',
       name: 'Vibe Bazzar',
-      description: 'Order Checkout • Test Mode',
+      description: preferredMode === 'upi' ? 'UPI Checkout • Razorpay Secured' : 'Order Checkout • Razorpay Secured',
       order_id: orderData.orderId,
       image: '/assets/images/logo/favicon.ico',
       prefill: {
         name: form.name,
         email: form.email,
         contact: form.phone,
-        method: 'upi'
+        method: preferredMode === 'upi' ? 'upi' : undefined,
+        vpa: preferredMode === 'upi' ? cleanUpi : undefined
       },
       config: {
         display: {
@@ -272,34 +163,54 @@ export const CheckoutModal = () => {
         }
       },
       theme: {
-        color: '#0071e3'
+        color: preferredMode === 'upi' ? '#5f27cd' : '#0071e3'
       },
       handler: async (response) => {
         try {
-          await fetch('/api/payment/razorpay/verify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature
-            })
-          });
+          const verifyEndpoint = preferredMode === 'upi' ? '/api/payment/upi/verify' : '/api/payment/razorpay/verify';
+          const verifyBody = preferredMode === 'upi'
+            ? {
+                upiId: cleanUpi,
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature
+              }
+            : {
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature
+              };
 
-          // Save final order in database
+          const verifyRes = await fetch(verifyEndpoint, {
+            method: 'POST',
+            headers: authHeaders(),
+            body: JSON.stringify(verifyBody)
+          });
+          const verifyData = await verifyRes.json();
+
+          if (!verifyRes.ok || !verifyData.success) {
+            setError(verifyData.message || 'Payment signature verification failed.');
+            setLoading(false);
+            return;
+          }
+
+          // Record final verified order on backend (backend verifies signature & recalculates total)
           const res = await fetch('/api/orders', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: authHeaders(),
             body: JSON.stringify({
-              userId: user ? user.id : null,
               customerName: form.name,
               customerEmail: form.email,
               customerPhone: form.phone,
               shippingAddress: `${form.address}, ${form.city} ${form.zip}`,
-              items: cart,
-              totalAmount: cartTotal,
-              paymentMethod: 'razorpay',
-              paymentStatus: 'paid'
+              items: cart.map((item) => ({ id: item.id, quantity: item.quantity })),
+              paymentMethod: preferredMode,
+              upiId: preferredMode === 'upi' ? cleanUpi : undefined,
+              paymentVerification: {
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature
+              }
             })
           });
 
@@ -307,7 +218,8 @@ export const CheckoutModal = () => {
           if (res.ok && data.success) {
             setOrderComplete({
               ...data.order,
-              paymentId: response.razorpay_payment_id
+              paymentId: response.razorpay_payment_id,
+              upiId: preferredMode === 'upi' ? cleanUpi : undefined
             });
             clearCart();
           } else {
@@ -315,6 +227,8 @@ export const CheckoutModal = () => {
           }
         } catch (postErr) {
           setError('Payment succeeded but order recording failed: ' + postErr.message);
+        } finally {
+          setLoading(false);
         }
       },
       modal: {
@@ -326,6 +240,44 @@ export const CheckoutModal = () => {
 
     const rzp = new window.Razorpay(options);
     rzp.open();
+  };
+
+  // 1. Instant UPI Payment Processing via Razorpay Checkout
+  const handleUpiPayment = async () => {
+    await launchRazorpayCheckout('upi');
+  };
+
+  // 2. Cash On Delivery Processing
+  const handleCashOnDelivery = async () => {
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          customerName: form.name,
+          customerEmail: form.email,
+          customerPhone: form.phone,
+          shippingAddress: `${form.address}, ${form.city} ${form.zip}`,
+          items: cart.map((item) => ({ id: item.id, quantity: item.quantity })),
+          paymentMethod: 'cash_on_delivery'
+        })
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setOrderComplete(data.order);
+        clearCart();
+      } else {
+        setError(data.message || 'Failed to place Cash on Delivery order.');
+      }
+    } catch (err) {
+      setError('Cannot connect to order server: ' + err.message);
+    }
+  };
+
+  // 3. Razorpay Payment Processing (Cards, NetBanking, Wallets)
+  const handleRazorpayPayment = async () => {
+    await launchRazorpayCheckout('razorpay');
   };
 
   const handleSubmit = async (e) => {

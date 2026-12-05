@@ -29,33 +29,51 @@ import {
 export const AdminPanel = () => {
   const { formatPrice, currencySymbol, setActivePage } = useShop();
 
-  // Admin Authentication State (admin123 / admin123)
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(() => {
+  // Admin Authentication State (Verified via Backend JWT & Admin Role)
+  const [adminToken, setAdminToken] = useState(() => {
     try {
-      return sessionStorage.getItem('vibe_admin_authenticated') === 'true';
+      return sessionStorage.getItem('vibe_admin_token') || null;
     } catch {
-      return false;
+      return null;
     }
   });
+  const isAdminAuthenticated = Boolean(adminToken);
   const [adminUsername, setAdminUsername] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [adminAuthError, setAdminAuthError] = useState('');
+  const [adminAuthLoading, setAdminAuthLoading] = useState(false);
 
-  const handleAdminLogin = (e) => {
+  const handleAdminLogin = async (e) => {
     e.preventDefault();
-    if (adminUsername.trim() === 'admin123' && adminPassword.trim() === 'admin123') {
-      setIsAdminAuthenticated(true);
-      sessionStorage.setItem('vibe_admin_authenticated', 'true');
-      setAdminAuthError('');
-      fetchData();
-    } else {
-      setAdminAuthError('Invalid admin username or password. Please try again.');
+    setAdminAuthError('');
+    setAdminAuthLoading(true);
+    try {
+      const res = await fetch('/api/auth/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          loginId: adminUsername.trim(),
+          password: adminPassword
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.token && data.user?.role === 'admin') {
+        sessionStorage.setItem('vibe_admin_token', data.token);
+        setAdminToken(data.token);
+        setAdminPassword('');
+      } else {
+        setAdminAuthError(data.message || 'Invalid admin username or password.');
+      }
+    } catch (err) {
+      setAdminAuthError('Unable to reach authentication server: ' + err.message);
+    } finally {
+      setAdminAuthLoading(false);
     }
   };
 
   const handleAdminLogout = () => {
-    setIsAdminAuthenticated(false);
-    sessionStorage.removeItem('vibe_admin_authenticated');
+    setAdminToken(null);
+    sessionStorage.removeItem('vibe_admin_token');
   };
 
   const [activeTab, setActiveTab] = useState('products'); // 'products' | 'costing' | 'orders' | 'offers' | 'sql'
@@ -107,14 +125,34 @@ export const AdminPanel = () => {
   const [sqlError, setSqlError] = useState(null);
   const [copySuccess, setCopySuccess] = useState(false);
 
-  // Fetch all products, orders, and stats
+  const adminHeaders = (includeJson = false) => {
+    const h = {};
+    if (includeJson) h['Content-Type'] = 'application/json';
+    if (adminToken) h['Authorization'] = `Bearer ${adminToken}`;
+    return h;
+  };
+
+  // Fetch all products, orders, and stats (only when authenticated)
   const fetchData = async () => {
+    if (!adminToken) return;
     setLoading(true);
     try {
+      const [prodRaw, orderRaw, statsRaw] = await Promise.all([
+        fetch('/api/products'),
+        fetch('/api/orders', { headers: adminHeaders() }),
+        fetch('/api/admin/stats', { headers: adminHeaders() })
+      ]);
+
+      if (orderRaw.status === 401 || orderRaw.status === 403 || statsRaw.status === 401 || statsRaw.status === 403) {
+        handleAdminLogout();
+        setAdminAuthError('Admin session expired or unauthorized. Please sign in again.');
+        return;
+      }
+
       const [prodRes, orderRes, statsRes] = await Promise.all([
-        fetch('/api/products').then((r) => r.json()),
-        fetch('/api/orders').then((r) => r.json()),
-        fetch('/api/admin/stats').then((r) => r.json())
+        prodRaw.json(),
+        orderRaw.json(),
+        statsRaw.json()
       ]);
 
       if (prodRes.success && prodRes.data) {
@@ -134,8 +172,10 @@ export const AdminPanel = () => {
   };
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    if (adminToken) {
+      fetchData();
+    }
+  }, [adminToken]);
 
   // Save (Create or Update) Product
   const handleSaveProduct = async (e) => {
@@ -153,7 +193,7 @@ export const AdminPanel = () => {
         // Update
         const res = await fetch(`/api/products/${editingProduct.id}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: adminHeaders(true),
           body: JSON.stringify(payload)
         });
         const data = await res.json();
@@ -169,7 +209,7 @@ export const AdminPanel = () => {
         // Create
         const res = await fetch('/api/products', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: adminHeaders(true),
           body: JSON.stringify(payload)
         });
         const data = await res.json();
@@ -230,7 +270,10 @@ export const AdminPanel = () => {
   const handleDeleteProduct = async (id, title) => {
     if (!window.confirm(`Are you sure you want to delete "${title}" (#${id})?`)) return;
     try {
-      const res = await fetch(`/api/products/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/products/${id}`, {
+        method: 'DELETE',
+        headers: adminHeaders()
+      });
       const data = await res.json();
       if (data.success) {
         alert('Product deleted successfully!');
@@ -247,14 +290,16 @@ export const AdminPanel = () => {
   const handleQuickStock = async (product, delta) => {
     const newStock = Math.max(0, (product.stock || 0) + delta);
     try {
-      await fetch(`/api/products/${product.id}`, {
+      const res = await fetch(`/api/products/${product.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders(true),
         body: JSON.stringify({ stock: newStock })
       });
-      setProducts((prev) =>
-        prev.map((p) => (p.id === product.id ? { ...p, stock: newStock } : p))
-      );
+      if (res.ok) {
+        setProducts((prev) =>
+          prev.map((p) => (p.id === product.id ? { ...p, stock: newStock } : p))
+        );
+      }
     } catch (err) {
       console.error('Failed to update stock:', err);
     }
@@ -275,7 +320,7 @@ export const AdminPanel = () => {
     try {
       const res = await fetch(`/api/orders/${orderId}/status`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders(true),
         body: JSON.stringify({ status: newStatus, adminNotes })
       });
       const data = await res.json();
@@ -302,7 +347,7 @@ export const AdminPanel = () => {
     try {
       const res = await fetch('/api/admin/query', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders(true),
         body: JSON.stringify({ query: sqlQuery })
       });
       const data = await res.json();
@@ -493,10 +538,11 @@ WHERE table_name IN ('products', 'orders');`;
 
               <button
                 type="submit"
+                disabled={adminAuthLoading}
                 className="mac-btn-primary"
                 style={{ width: '100%', padding: '12px', marginTop: 4, fontSize: 13 }}
               >
-                Sign In to Admin Studio
+                {adminAuthLoading ? 'Verifying Admin Credentials...' : 'Sign In to Admin Studio'}
               </button>
             </form>
 
@@ -764,9 +810,13 @@ WHERE table_name IN ('products', 'orders');`;
                   <option value="shorts">Shorts</option>
                   <option value="clothes">Ethnic &amp; Dresses</option>
                   <option value="footwear">Footwear</option>
+                  <option value="sports">Sports &amp; Trekking</option>
+                  <option value="party-wear">Party Wear</option>
                   <option value="watches">Smartwatches</option>
                   <option value="jewellery">Jewellery</option>
                   <option value="cosmetics">Beauty &amp; Care</option>
+                  <option value="perfume">Perfumes</option>
+                  <option value="glasses-lens">Eyewear</option>
                 </select>
               </div>
 
@@ -1162,7 +1212,7 @@ WHERE table_name IN ('products', 'orders');`;
                         onClick={async () => {
                           await fetch(`/api/products/${p.id}`, {
                             method: 'PUT',
-                            headers: { 'Content-Type': 'application/json' },
+                            headers: adminHeaders(true),
                             body: JSON.stringify({ isDealOfDay: !p.isDealOfDay })
                           });
                           fetchData();
@@ -1364,9 +1414,13 @@ WHERE table_name IN ('products', 'orders');`;
                     <option value="shorts">Shorts</option>
                     <option value="clothes">Ethnic &amp; Clothes</option>
                     <option value="footwear">Footwear</option>
+                    <option value="sports">Sports &amp; Trekking</option>
+                    <option value="party-wear">Party Wear</option>
                     <option value="watches">Watches</option>
                     <option value="jewellery">Jewellery</option>
                     <option value="cosmetics">Cosmetics</option>
+                    <option value="perfume">Perfume</option>
+                    <option value="glasses-lens">Eyewear</option>
                   </select>
                 </div>
 

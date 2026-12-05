@@ -3,12 +3,11 @@ import { useShop } from './context/ShopContext';
 import { Header } from './components/Header';
 import { Banner } from './components/Banner';
 import { Category } from './components/Category';
-import { Sidebar } from './components/Sidebar';
-import { ProductMinimal } from './components/ProductMinimal';
-import { DealOfTheDay } from './components/DealOfTheDay';
+import { TodaysDeals } from './components/TodaysDeals';
 import { ProductGrid } from './components/ProductGrid';
-import { TestimonialsCTA } from './components/TestimonialsCTA';
-import { Blog } from './components/Blog';
+import { PromoBanners } from './components/PromoBanners';
+import { RecommendedProducts } from './components/RecommendedProducts';
+import { RecentlyViewed } from './components/RecentlyViewed';
 import { Footer } from './components/Footer';
 import { QuickViewModal } from './components/QuickViewModal';
 import { CartDrawer } from './components/CartDrawer';
@@ -17,7 +16,7 @@ import { AuthModal } from './components/AuthModal';
 import { NewsletterModal } from './components/NewsletterModal';
 import { NotificationToast } from './components/NotificationToast';
 
-// Additional Amazon & Flipkart Style Hubs
+// Secondary Marketplace Pages (Preserved)
 import { DealsPage } from './components/DealsPage';
 import { OrdersPage } from './components/OrdersPage';
 import { WishlistPage } from './components/WishlistPage';
@@ -44,15 +43,13 @@ export function App() {
       .finally(() => setLoading(false));
   }, []);
 
-  const dealProduct = products.find((p) => p.isDealOfDay);
-
   return (
-    <div className="anon-app-root">
-      {/* 1. Glass Header with Theme Switcher & Vibe Bazzar Logo */}
+    <div className="anon-app-root vb-marketplace-root">
+      {/* 1 & 2. Dark Navy Header + Second Navigation Bar */}
       <Header />
 
-      {/* 2. Main Content Views */}
-      <main>
+      {/* Main Content Views */}
+      <main className="vb-main-content">
         {activePage === 'login' ? (
           <LoginPage />
         ) : activePage === 'admin' ? (
@@ -66,40 +63,36 @@ export function App() {
         ) : activePage === 'support' ? (
           <SupportPage />
         ) : (
-          /* Default Home Storefront */
-          <>
+          /* Redesigned Amazon-India-Inspired Homepage */
+          <div className="vb-homepage-canvas">
+            {/* 3. Hero Promotional Slider */}
             <Banner />
-            <Category />
 
-            <div className="product-container">
-              <div className="container">
-                <Sidebar />
+            {/* 4. Shop by Category */}
+            <Category products={products} />
 
-                <div className="product-box">
-                  <ProductMinimal products={products} />
-                  <DealOfTheDay product={dealProduct} />
+            {/* 5. Today's Deals (Horizontal Carousel) */}
+            <TodaysDeals products={products} />
 
-                  {loading ? (
-                    <div style={{ textAlign: 'center', padding: '50px', color: 'var(--text-muted)' }}>
-                      Loading Vibe Bazzar catalog...
-                    </div>
-                  ) : (
-                    <ProductGrid products={products} />
-                  )}
-                </div>
-              </div>
-            </div>
+            {/* 6. Best Sellers & Search/Category Results Grid */}
+            <ProductGrid products={products} loading={loading} />
 
-            <TestimonialsCTA />
-            <Blog />
-          </>
+            {/* 7. Promotional Banners (Electronics, Fashion, Home Appliances) */}
+            <PromoBanners />
+
+            {/* 8. Recommended Products */}
+            <RecommendedProducts products={products} />
+
+            {/* 9. Recently Viewed */}
+            <RecentlyViewed products={products} />
+          </div>
         )}
       </main>
 
-      {/* 3. Footer */}
+      {/* 10. Multi-Column Marketplace Footer */}
       <Footer />
 
-      {/* 4. Glass Modals & Notifications */}
+      {/* Preserved Modals, Drawers & Notifications */}
       <AuthModal />
       <QuickViewModal />
       <CartDrawer />

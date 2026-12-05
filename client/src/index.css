@@ -1,5 +1,6 @@
 @import './assets/style-prefix.css';
 @import './assets/style.css';
+@import './styles/homepage.css';
 
 /* ========================================================
    VIBE BAZZAR - macOS / iOS GLASSMORPHISM DESIGN SYSTEM
@@ -2467,7 +2468,7 @@ footer {
   .notification-toast {
     left: 12px !important;
     right: 12px !important;
-    bottom: 80px !important;
+    bottom: 16px !important;
     max-width: calc(100% - 24px) !important;
     padding: 10px 14px !important;
     border-radius: 14px !important;

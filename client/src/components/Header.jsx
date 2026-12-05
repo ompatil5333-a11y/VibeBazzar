@@ -2,30 +2,50 @@ import React, { useState } from 'react';
 import { useShop } from '../context/ShopContext';
 import {
   Search,
-  User,
-  Heart,
-  ShoppingBag,
+  MapPin,
+  ShoppingCart,
   Menu,
   X,
+  User,
+  Heart,
+  Package,
   Sun,
   Moon,
-  Sparkles,
-  Flame,
-  Truck,
-  HelpCircle,
+  ChevronDown,
   LogOut,
-  Facebook,
-  Twitter,
-  Instagram,
-  Linkedin
+  ShieldCheck,
+  Flame,
+  HelpCircle
 } from 'lucide-react';
+
+const SEARCH_CATEGORIES = [
+  { label: 'All', value: 'all' },
+  { label: 'Mobiles', value: 'mobiles' },
+  { label: 'Electronics', value: 'electronics' },
+  { label: 'Fashion', value: 'fashion' },
+  { label: 'Home & Kitchen', value: 'home-kitchen' },
+  { label: 'Beauty', value: 'beauty' },
+  { label: 'Grocery', value: 'grocery' },
+  { label: 'Appliances', value: 'appliances' },
+  { label: 'Sports', value: 'sports' },
+  { label: 'Watches', value: 'watches' },
+  { label: 'Footwear', value: 'footwear' }
+];
+
+const SECOND_NAV_ITEMS = [
+  { label: 'Mobiles', slug: 'mobiles' },
+  { label: 'Electronics', slug: 'electronics' },
+  { label: 'Fashion', slug: 'fashion' },
+  { label: 'Home & Kitchen', slug: 'home-kitchen' },
+  { label: 'Beauty', slug: 'beauty' },
+  { label: 'Grocery', slug: 'grocery' },
+  { label: 'Appliances', slug: 'appliances' }
+];
 
 export const Header = () => {
   const {
     user,
     logout,
-    setIsAuthModalOpen,
-    setAuthMode,
     cartCount,
     wishlistCount,
     setIsCartOpen,
@@ -38,460 +58,447 @@ export const Header = () => {
     currency,
     setCurrency,
     activePage,
-    setActivePage
+    setActivePage,
+    deliveryLocation,
+    setDeliveryLocation
   } = useShop();
 
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [language, setLanguage] = useState('en-IN');
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const [allCategoriesDrawerOpen, setAllCategoriesDrawerOpen] = useState(false);
+  const [locationModalOpen, setLocationModalOpen] = useState(false);
+  const [pinInput, setPinInput] = useState(deliveryLocation?.pincode || '425001');
+  const [cityInput, setCityInput] = useState(deliveryLocation?.city || 'Jalgaon');
+
+  const navigateToCategory = (slug) => {
+    setSelectedCategory(slug);
+    setActivePage('home');
+    setAllCategoriesDrawerOpen(false);
+    setTimeout(() => {
+      const target = document.getElementById('best-sellers-section') || document.getElementById('products-section');
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    if (activePage !== 'home') setActivePage('home');
+    setTimeout(() => {
+      const target = document.getElementById('best-sellers-section') || document.getElementById('products-section');
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const handleLocationSave = (e) => {
+    e.preventDefault();
+    if (pinInput.trim()) {
+      setDeliveryLocation({
+        city: cityInput.trim() || 'Jalgaon',
+        pincode: pinInput.trim()
+      });
+    }
+    setLocationModalOpen(false);
+  };
 
   return (
-    <header className="header-wrapper">
-      {/* 1. Header Top */}
-      <div className="header-top">
-        <div className="container">
-          <ul className="header-social-container">
-            <li>
-              <a href="#" className="social-link" aria-label="Facebook">
-                <Facebook size={15} />
-              </a>
-            </li>
-            <li>
-              <a href="#" className="social-link" aria-label="Twitter">
-                <Twitter size={15} />
-              </a>
-            </li>
-            <li>
-              <a href="#" className="social-link" aria-label="Instagram">
-                <Instagram size={15} />
-              </a>
-            </li>
-            <li>
-              <a href="#" className="social-link" aria-label="LinkedIn">
-                <Linkedin size={15} />
-              </a>
-            </li>
-          </ul>
-
-          <div className="header-alert-news">
-            <p>
-              <b>⚡ Great Indian Vibe Sale</b> • Free Express Delivery on Orders Over ₹499
-            </p>
-          </div>
-
-          <div className="header-top-actions">
-            {/* Currency Selector (INR Default) */}
-            <select
-              name="currency"
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
-              className="header-select"
-              title="Select Currency"
-            >
-              <option value="INR">INR ₹ (Default)</option>
-              <option value="USD">USD $</option>
-              <option value="EUR">EUR €</option>
-            </select>
-
-            {/* Language Selector */}
-            <select
-              name="language"
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              className="header-select"
-              title="Select Language"
-            >
-              <option value="en-IN">English (IN)</option>
-              <option value="hi-IN">हिंदी (Hindi)</option>
-              <option value="bn-IN">বাংলা (Bengali)</option>
-              <option value="ta-IN">தமிழ் (Tamil)</option>
-            </select>
-
-            {/* macOS / iOS Glass Theme Switcher next to Language Switcher */}
+    <header className="vb-header-shell" id="top">
+      {/* 1. Primary Dark Navy Marketplace Header */}
+      <div className="vb-header-main">
+        <div className="vb-header-inner">
+          {/* Left: Brand Logo + Delivery Location */}
+          <div className="vb-header-left">
             <button
-              className="theme-switcher-btn"
-              onClick={toggleTheme}
-              title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
-              aria-label="Toggle Theme"
+              type="button"
+              className="vb-brand-btn"
+              onClick={() => {
+                setActivePage('home');
+                setSelectedCategory('all');
+                setSearchQuery('');
+              }}
+              aria-label="VibeBazzar Home"
             >
-              <span className="theme-icon">
-                {theme === 'dark' ? (
-                  <Sun size={15} color="#ffa502" />
-                ) : (
-                  <Moon size={15} color="#475569" />
-                )}
+              <img
+                src="/assets/images/logo/vibe-3d-logo.jpg"
+                alt="VibeBazzar"
+                className="vb-brand-logo"
+              />
+              <span className="vb-brand-wordmark">
+                Vibe<span className="vb-brand-accent">Bazzar</span>
+                <span className="vb-brand-tld">.in</span>
               </span>
-              <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+            </button>
+
+            <button
+              type="button"
+              className="vb-deliver-btn"
+              onClick={() => setLocationModalOpen(true)}
+              title="Change delivery location"
+            >
+              <MapPin size={17} className="vb-deliver-icon" />
+              <div className="vb-deliver-text">
+                <span className="vb-deliver-top">Deliver to</span>
+                <span className="vb-deliver-bottom">
+                  {deliveryLocation?.city || 'Jalgaon'} {deliveryLocation?.pincode || '425001'}
+                </span>
+              </div>
             </button>
           </div>
-        </div>
-      </div>
 
-      {/* 2. Header Main */}
-      <div className="header-main">
-        <div className="container">
-          {/* Vibe Bazzar Logo with 3D Cart Icon */}
-          <div
-            className="vibe-brand-logo"
-            onClick={() => {
-              setActivePage('home');
-              setSelectedCategory('all');
-            }}
-          >
-            <img
-              src="/assets/images/logo/vibe-3d-logo.jpg"
-              alt="Vibe Bazzar"
-              className="vibe-brand-img"
-            />
-            <div className="vibe-brand-text">
-              <span className="vibe-brand-title">Vibe Bazzar</span>
-              <span className="vibe-brand-subtitle">India's Trend Hub</span>
+          {/* Center: Large Search Capsule (Desktop & Tablet) */}
+          <form className="vb-search-form vb-search-desktop" onSubmit={handleSearchSubmit}>
+            <div className="vb-search-select-wrap">
+              <select
+                aria-label="Search category"
+                className="vb-search-select"
+                value={selectedCategory}
+                onChange={(e) => {
+                  setSelectedCategory(e.target.value);
+                  if (activePage !== 'home') setActivePage('home');
+                }}
+              >
+                {SEARCH_CATEGORIES.map((cat) => (
+                  <option key={cat.value} value={cat.value}>
+                    {cat.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={13} className="vb-search-select-caret" />
             </div>
-          </div>
 
-          {/* Search Capsule */}
-          <div className="header-search-container">
             <input
               type="search"
-              name="search"
-              className="search-field"
-              placeholder="Search for fashion, smartwatches, footwear, cosmetics..."
+              className="vb-search-input"
+              placeholder="Search VibeBazzar.in for mobiles, fashion, electronics, deals..."
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
                 if (activePage !== 'home') setActivePage('home');
               }}
+              aria-label="Search products"
             />
-            <button
-              className="search-btn"
-              aria-label="Search"
-              onClick={() => {
-                if (activePage !== 'home') setActivePage('home');
-              }}
-            >
-              <Search size={16} />
+
+            <button type="submit" className="vb-search-submit" aria-label="Search">
+              <Search size={19} strokeWidth={2.4} />
             </button>
-          </div>
+          </form>
 
-          {/* Actions: Account, Orders, Wishlist, Cart */}
-          <div className="header-user-actions" style={{ position: 'relative' }}>
-            {/* User Profile / Auth Toggle Button */}
-            {user ? (
-              <div style={{ position: 'relative' }}>
-                <button
-                  className="action-btn"
-                  title={`Logged in as ${user.fullName || user.username}`}
-                  onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-                  style={{
-                    background: 'var(--vibe-gradient)',
-                    color: '#fff',
-                    border: 'none',
-                    fontWeight: 700,
-                    fontSize: 13
-                  }}
-                >
-                  {(user.fullName || user.username || 'U')[0].toUpperCase()}
-                </button>
-
-                {profileDropdownOpen && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      right: 0,
-                      top: 48,
-                      width: 220,
-                      background: 'var(--bg-surface-elevated)',
-                      backdropFilter: 'var(--glass-blur)',
-                      borderRadius: 14,
-                      padding: 14,
-                      boxShadow: 'var(--glass-shadow)',
-                      border: '1px solid var(--border-glass)',
-                      zIndex: 200
-                    }}
-                  >
-                    <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-main)', marginBottom: 2 }}>
-                      {user.fullName || user.username}
-                    </p>
-                    <p style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 12, wordBreak: 'break-all' }}>
-                      {user.email}
-                    </p>
-                    <button
-                      onClick={() => {
-                        setActivePage('orders');
-                        setProfileDropdownOpen(false);
-                      }}
-                      style={{
-                        width: '100%',
-                        padding: '8px 10px',
-                        borderRadius: 8,
-                        background: 'var(--bg-pill)',
-                        border: 'none',
-                        color: 'var(--text-main)',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        marginBottom: 6
-                      }}
-                    >
-                      📦 My Orders
-                    </button>
-                    <button
-                      onClick={() => {
-                        setActivePage('admin');
-                        setProfileDropdownOpen(false);
-                      }}
-                      style={{
-                        width: '100%',
-                        padding: '8px 10px',
-                        borderRadius: 8,
-                        background: 'rgba(0, 113, 227, 0.1)',
-                        border: 'none',
-                        color: '#0071e3',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        marginBottom: 6,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6
-                      }}
-                    >
-                      🛡️ Admin Studio
-                    </button>
-                    <button
-                      onClick={() => {
-                        logout();
-                        setProfileDropdownOpen(false);
-                      }}
-                      style={{
-                        width: '100%',
-                        padding: '8px 10px',
-                        borderRadius: 8,
-                        background: 'rgba(239, 68, 68, 0.1)',
-                        border: 'none',
-                        color: '#ef4444',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6
-                      }}
-                    >
-                      <LogOut size={14} /> Log Out
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <button
-                className="action-btn"
-                title="Sign In / Register"
-                onClick={() => {
-                  setActivePage('login');
-                }}
+          {/* Right: Currency/Theme + Account + Orders + Cart */}
+          <div className="vb-header-right">
+            {/* Compact Currency & Theme Controls */}
+            <div className="vb-utility-pills">
+              <select
+                aria-label="Currency"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="vb-header-currency"
               >
-                <User size={20} />
+                <option value="INR">🇮🇳 INR ₹</option>
+                <option value="USD">🇺🇸 USD $</option>
+                <option value="EUR">🇪🇺 EUR €</option>
+              </select>
+
+              <button
+                type="button"
+                className="vb-theme-btn"
+                onClick={toggleTheme}
+                title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
+                aria-label="Toggle theme"
+              >
+                {theme === 'dark' ? <Sun size={15} color="#febd69" /> : <Moon size={15} />}
               </button>
-            )}
+            </div>
 
+            {/* Account & Login */}
+            <div className="vb-account-wrap">
+              {user ? (
+                <div style={{ position: 'relative' }}>
+                  <button
+                    type="button"
+                    className="vb-nav-action-btn"
+                    onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
+                  >
+                    <span className="vb-action-line1">
+                      Hello, {(user.fullName || user.username || 'User').split(' ')[0]}
+                    </span>
+                    <span className="vb-action-line2">
+                      Account &amp; Lists <ChevronDown size={12} style={{ display: 'inline' }} />
+                    </span>
+                  </button>
+
+                  {profileDropdownOpen && (
+                    <div className="vb-account-dropdown">
+                      <div className="vb-dropdown-user">
+                        <strong>{user.fullName || user.username}</strong>
+                        <span>{user.email}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActivePage('orders');
+                          setProfileDropdownOpen(false);
+                        }}
+                      >
+                        <Package size={14} /> My Orders
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActivePage('wishlist');
+                          setProfileDropdownOpen(false);
+                        }}
+                      >
+                        <Heart size={14} /> Saved Wishlist ({wishlistCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActivePage('admin');
+                          setProfileDropdownOpen(false);
+                        }}
+                      >
+                        <ShieldCheck size={14} /> Admin Studio
+                      </button>
+                      <button
+                        type="button"
+                        className="vb-dropdown-logout"
+                        onClick={() => {
+                          logout();
+                          setProfileDropdownOpen(false);
+                        }}
+                      >
+                        <LogOut size={14} /> Sign Out
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="vb-nav-action-btn"
+                  onClick={() => setActivePage('login')}
+                  aria-label="Sign In or Register"
+                >
+                  <span className="vb-action-line1">Hello, Sign in</span>
+                  <span className="vb-action-line2">Account &amp; Login</span>
+                </button>
+              )}
+            </div>
+
+            {/* Mobile Account Icon Button */}
             <button
-              className="action-btn"
-              title="Track Orders (Amazon/Flipkart style)"
+              type="button"
+              className="vb-mobile-icon-btn"
+              onClick={() => (user ? setProfileDropdownOpen(!profileDropdownOpen) : setActivePage('login'))}
+              aria-label="Account"
+            >
+              <User size={20} />
+            </button>
+
+            {/* My Orders */}
+            <button
+              type="button"
+              className="vb-nav-action-btn vb-orders-btn"
               onClick={() => setActivePage('orders')}
+              aria-label="My Orders"
             >
-              <Truck size={20} />
+              <span className="vb-action-line1">Returns</span>
+              <span className="vb-action-line2">&amp; Orders</span>
             </button>
 
+            {/* Wishlist Quick Pill */}
             <button
-              className="action-btn"
-              title="Wishlist"
+              type="button"
+              className="vb-wishlist-header-btn"
               onClick={() => setActivePage('wishlist')}
+              title="Saved Wishlist"
+              aria-label="Wishlist"
             >
-              <Heart size={20} />
-              <span className="count">{wishlistCount}</span>
+              <Heart size={19} />
+              {wishlistCount > 0 && <span className="vb-count-dot">{wishlistCount}</span>}
             </button>
 
+            {/* Shopping Cart with Live Count */}
             <button
-              className="action-btn"
-              title="Shopping Cart"
+              type="button"
+              className="vb-cart-header-btn"
               onClick={() => setIsCartOpen(true)}
+              aria-label="Open Shopping Cart"
             >
-              <ShoppingBag size={20} />
-              <span className="count">{cartCount}</span>
+              <div className="vb-cart-icon-wrap">
+                <ShoppingCart size={24} />
+                <span className="vb-cart-count-badge">{cartCount}</span>
+              </div>
+              <span className="vb-cart-label">Cart</span>
             </button>
           </div>
         </div>
+
+        {/* Mobile Search Bar Row */}
+        <div className="vb-search-mobile-wrap">
+          <form className="vb-search-form vb-search-mobile" onSubmit={handleSearchSubmit}>
+            <input
+              type="search"
+              className="vb-search-input"
+              placeholder="Search VibeBazzar.in..."
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                if (activePage !== 'home') setActivePage('home');
+              }}
+              aria-label="Mobile search products"
+            />
+            <button type="submit" className="vb-search-submit" aria-label="Search">
+              <Search size={18} strokeWidth={2.4} />
+            </button>
+          </form>
+        </div>
+
+        {/* Mobile Location Strip */}
+        <button
+          type="button"
+          className="vb-mobile-location-bar"
+          onClick={() => setLocationModalOpen(true)}
+        >
+          <MapPin size={14} />
+          <span>
+            Deliver to <b>{deliveryLocation?.city || 'Jalgaon'} {deliveryLocation?.pincode || '425001'}</b>
+          </span>
+        </button>
       </div>
 
-      {/* 3. Desktop Navigation Menu */}
-      <nav className="desktop-navigation-menu">
-        <div className="container">
-          <ul className="desktop-menu-category-list">
-            <li className="menu-category">
-              <span
-                className={`menu-title ${activePage === 'home' && selectedCategory === 'all' ? 'active' : ''}`}
-                onClick={() => {
-                  setActivePage('home');
-                  setSelectedCategory('all');
-                }}
-              >
-                Home
-              </span>
-            </li>
+      {/* 2. Second Navigation Bar (Slate Navy) */}
+      <nav className="vb-subnav" aria-label="Marketplace Categories">
+        <div className="vb-subnav-inner">
+          <button
+            type="button"
+            className={`vb-subnav-item vb-subnav-all ${activePage === 'home' && selectedCategory === 'all' ? 'active' : ''}`}
+            onClick={() => setAllCategoriesDrawerOpen(true)}
+          >
+            <Menu size={16} />
+            <span>All Categories</span>
+          </button>
 
-            <li className="menu-category">
-              <span
-                className={`menu-title ${activePage === 'deals' ? 'active' : ''}`}
-                onClick={() => setActivePage('deals')}
-              >
-                <Flame size={15} color="#ff4757" style={{ display: 'inline', marginRight: 4, verticalAlign: 'middle' }} />
-                Today's Deals
-                <span className="badge-tag">HOT</span>
-              </span>
-            </li>
+          {SECOND_NAV_ITEMS.map((item) => (
+            <button
+              key={item.slug}
+              type="button"
+              className={`vb-subnav-item ${activePage === 'home' && selectedCategory === item.slug ? 'active' : ''}`}
+              onClick={() => navigateToCategory(item.slug)}
+            >
+              {item.label}
+            </button>
+          ))}
 
-            <li className="menu-category">
-              <span
-                className={`menu-title ${activePage === 'home' && selectedCategory !== 'all' ? 'active' : ''}`}
-              >
-                Categories
-              </span>
-              <div className="dropdown-panel">
-                <ul className="dropdown-panel-list">
-                  <li className="menu-title">Electronics & Wearables</li>
-                  <li className="panel-list-item">
-                    <a onClick={() => { setActivePage('home'); setSelectedCategory('watches'); }}>
-                      Smartwatches (AMOLED)
-                    </a>
-                  </li>
-                  <li className="panel-list-item">
-                    <a onClick={() => { setActivePage('home'); setSelectedCategory('watches'); }}>
-                      Bluetooth Calling Watches
-                    </a>
-                  </li>
-                  <li className="panel-list-item">
-                    <img src="/assets/images/electronics-banner-1.jpg" alt="headphone" width="250" height="119" style={{ borderRadius: 8 }} />
-                  </li>
-                </ul>
+          <button
+            type="button"
+            className={`vb-subnav-item vb-subnav-deals ${activePage === 'deals' ? 'active' : ''}`}
+            onClick={() => setActivePage('deals')}
+          >
+            <Flame size={14} color="#febd69" />
+            <span>Today&apos;s Deals</span>
+          </button>
 
-                <ul className="dropdown-panel-list">
-                  <li className="menu-title">Men's Fashion</li>
-                  <li className="panel-list-item">
-                    <a onClick={() => { setActivePage('home'); setSelectedCategory('shirt'); }}>
-                      Pure Cotton Shirts
-                    </a>
-                  </li>
-                  <li className="panel-list-item">
-                    <a onClick={() => { setActivePage('home'); setSelectedCategory('jacket'); }}>
-                      Winter Bomber Jackets
-                    </a>
-                  </li>
-                  <li className="panel-list-item">
-                    <img src="/assets/images/mens-banner.jpg" alt="mens fashion" width="250" height="119" style={{ borderRadius: 8 }} />
-                  </li>
-                </ul>
-
-                <ul className="dropdown-panel-list">
-                  <li className="menu-title">Women's Fashion</li>
-                  <li className="panel-list-item">
-                    <a onClick={() => { setActivePage('home'); setSelectedCategory('clothes'); }}>
-                      Festive Kurta & Anarkali
-                    </a>
-                  </li>
-                  <li className="panel-list-item">
-                    <a onClick={() => { setActivePage('home'); setSelectedCategory('jewellery'); }}>
-                      Rose Gold Earrings
-                    </a>
-                  </li>
-                  <li className="panel-list-item">
-                    <img src="/assets/images/womens-banner.jpg" alt="womens fashion" width="250" height="119" style={{ borderRadius: 8 }} />
-                  </li>
-                </ul>
-              </div>
-            </li>
-
-            <li className="menu-category">
-              <span
-                className={`menu-title ${activePage === 'orders' ? 'active' : ''}`}
-                onClick={() => setActivePage('orders')}
-              >
-                Track Orders
-              </span>
-            </li>
-
-            <li className="menu-category">
-              <span
-                className={`menu-title ${activePage === 'wishlist' ? 'active' : ''}`}
-                onClick={() => setActivePage('wishlist')}
-              >
-                Saved Wishlist
-              </span>
-            </li>
-
-            <li className="menu-category">
-              <span
-                className={`menu-title ${activePage === 'support' ? 'active' : ''}`}
-                onClick={() => setActivePage('support')}
-              >
-                <HelpCircle size={15} style={{ display: 'inline', marginRight: 4, verticalAlign: 'middle' }} />
-                24x7 Customer Care
-              </span>
-            </li>
-          </ul>
+          <button
+            type="button"
+            className={`vb-subnav-item vb-subnav-desktop-only ${activePage === 'support' ? 'active' : ''}`}
+            onClick={() => setActivePage('support')}
+          >
+            <HelpCircle size={14} />
+            <span>Customer Care</span>
+          </button>
         </div>
       </nav>
 
-      {/* 4. Mobile Bottom Navigation Dock */}
-      <div className="mobile-bottom-navigation">
-        <button
-          className="action-btn"
-          onClick={() => {
-            setActivePage('home');
-            setSelectedCategory('all');
-          }}
-          aria-label="Home"
-        >
-          <Sparkles size={20} />
-        </button>
+      {/* All Categories Slide-Over Drawer */}
+      {allCategoriesDrawerOpen && (
+        <div className="vb-drawer-backdrop" onClick={() => setAllCategoriesDrawerOpen(false)}>
+          <aside className="vb-categories-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="vb-drawer-top">
+              <div className="vb-drawer-user">
+                <User size={18} />
+                <span>Hello, {user ? (user.fullName || user.username) : 'Sign in'}</span>
+              </div>
+              <button
+                type="button"
+                className="vb-drawer-close"
+                onClick={() => setAllCategoriesDrawerOpen(false)}
+                aria-label="Close categories menu"
+              >
+                <X size={20} />
+              </button>
+            </div>
 
-        <button
-          className="action-btn"
-          onClick={() => setActivePage('deals')}
-          aria-label="Deals"
-        >
-          <Flame size={20} color="#ff4757" />
-        </button>
+            <div className="vb-drawer-body">
+              <h4>Shop By Department</h4>
+              <button type="button" onClick={() => navigateToCategory('all')}>All Products</button>
+              {SECOND_NAV_ITEMS.map((item) => (
+                <button key={item.slug} type="button" onClick={() => navigateToCategory(item.slug)}>
+                  {item.label}
+                </button>
+              ))}
+              <button type="button" onClick={() => navigateToCategory('sports')}>Sports &amp; Fitness</button>
+              <button type="button" onClick={() => navigateToCategory('watches')}>Smartwatches</button>
+              <button type="button" onClick={() => navigateToCategory('footwear')}>Footwear</button>
 
-        <button
-          className="action-btn"
-          onClick={() => setActivePage('orders')}
-          aria-label="Orders"
-        >
-          <Truck size={20} />
-        </button>
+              <hr />
+              <h4>Programs &amp; Features</h4>
+              <button type="button" onClick={() => { setActivePage('deals'); setAllCategoriesDrawerOpen(false); }}>
+                Today&apos;s Deals
+              </button>
+              <button type="button" onClick={() => { setActivePage('orders'); setAllCategoriesDrawerOpen(false); }}>
+                My Orders &amp; Tracking
+              </button>
+              <button type="button" onClick={() => { setActivePage('wishlist'); setAllCategoriesDrawerOpen(false); }}>
+                Saved Wishlist ({wishlistCount})
+              </button>
+              <button type="button" onClick={() => { setActivePage('support'); setAllCategoriesDrawerOpen(false); }}>
+                24x7 Customer Service
+              </button>
+              <button type="button" onClick={() => { setActivePage('admin'); setAllCategoriesDrawerOpen(false); }}>
+                Admin &amp; Merchant Studio
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
 
-        <button
-          className="action-btn"
-          onClick={() => setActivePage('wishlist')}
-          aria-label="Wishlist"
-        >
-          <Heart size={20} />
-          <span className="count">{wishlistCount}</span>
-        </button>
-
-        <button
-          className="action-btn"
-          onClick={() => setIsCartOpen(true)}
-          aria-label="Cart"
-        >
-          <ShoppingBag size={20} />
-          <span className="count">{cartCount}</span>
-        </button>
-      </div>
+      {/* Delivery Location Pincode Modal */}
+      {locationModalOpen && (
+        <div className="vb-drawer-backdrop" onClick={() => setLocationModalOpen(false)}>
+          <div className="vb-location-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="vb-location-header">
+              <h3>Choose your location</h3>
+              <button type="button" onClick={() => setLocationModalOpen(false)} aria-label="Close">
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleLocationSave} className="vb-location-body">
+              <p>Select a delivery location to see product availability and express delivery options.</p>
+              <label>
+                City
+                <input
+                  type="text"
+                  value={cityInput}
+                  onChange={(e) => setCityInput(e.target.value)}
+                  placeholder="Jalgaon"
+                />
+              </label>
+              <label>
+                PIN Code
+                <input
+                  type="text"
+                  maxLength={6}
+                  value={pinInput}
+                  onChange={(e) => setPinInput(e.target.value)}
+                  placeholder="425001"
+                />
+              </label>
+              <button type="submit" className="vb-btn-cart" style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
+                Apply Location
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </header>
   );
 };

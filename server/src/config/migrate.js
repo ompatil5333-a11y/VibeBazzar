@@ -1,13 +1,11 @@
 import fs from 'fs';
 import path from 'path';
+import bcrypt from 'bcryptjs';
 import { fileURLToPath } from 'url';
 import { pool } from './db.js';
 import {
   productsData,
-  categoriesData,
-  bannersData,
-  testimonialsData,
-  blogsData
+  categoriesData
 } from '../data/initialData.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -52,6 +50,20 @@ export const runMigrations = async () => {
           ]
         );
       }
+    }
+
+    // Seed / update admin user from environment variables if configured
+    if (process.env.ADMIN_USERNAME && process.env.ADMIN_PASSWORD) {
+      const adminUsername = process.env.ADMIN_USERNAME.trim().toLowerCase();
+      const adminEmail = (process.env.ADMIN_EMAIL || `${adminUsername}@vibebazzar.com`).trim().toLowerCase();
+      const passwordHash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 10);
+      await pool.query(
+        `INSERT INTO users (username, email, password_hash, full_name, role)
+         VALUES ($1, $2, $3, $4, 'admin')
+         ON CONFLICT (username) DO UPDATE SET role = 'admin', password_hash = EXCLUDED.password_hash`,
+        [adminUsername, adminEmail, passwordHash, 'Vibe Bazzar Admin']
+      );
+      console.log('✅ Admin account verified in PostgreSQL from environment configuration.');
     }
 
     console.log('🚀 Supabase migrations for Auth & User Cart completed successfully!');

@@ -99,24 +99,34 @@ export const ShopProvider = ({ children }) => {
     }
   }, [token]);
 
-  const loginUser = (userData, userToken) => {
+  const loginUser = async (userData, userToken) => {
     setUser(userData);
     setToken(userToken);
     localStorage.setItem('vibe_user', JSON.stringify(userData));
     localStorage.setItem('vibe_token', userToken);
     setIsAuthModalOpen(false);
 
-    // Sync user cart with Supabase
-    if (cart.length > 0) {
-      fetch('/api/cart/sync', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${userToken}`
-        },
-        body: JSON.stringify({ items: cart })
-      }).catch(() => {});
-    }
+    try {
+      // Sync local guest cart to Supabase if non-empty, then hydrate authoritative cart
+      if (cart.length > 0) {
+        await fetch('/api/cart/sync', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${userToken}`
+          },
+          body: JSON.stringify({ items: cart })
+        });
+      }
+
+      const cartRes = await fetch('/api/cart', {
+        headers: { Authorization: `Bearer ${userToken}` }
+      });
+      const cartData = await cartRes.json();
+      if (cartData.success && Array.isArray(cartData.data) && cartData.data.length > 0) {
+        setCart(cartData.data);
+      }
+    } catch {}
   };
 
   const logout = () => {
@@ -201,6 +211,21 @@ export const ShopProvider = ({ children }) => {
     }
   });
 
+  // 6b. Recently Viewed State (persisted locally)
+  const [recentlyViewed, setRecentlyViewed] = useState(() => {
+    try {
+      const saved = localStorage.getItem('vibe_recently_viewed');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [deliveryLocation, setDeliveryLocation] = useState({
+    city: 'Jalgaon',
+    pincode: '425001'
+  });
+
   // 7. Global Modals & Controls
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
@@ -224,8 +249,23 @@ export const ShopProvider = ({ children }) => {
     localStorage.setItem('vibe_wishlist', JSON.stringify(wishlist));
   }, [wishlist]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem('vibe_recently_viewed', JSON.stringify(recentlyViewed));
+    } catch {}
+  }, [recentlyViewed]);
+
+  const trackRecentlyViewed = (product) => {
+    if (!product || !product.id) return;
+    setRecentlyViewed((prev) => {
+      const filtered = prev.filter((item) => item.id !== product.id);
+      return [product, ...filtered].slice(0, 8);
+    });
+  };
+
   // Cart operations
   const addToCart = (product, quantity = 1) => {
+    trackRecentlyViewed(product);
     setCart((prevCart) => {
       const existing = prevCart.find((item) => item.id === product.id);
       if (existing) {
@@ -277,17 +317,41 @@ export const ShopProvider = ({ children }) => {
   };
 
   const updateQuantity = (productId, delta) => {
+    const targetItem = cart.find((item) => item.id === productId);
+    if (!targetItem) return;
+
+    const maxStock = targetItem.stock !== undefined && targetItem.stock !== null ? targetItem.stock : 100;
+    const rawNextQty = targetItem.quantity + delta;
+    const nextQty = delta > 0 ? Math.min(rawNextQty, maxStock) : rawNextQty;
+
     setCart((prev) =>
       prev
         .map((item) => {
           if (item.id === productId) {
-            const newQty = item.quantity + delta;
-            return newQty > 0 ? { ...item, quantity: newQty } : null;
+            return nextQty > 0 ? { ...item, quantity: nextQty } : null;
           }
           return item;
         })
         .filter(Boolean)
     );
+
+    if (token) {
+      if (nextQty <= 0) {
+        fetch(`/api/cart/${productId}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` }
+        }).catch(() => {});
+      } else {
+        fetch(`/api/cart/${productId}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ quantity: nextQty })
+        }).catch(() => {});
+      }
+    }
   };
 
   const clearCart = () => {
@@ -317,7 +381,10 @@ export const ShopProvider = ({ children }) => {
   const isInWishlist = (productId) => wishlist.some((item) => item.id === productId);
 
   // Quick view
-  const openQuickView = (product) => setQuickViewProduct(product);
+  const openQuickView = (product) => {
+    trackRecentlyViewed(product);
+    setQuickViewProduct(product);
+  };
   const closeQuickView = () => setQuickViewProduct(null);
 
   return (
@@ -351,6 +418,10 @@ export const ShopProvider = ({ children }) => {
         wishlistCount: wishlist.length,
         toggleWishlist,
         isInWishlist,
+        recentlyViewed,
+        trackRecentlyViewed,
+        deliveryLocation,
+        setDeliveryLocation,
         isCartOpen,
         setIsCartOpen,
         isCheckoutOpen,

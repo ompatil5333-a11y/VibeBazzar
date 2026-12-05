@@ -10,17 +10,21 @@ import {
   getTestimonials,
   getBlogs
 } from '../controllers/productController.js';
+import { verifyToken, requireAdmin } from '../middlewares/authMiddleware.js';
 
 const router = express.Router();
 
+// Public Catalog Read Endpoints
 router.get('/', getAllProducts);
-router.post('/', createProduct);
 router.get('/categories', getCategories);
 router.get('/banners', getBanners);
 router.get('/testimonials', getTestimonials);
 router.get('/blogs', getBlogs);
 router.get('/:id', getProductById);
-router.put('/:id', updateProduct);
-router.delete('/:id', deleteProduct);
+
+// Protected Admin Catalog Mutation Endpoints
+router.post('/', verifyToken, requireAdmin, createProduct);
+router.put('/:id', verifyToken, requireAdmin, updateProduct);
+router.delete('/:id', verifyToken, requireAdmin, deleteProduct);
 
 export default router;

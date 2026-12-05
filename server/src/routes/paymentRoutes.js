@@ -5,15 +5,16 @@ import {
   getPaymentConfig,
   verifyUpiPayment
 } from '../controllers/paymentController.js';
+import { optionalAuth } from '../middlewares/authMiddleware.js';
 
 const router = express.Router();
 
 router.get('/config', getPaymentConfig);
-router.post('/razorpay/create-order', createRazorpayOrder);
-router.post('/razorpay/verify', verifyRazorpayPayment);
-router.post('/upi/verify', verifyUpiPayment);
+router.post('/razorpay/create-order', optionalAuth, createRazorpayOrder);
+router.post('/razorpay/verify', optionalAuth, verifyRazorpayPayment);
+router.post('/upi/verify', optionalAuth, verifyUpiPayment);
 
 // Backwards-compatible /create-intent
-router.post('/create-intent', createRazorpayOrder);
+router.post('/create-intent', optionalAuth, createRazorpayOrder);
 
 export default router;

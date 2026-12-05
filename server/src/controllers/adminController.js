@@ -1,18 +1,37 @@
 import { pool } from '../config/db.js';
+import { getMemoryProducts, isDbConnectionError } from '../services/catalogService.js';
 
-// SQL Query Runner (Admin)
+// SQL Query Runner (Disabled in Production; strictly read-only SELECT in local opt-in dev)
 export const executeAdminQuery = async (req, res) => {
   try {
-    const { query } = req.body;
+    if (process.env.NODE_ENV === 'production' || process.env.ALLOW_ADMIN_SQL !== 'true') {
+      return res.status(403).json({
+        success: false,
+        message: 'Raw SQL execution is disabled in production for security.'
+      });
+    }
+
+    const { query } = req.body || {};
     if (!query || typeof query !== 'string') {
       return res.status(400).json({ success: false, message: 'SQL query string is required.' });
     }
 
-    const trimmed = query.trim();
+    const trimmed = query.trim().replace(/;+\s*$/, '');
+    const lower = trimmed.toLowerCase();
 
-    // Prevent dangerous multi-table drop / truncate without intention
-    if (trimmed.toLowerCase().includes('drop database') || trimmed.toLowerCase().includes('shutdown')) {
-      return res.status(403).json({ success: false, message: 'Execution of critical system commands is prohibited.' });
+    if (!lower.startsWith('select ') || trimmed.includes(';')) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only single read-only SELECT queries are permitted in development mode.'
+      });
+    }
+
+    const blockedPatterns = /\b(users|password_hash|insert|update|delete|drop|alter|truncate|create|grant|revoke|copy|execute|pg_sleep)\b/i;
+    if (blockedPatterns.test(lower)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Query references restricted keywords or sensitive tables.'
+      });
     }
 
     try {
@@ -33,9 +52,7 @@ export const executeAdminQuery = async (req, res) => {
       return res.status(400).json({
         success: false,
         dataSource: 'supabase_postgresql',
-        error: dbErr.message,
-        detail: dbErr.detail || null,
-        hint: dbErr.hint || null
+        error: dbErr.message
       });
     }
   } catch (err) {
@@ -43,22 +60,23 @@ export const executeAdminQuery = async (req, res) => {
   }
 };
 
-// Overview KPI Stats (Admin)
+// Overview KPI Stats (Admin Only)
 export const getAdminStats = async (req, res) => {
   try {
+    const memProducts = getMemoryProducts();
     let stats = {
-      totalProducts: 12,
-      totalOrders: 2,
-      totalRevenue: 5998.00,
-      lowStockProducts: 2,
-      pendingOrders: 1,
-      acceptedOrders: 1,
+      totalProducts: memProducts.length,
+      totalOrders: 0,
+      totalRevenue: 0,
+      lowStockProducts: memProducts.filter((p) => (p.stock || 0) < 15).length,
+      pendingOrders: 0,
+      acceptedOrders: 0,
       rejectedOrders: 0,
-      dbConnected: Boolean(process.env.PG_HOST && process.env.PG_PASSWORD)
+      dbConnected: false
     };
 
     try {
-      const prodRes = await pool.query('SELECT COUNT(*) as count, SUM(stock) as total_stock FROM products');
+      const prodRes = await pool.query('SELECT COUNT(*) as count FROM products');
       const orderRes = await pool.query(`
         SELECT 
           COUNT(*) as total_orders,
@@ -85,6 +103,9 @@ export const getAdminStats = async (req, res) => {
       }
       stats.dbConnected = true;
     } catch (err) {
+      if (!isDbConnectionError(err)) {
+        throw err;
+      }
       console.warn('DB stats fallback:', err.message);
     }
 

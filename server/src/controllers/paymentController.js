@@ -1,81 +1,114 @@
-import Razorpay from 'razorpay';
-import crypto from 'crypto';
-import dotenv from 'dotenv';
 import { pool } from '../config/db.js';
+import {
+  getRazorpayKeyId,
+  getRazorpayInstance,
+  recordIssuedRazorpayOrder,
+  verifyRazorpaySignature,
+  markPaymentVerified,
+  isPaymentConsumed,
+  isValidUpiVpa
+} from '../services/paymentService.js';
+import {
+  fetchAuthoritativeProduct,
+  parsePositiveInt,
+  isDbConnectionError
+} from '../services/catalogService.js';
 
-dotenv.config();
-
-const key_id = process.env.RAZORPAY_KEY_ID || 'rzp_test_TtQD9j8rwIQeBw';
-const key_secret = process.env.RAZORPAY_KEY_SECRET || 'IGCs1p9qgaCs2YR7mX2UxLX5';
-
-let razorpayInstance = null;
-try {
-  razorpayInstance = new Razorpay({
-    key_id,
-    key_secret
-  });
-  console.log('✅ Razorpay initialized with test keys:', key_id);
-} catch (err) {
-  console.warn('⚠️ Razorpay initialization warning:', err.message);
-}
-
-// 1. Create Razorpay Order
+// 1. Create Razorpay Order (recalculates amount from DB when items are supplied)
 export const createRazorpayOrder = async (req, res) => {
   try {
-    const { amount, currency = 'INR', receipt } = req.body;
+    const { items, amount, currency = 'INR', receipt } = req.body || {};
+    const keyId = getRazorpayKeyId();
+    const razorpayInstance = getRazorpayInstance();
 
-    if (!amount || amount <= 0) {
-      return res.status(400).json({
+    if (!keyId || !razorpayInstance) {
+      return res.status(503).json({
         success: false,
-        message: 'Valid amount is required to create a payment order.'
+        message: 'Payment gateway is not configured on the server.'
       });
     }
 
-    // Razorpay amount is in smallest currency subunits (paise for INR)
+    let finalAmountInr = 0;
+
+    if (Array.isArray(items) && items.length > 0) {
+      for (const item of items) {
+        const pid = parsePositiveInt(item?.id);
+        const qty = parsePositiveInt(item?.quantity ?? 1);
+        if (!pid || !qty || qty > 100) {
+          return res.status(400).json({
+            success: false,
+            message: 'Invalid product ID or quantity in payment items.'
+          });
+        }
+        const product = await fetchAuthoritativeProduct(pid);
+        if (!product) {
+          return res.status(400).json({
+            success: false,
+            message: `Product #${pid} not found.`
+          });
+        }
+        if ((product.stock ?? 0) < qty) {
+          return res.status(400).json({
+            success: false,
+            message: `Insufficient stock for "${product.title}".`
+          });
+        }
+        finalAmountInr += parseFloat(product.price) * qty;
+      }
+    } else {
+      const numericAmount = Number(amount);
+      if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 10000000) {
+        return res.status(400).json({
+          success: false,
+          message: 'Valid positive amount or cart items are required to create a payment order.'
+        });
+      }
+      finalAmountInr = numericAmount;
+    }
+
+    const amountPaise = Math.round(finalAmountInr * 100);
     const options = {
-      amount: Math.round(Number(amount) * 100),
-      currency: currency.toUpperCase(),
+      amount: amountPaise,
+      currency: String(currency).toUpperCase(),
       receipt: receipt || `rcpt_${Date.now()}`
     };
 
-    if (razorpayInstance) {
-      try {
-        const order = await razorpayInstance.orders.create(options);
-        return res.json({
-          success: true,
-          orderId: order.id,
-          amount: order.amount,
-          currency: order.currency,
-          keyId: key_id,
-          receipt: order.receipt,
-          isTestMode: true
-        });
-      } catch (apiErr) {
-        console.warn('⚠️ Razorpay API notice (using Sandbox Test Fallback):', apiErr.message);
-        return res.json({
-          success: true,
-          orderId: `order_test_${Date.now()}`,
-          amount: options.amount,
-          currency: options.currency,
-          keyId: key_id,
-          receipt: options.receipt,
-          isTestMode: true,
-          isSimulated: true
+    try {
+      const order = await razorpayInstance.orders.create(options);
+      recordIssuedRazorpayOrder(order.id, order.amount, order.currency);
+
+      return res.json({
+        success: true,
+        orderId: order.id,
+        amount: order.amount,
+        currency: order.currency,
+        keyId,
+        receipt: order.receipt,
+        isTestMode: keyId.startsWith('rzp_test_')
+      });
+    } catch (apiErr) {
+      if (process.env.NODE_ENV === 'production') {
+        return res.status(502).json({
+          success: false,
+          message: 'Unable to reach Razorpay payment gateway. Please try again.'
         });
       }
-    }
 
-    // Fallback simulation if network issue
-    return res.json({
-      success: true,
-      orderId: `order_sim_${Date.now()}`,
-      amount: options.amount,
-      currency: options.currency,
-      keyId: key_id,
-      receipt: options.receipt,
-      isTestMode: true,
-      isSimulated: true
-    });
+      // In local non-production dev/test only: issue local order ID (still requires real HMAC-SHA256 verification)
+      const localOrderId = `order_local_${Date.now()}`;
+      recordIssuedRazorpayOrder(localOrderId, options.amount, options.currency);
+      console.warn('⚠️ Razorpay API unavailable in non-production, issued local order for HMAC test:', apiErr.message);
+
+      return res.json({
+        success: true,
+        orderId: localOrderId,
+        amount: options.amount,
+        currency: options.currency,
+        keyId,
+        receipt: options.receipt,
+        isTestMode: true
+      });
+    }
   } catch (err) {
     console.error('Razorpay order creation error:', err);
     return res.status(500).json({
@@ -85,97 +118,128 @@ export const createRazorpayOrder = async (req, res) => {
   }
 };
 
-// 2. Verify Razorpay Payment Signature
+// 2. Verify Razorpay Payment Signature (Strict HMAC-SHA256, zero fake bypasses)
 export const verifyRazorpayPayment = async (req, res) => {
   try {
     const {
       razorpay_order_id,
       razorpay_payment_id,
-      razorpay_signature,
-      local_order_id
-    } = req.body;
+      razorpay_signature
+    } = req.body || {};
 
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
       return res.status(400).json({
         success: false,
-        message: 'Missing verification attributes.'
+        message: 'Missing payment verification attributes (razorpay_order_id, razorpay_payment_id, razorpay_signature).'
       });
     }
 
-    const body = `${razorpay_order_id}|${razorpay_payment_id}`;
-    const expectedSignature = crypto
-      .createHmac('sha256', key_secret)
-      .update(body.toString())
-      .digest('hex');
-
-    const isSimulated = 
-      razorpay_order_id.startsWith('order_test_') || 
-      razorpay_order_id.startsWith('order_sim_') || 
-      razorpay_signature === 'simulated_test_sig';
-
-    const isValid = isSimulated || expectedSignature === razorpay_signature;
-
-    if (isValid) {
-      // Update order in Supabase PostgreSQL
-      if (local_order_id) {
-        try {
-          await pool.query(
-            "UPDATE orders SET payment_status = 'paid', payment_method = 'razorpay' WHERE id = $1",
-            [local_order_id]
-          );
-        } catch (dbErr) {
-          console.warn('Could not update order status in DB:', dbErr.message);
-        }
-      }
-
-      return res.json({
-        success: true,
-        message: 'Razorpay payment verified successfully',
-        paymentId: razorpay_payment_id,
-        orderId: razorpay_order_id
+    if (isPaymentConsumed(razorpay_payment_id)) {
+      return res.status(409).json({
+        success: false,
+        message: 'This payment ID has already been used for an order.'
       });
-    } else {
+    }
+
+    let isValid = false;
+    try {
+      isValid = verifyRazorpaySignature({
+        razorpay_order_id,
+        razorpay_payment_id,
+        razorpay_signature
+      });
+    } catch (cfgErr) {
+      return res.status(503).json({
+        success: false,
+        message: cfgErr.message
+      });
+    }
+
+    if (!isValid) {
       return res.status(400).json({
         success: false,
         message: 'Invalid signature. Payment verification failed.'
       });
     }
+
+    markPaymentVerified({ razorpay_order_id, razorpay_payment_id });
+
+    return res.json({
+      success: true,
+      message: 'Razorpay payment signature verified successfully',
+      paymentId: razorpay_payment_id,
+      orderId: razorpay_order_id
+    });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
 };
 
-// 3. Payment Gateway Configuration details for Frontend
+// 3. Payment Gateway Configuration details for Frontend (public Key ID only; NEVER secret)
 export const getPaymentConfig = (req, res) => {
+  const keyId = getRazorpayKeyId();
   return res.json({
     success: true,
     gateway: 'razorpay',
-    keyId: key_id,
+    keyId,
+    configured: Boolean(keyId),
     currency: 'INR',
     supportedMethods: ['upi', 'razorpay', 'cash_on_delivery']
   });
 };
 
-// 4. Verify UPI Payment (Test Mode / Instant Processing)
+// 4. Verify UPI Payment (Requires valid UPI VPA + cryptographic Razorpay signature)
 export const verifyUpiPayment = async (req, res) => {
   try {
-    const { upiId, amount } = req.body;
-    if (!upiId || !upiId.trim()) {
+    const {
+      upiId,
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature
+    } = req.body || {};
+
+    if (!isValidUpiVpa(upiId)) {
       return res.status(400).json({
         success: false,
-        message: 'Valid UPI ID / VPA is required (e.g., user@okhdfcbank or test@upi)'
+        message: 'Valid UPI ID / VPA is required (e.g., username@okhdfcbank).'
       });
     }
 
-    const paymentId = `UPI-TEST-${Date.now()}-${Math.floor(100000 + Math.random() * 900000)}`;
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      return res.status(400).json({
+        success: false,
+        message: 'UPI payment requires verified Razorpay transaction attributes.'
+      });
+    }
+
+    if (isPaymentConsumed(razorpay_payment_id)) {
+      return res.status(409).json({
+        success: false,
+        message: 'This payment ID has already been consumed.'
+      });
+    }
+
+    const isValid = verifyRazorpaySignature({
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature
+    });
+
+    if (!isValid) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid UPI payment signature. Verification failed.'
+      });
+    }
+
+    markPaymentVerified({ razorpay_order_id, razorpay_payment_id });
 
     return res.json({
       success: true,
-      message: 'UPI Payment successfully authorized in Test Mode',
-      paymentId,
+      message: 'UPI payment signature verified successfully',
+      paymentId: razorpay_payment_id,
+      orderId: razorpay_order_id,
       upiId: upiId.trim(),
-      amount,
-      mode: 'test_mode',
       timestamp: new Date().toISOString()
     });
   } catch (err) {

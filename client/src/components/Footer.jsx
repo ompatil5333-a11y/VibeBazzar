@@ -1,135 +1,149 @@
 import React from 'react';
 import { useShop } from '../context/ShopContext';
-import { MapPin, Phone, Mail, Sparkles, ShieldCheck } from 'lucide-react';
+import {
+  MapPin,
+  Phone,
+  Mail,
+  ShieldCheck,
+  Facebook,
+  Twitter,
+  Instagram,
+  Linkedin,
+  ArrowUp
+} from 'lucide-react';
 
 export const Footer = () => {
-  const { setActivePage, setSelectedCategory } = useShop();
+  const { setActivePage, setSelectedCategory, setIsCartOpen, user } = useShop();
+
+  const scrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const goCategory = (slug) => {
+    setSelectedCategory(slug);
+    setActivePage('home');
+    setTimeout(() => {
+      const target = document.getElementById('best-sellers-section');
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
 
   return (
-    <footer>
-      {/* 1. Brand Directory */}
-      <div className="footer-category">
-        <div className="container">
-          <h2 className="footer-category-title">Brand Directory &amp; Categories</h2>
+    <footer className="vb-footer">
+      {/* Back to top strip */}
+      <button type="button" className="vb-back-to-top" onClick={scrollToTop}>
+        <ArrowUp size={15} />
+        <span>Back to top</span>
+      </button>
 
-          <div className="footer-category-box">
-            <h3 className="category-box-title">Fashion :</h3>
-            <span onClick={() => { setActivePage('home'); setSelectedCategory('shirt'); }} className="footer-category-link" style={{ cursor: 'pointer' }}>Pure Cotton Shirts</span>
-            <span onClick={() => { setActivePage('home'); setSelectedCategory('jacket'); }} className="footer-category-link" style={{ cursor: 'pointer' }}>Winter Jackets</span>
-            <span onClick={() => { setActivePage('home'); setSelectedCategory('shorts'); }} className="footer-category-link" style={{ cursor: 'pointer' }}>Lounge Shorts</span>
-            <span onClick={() => { setActivePage('home'); setSelectedCategory('clothes'); }} className="footer-category-link" style={{ cursor: 'pointer' }}>Anarkali &amp; Kurtas</span>
+      {/* Main Multi-Column Footer */}
+      <div className="vb-footer-columns-wrap">
+        <div className="vb-footer-columns">
+          {/* Column 1: About VibeBazzar */}
+          <div className="vb-footer-col">
+            <h3>About VibeBazzar</h3>
+            <ul>
+              <li><button type="button" onClick={() => goCategory('all')}>About Us</button></li>
+              <li><button type="button" onClick={() => setActivePage('deals')}>Great Indian Vibe Sale</button></li>
+              <li><button type="button" onClick={() => goCategory('fashion')}>Fashion &amp; Lifestyle</button></li>
+              <li><button type="button" onClick={() => goCategory('electronics')}>Electronics &amp; Wearables</button></li>
+              <li><button type="button" onClick={() => setActivePage('support')}>VibeBazzar Marketplace Promise</button></li>
+            </ul>
           </div>
 
-          <div className="footer-category-box">
-            <h3 className="category-box-title">Footwear :</h3>
-            <span onClick={() => { setActivePage('home'); setSelectedCategory('sports'); }} className="footer-category-link" style={{ cursor: 'pointer' }}>Trekking Shoes</span>
-            <span onClick={() => { setActivePage('home'); setSelectedCategory('footwear'); }} className="footer-category-link" style={{ cursor: 'pointer' }}>Formal Oxfords</span>
-            <span onClick={() => { setActivePage('home'); setSelectedCategory('party-wear'); }} className="footer-category-link" style={{ cursor: 'pointer' }}>Party Wear Heels</span>
+          {/* Column 2: Customer Service */}
+          <div className="vb-footer-col">
+            <h3>Customer Service</h3>
+            <ul>
+              <li><button type="button" onClick={() => setActivePage('support')}>24x7 Customer Care</button></li>
+              <li><button type="button" onClick={() => setActivePage('orders')}>Track Your Package</button></li>
+              <li><button type="button" onClick={() => setActivePage('support')}>7-Day Returns &amp; Replacements</button></li>
+              <li><button type="button" onClick={() => setActivePage('support')}>Shipping Rates &amp; Delivery</button></li>
+              <li><button type="button" onClick={() => setActivePage('support')}>Help &amp; FAQ</button></li>
+            </ul>
           </div>
 
-          <div className="footer-category-box">
-            <h3 className="category-box-title">Jewellery :</h3>
-            <span onClick={() => { setActivePage('home'); setSelectedCategory('jewellery'); }} className="footer-category-link" style={{ cursor: 'pointer' }}>Rose Gold Earrings</span>
-            <span onClick={() => { setActivePage('home'); setSelectedCategory('jewellery'); }} className="footer-category-link" style={{ cursor: 'pointer' }}>CZ Pendants</span>
+          {/* Column 3: My Account */}
+          <div className="vb-footer-col">
+            <h3>My Account</h3>
+            <ul>
+              <li>
+                <button type="button" onClick={() => setActivePage('login')}>
+                  {user ? `Signed in (${user.username})` : 'Sign In / Create Account'}
+                </button>
+              </li>
+              <li><button type="button" onClick={() => setActivePage('orders')}>My Orders</button></li>
+              <li><button type="button" onClick={() => setActivePage('wishlist')}>Saved Wishlist</button></li>
+              <li><button type="button" onClick={() => setIsCartOpen(true)}>Shopping Cart</button></li>
+              <li>
+                <button
+                  type="button"
+                  className="vb-footer-admin-link"
+                  onClick={() => setActivePage('admin')}
+                >
+                  <ShieldCheck size={14} /> Admin Studio
+                </button>
+              </li>
+            </ul>
           </div>
 
-          <div className="footer-category-box">
-            <h3 className="category-box-title">Beauty &amp; Care :</h3>
-            <span onClick={() => { setActivePage('home'); setSelectedCategory('cosmetics'); }} className="footer-category-link" style={{ cursor: 'pointer' }}>Argan Hair Spa Combos</span>
-            <span onClick={() => { setActivePage('home'); setSelectedCategory('perfume'); }} className="footer-category-link" style={{ cursor: 'pointer' }}>Royal Oudh Cologne</span>
+          {/* Column 4: Policies */}
+          <div className="vb-footer-col">
+            <h3>Policies</h3>
+            <ul>
+              <li><button type="button" onClick={() => setActivePage('support')}>Privacy Policy</button></li>
+              <li><button type="button" onClick={() => setActivePage('support')}>Terms &amp; Conditions</button></li>
+              <li><button type="button" onClick={() => setActivePage('support')}>Return &amp; Refund Policy</button></li>
+              <li><button type="button" onClick={() => setActivePage('support')}>Razorpay Payment Security</button></li>
+            </ul>
           </div>
-        </div>
-      </div>
 
-      {/* 2. Footer Navigation Links */}
-      <div className="footer-nav">
-        <div className="container">
-          <ul className="footer-nav-list">
-            <li className="footer-nav-item">
-              <h2 className="nav-title">Vibe Bazzar Store</h2>
-            </li>
-            <li className="footer-nav-item"><span onClick={() => setActivePage('deals')} className="footer-nav-link" style={{ cursor: 'pointer' }}>Today's Lightning Deals</span></li>
-            <li className="footer-nav-item"><span onClick={() => setActivePage('orders')} className="footer-nav-link" style={{ cursor: 'pointer' }}>Track Your Order</span></li>
-            <li className="footer-nav-item"><span onClick={() => setActivePage('wishlist')} className="footer-nav-link" style={{ cursor: 'pointer' }}>Saved Wishlist</span></li>
-            <li className="footer-nav-item"><span onClick={() => setActivePage('support')} className="footer-nav-link" style={{ cursor: 'pointer' }}>Help &amp; Customer Care</span></li>
-          </ul>
-
-          <ul className="footer-nav-list">
-            <li className="footer-nav-item">
-              <h2 className="nav-title">Customer Care</h2>
-            </li>
-            <li className="footer-nav-item"><span onClick={() => setActivePage('support')} className="footer-nav-link" style={{ cursor: 'pointer' }}>Return Policy (7 Days)</span></li>
-            <li className="footer-nav-item"><span onClick={() => setActivePage('support')} className="footer-nav-link" style={{ cursor: 'pointer' }}>Razorpay Payment Security</span></li>
-            <li className="footer-nav-item"><span onClick={() => setActivePage('support')} className="footer-nav-link" style={{ cursor: 'pointer' }}>Shipping &amp; Delivery Speeds</span></li>
-            <li className="footer-nav-item"><span onClick={() => setActivePage('support')} className="footer-nav-link" style={{ cursor: 'pointer' }}>FAQ &amp; Concierge</span></li>
-          </ul>
-
-          <ul className="footer-nav-list">
-            <li className="footer-nav-item">
-              <h2 className="nav-title">Merchant &amp; Company</h2>
-            </li>
-            <li className="footer-nav-item">
-              <span
-                onClick={() => setActivePage('admin')}
-                className="footer-nav-link"
-                style={{ cursor: 'pointer', color: '#0071e3', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}
-              >
-                <ShieldCheck size={16} /> Admin Studio &amp; Inventory
-              </span>
-            </li>
-            <li className="footer-nav-item"><span onClick={() => setActivePage('deals')} className="footer-nav-link" style={{ cursor: 'pointer' }}>Flash Sale Manager</span></li>
-            <li className="footer-nav-item"><span onClick={() => setActivePage('login')} className="footer-nav-link" style={{ cursor: 'pointer' }}>Merchant Sign In</span></li>
-            <li className="footer-nav-item"><a href="#" className="footer-nav-link">Terms &amp; Conditions</a></li>
-            <li className="footer-nav-item"><a href="#" className="footer-nav-link">Privacy Policy</a></li>
-          </ul>
-
-          <ul className="footer-nav-list">
-            <li className="footer-nav-item">
-              <h2 className="nav-title">Headquarters</h2>
-            </li>
-            <li className="footer-nav-item flex">
-              <div className="icon-box"><MapPin size={18} /></div>
-              <address className="content">Vibe Bazzar Tech Park, Outer Ring Road, Bellandur, Bengaluru, Karnataka 560103, India</address>
-            </li>
-            <li className="footer-nav-item flex">
-              <div className="icon-box"><Phone size={18} /></div>
-              <a href="tel:18008898423" className="footer-nav-link">1800-889-VIBE (Toll-Free)</a>
-            </li>
-            <li className="footer-nav-item flex">
-              <div className="icon-box"><Mail size={18} /></div>
-              <a href="mailto:support@vibebazzar.com" className="footer-nav-link">support@vibebazzar.com</a>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      {/* 3. Footer Bottom */}
-      <div className="footer-bottom">
-        <div className="container">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <img
-                src="/assets/images/payment.png"
-                alt="payment method"
-                className="payment-img"
-              />
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                Powered by Razorpay (UPI, RuPay, Cards &amp; NetBanking)
-              </span>
+          {/* Column 5: Contact Information & Social Media */}
+          <div className="vb-footer-col vb-footer-contact-col">
+            <h3>Contact Information</h3>
+            <div className="vb-footer-contact-list">
+              <p>
+                <MapPin size={15} />
+                <span>Jalgaon Hub &amp; Bengaluru Tech Park, Outer Ring Road, India 425001 / 560103</span>
+              </p>
+              <p>
+                <Phone size={15} />
+                <a href="tel:18008898423">1800-889-VIBE (Toll-Free)</a>
+              </p>
+              <p>
+                <Mail size={15} />
+                <a href="mailto:support@vibebazzar.com">support@vibebazzar.com</a>
+              </p>
             </div>
 
-            <button
-              onClick={() => setActivePage('admin')}
-              className="mac-btn-secondary"
-              style={{ fontSize: 11, padding: '5px 12px', borderRadius: 9999, gap: 5 }}
-              title="Open Admin Studio"
-            >
-              <ShieldCheck size={13} color="#0071e3" /> Admin Studio
-            </button>
+            <div className="vb-footer-socials">
+              <span>Follow Us:</span>
+              <div className="vb-social-icons">
+                <a href="#top" aria-label="Facebook"><Facebook size={16} /></a>
+                <a href="#top" aria-label="Twitter"><Twitter size={16} /></a>
+                <a href="#top" aria-label="Instagram"><Instagram size={16} /></a>
+                <a href="#top" aria-label="LinkedIn"><Linkedin size={16} /></a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Footer Bottom Bar */}
+      <div className="vb-footer-bottom">
+        <div className="vb-footer-bottom-inner">
+          <div className="vb-footer-brand">
+            <img src="/assets/images/logo/vibe-3d-logo.jpg" alt="VibeBazzar" />
+            <span>VibeBazzar.in</span>
           </div>
 
-          <p className="copyright">
-            Copyright &copy; {new Date().getFullYear()} <b style={{ color: 'var(--vibe-primary)' }}>Vibe Bazzar</b> • India's Trend Hub. All rights reserved.
+          <div className="vb-footer-payments">
+            <img src="/assets/images/payment.png" alt="UPI, Cards & Netbanking" />
+            <span>Secured by Razorpay • UPI, RuPay, Cards &amp; COD</span>
+          </div>
+
+          <p className="vb-footer-copy">
+            &copy; {new Date().getFullYear()} VibeBazzar India. All rights reserved.
           </p>
         </div>
       </div>
