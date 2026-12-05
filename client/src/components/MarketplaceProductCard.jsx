@@ -13,8 +13,8 @@ export const MarketplaceProductCard = ({
     toggleWishlist,
     isInWishlist,
     openQuickView,
-    setSelectedCategory,
-    setActivePage,
+    openProductPage,
+    openCategoryPage,
     formatPrice
   } = useShop();
 
@@ -26,7 +26,9 @@ export const MarketplaceProductCard = ({
   const imgSrc = hovered && product.imageHover ? product.imageHover : (product.imageDefault || '/assets/images/products/1.jpg');
 
   const hasDiscount = product.originalPrice && Number(product.originalPrice) > Number(product.price);
-  const discountPct = hasDiscount
+  const discountPct = product.discountPercent && product.discountPercent > 0
+    ? product.discountPercent
+    : hasDiscount
     ? Math.round(((Number(product.originalPrice) - Number(product.price)) / Number(product.originalPrice)) * 100)
     : 0;
 
@@ -40,7 +42,7 @@ export const MarketplaceProductCard = ({
       onMouseLeave={() => setHovered(false)}
     >
       {/* Top Image Frame */}
-      <div className="vb-card-media" onClick={() => openQuickView(product)}>
+      <div className="vb-card-media" onClick={() => openProductPage(product)}>
         <img
           src={imgSrc}
           alt={product.title}
@@ -86,22 +88,20 @@ export const MarketplaceProductCard = ({
           </div>
         )}
 
-        <button
-          type="button"
-          className="vb-card-category"
-          onClick={() => {
-            setSelectedCategory(product.category || 'all');
-            setActivePage('home');
-            const el = document.getElementById('best-sellers-section');
-            if (el) el.scrollIntoView({ behavior: 'smooth' });
-          }}
-        >
-          {product.category}
-        </button>
+        <div className="vb-card-brand-row">
+          {product.brand && <span className="vb-card-brand-chip">{product.brand}</span>}
+          <button
+            type="button"
+            className="vb-card-category"
+            onClick={() => openCategoryPage(product.category || 'all')}
+          >
+            {product.category}
+          </button>
+        </div>
 
         <h3
           className="vb-card-title"
-          onClick={() => openQuickView(product)}
+          onClick={() => openProductPage(product)}
           title={product.title}
         >
           {product.title}
@@ -136,7 +136,9 @@ export const MarketplaceProductCard = ({
 
         <p className="vb-delivery-hint">
           {isOutOfStock ? (
-            <span style={{ color: '#dc2626', fontWeight: 600 }}>Currently unavailable</span>
+            <span style={{ color: '#dc2626', fontWeight: 600 }}>Out of stock</span>
+          ) : product.stock !== undefined && product.stock < 15 ? (
+            <span style={{ color: '#d97706', fontWeight: 600 }}>Only {product.stock} left in stock</span>
           ) : (
             <>FREE Delivery by <b>VibeBazzar</b></>
           )}

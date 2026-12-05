@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="360" viewBox="0 0 400 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f0fdf4"/>
+      <stop offset="100%" stop-color="#dcfce7"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#15803d"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="360" rx="24" fill="url(#bg)"/>
+  
+      <circle cx="200" cy="158" r="82" fill="url(#screen)" stroke="#15803d" stroke-width="5"/>
+      <polygon points="200,115 236,142 222,185 178,185 164,142" fill="#ffffff" opacity="0.85"/>
+      <circle cx="200" cy="158" r="16" fill="#0f172a"/>
+    
+  <text x="200" y="306" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="800" fill="#0f172a">NIVIA</text>
+  <text x="200" y="328" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="#475569">Storm Pro Match Football</text>
+</svg>

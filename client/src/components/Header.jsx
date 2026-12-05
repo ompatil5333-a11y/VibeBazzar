@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useShop } from '../context/ShopContext';
+import { ALL_CATEGORIES_META } from '../utils/categoryMap';
+import { SearchBar } from './SearchBar';
 import {
-  Search,
   MapPin,
   ShoppingCart,
   Menu,
@@ -18,20 +19,6 @@ import {
   HelpCircle
 } from 'lucide-react';
 
-const SEARCH_CATEGORIES = [
-  { label: 'All', value: 'all' },
-  { label: 'Mobiles', value: 'mobiles' },
-  { label: 'Electronics', value: 'electronics' },
-  { label: 'Fashion', value: 'fashion' },
-  { label: 'Home & Kitchen', value: 'home-kitchen' },
-  { label: 'Beauty', value: 'beauty' },
-  { label: 'Grocery', value: 'grocery' },
-  { label: 'Appliances', value: 'appliances' },
-  { label: 'Sports', value: 'sports' },
-  { label: 'Watches', value: 'watches' },
-  { label: 'Footwear', value: 'footwear' }
-];
-
 const SECOND_NAV_ITEMS = [
   { label: 'Mobiles', slug: 'mobiles' },
   { label: 'Electronics', slug: 'electronics' },
@@ -39,7 +26,9 @@ const SECOND_NAV_ITEMS = [
   { label: 'Home & Kitchen', slug: 'home-kitchen' },
   { label: 'Beauty', slug: 'beauty' },
   { label: 'Grocery', slug: 'grocery' },
-  { label: 'Appliances', slug: 'appliances' }
+  { label: 'Appliances', slug: 'appliances' },
+  { label: 'Sports', slug: 'sports' },
+  { label: 'Accessories', slug: 'accessories' }
 ];
 
 export const Header = () => {
@@ -49,7 +38,6 @@ export const Header = () => {
     cartCount,
     wishlistCount,
     setIsCartOpen,
-    searchQuery,
     setSearchQuery,
     selectedCategory,
     setSelectedCategory,
@@ -59,6 +47,7 @@ export const Header = () => {
     setCurrency,
     activePage,
     setActivePage,
+    openCategoryPage,
     deliveryLocation,
     setDeliveryLocation
   } = useShop();
@@ -70,22 +59,8 @@ export const Header = () => {
   const [cityInput, setCityInput] = useState(deliveryLocation?.city || 'Jalgaon');
 
   const navigateToCategory = (slug) => {
-    setSelectedCategory(slug);
-    setActivePage('home');
     setAllCategoriesDrawerOpen(false);
-    setTimeout(() => {
-      const target = document.getElementById('best-sellers-section') || document.getElementById('products-section');
-      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
-  };
-
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    if (activePage !== 'home') setActivePage('home');
-    setTimeout(() => {
-      const target = document.getElementById('best-sellers-section') || document.getElementById('products-section');
-      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
+    openCategoryPage(slug);
   };
 
   const handleLocationSave = (e) => {
@@ -143,47 +118,11 @@ export const Header = () => {
             </button>
           </div>
 
-          {/* Center: Large Search Capsule (Desktop & Tablet) */}
-          <form className="vb-search-form vb-search-desktop" onSubmit={handleSearchSubmit}>
-            <div className="vb-search-select-wrap">
-              <select
-                aria-label="Search category"
-                className="vb-search-select"
-                value={selectedCategory}
-                onChange={(e) => {
-                  setSelectedCategory(e.target.value);
-                  if (activePage !== 'home') setActivePage('home');
-                }}
-              >
-                {SEARCH_CATEGORIES.map((cat) => (
-                  <option key={cat.value} value={cat.value}>
-                    {cat.label}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={13} className="vb-search-select-caret" />
-            </div>
-
-            <input
-              type="search"
-              className="vb-search-input"
-              placeholder="Search VibeBazzar.in for mobiles, fashion, electronics, deals..."
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                if (activePage !== 'home') setActivePage('home');
-              }}
-              aria-label="Search products"
-            />
-
-            <button type="submit" className="vb-search-submit" aria-label="Search">
-              <Search size={19} strokeWidth={2.4} />
-            </button>
-          </form>
+          {/* Center: Global Search Bar with Live Autocomplete Suggestions */}
+          <SearchBar variant="desktop" />
 
           {/* Right: Currency/Theme + Account + Orders + Cart */}
           <div className="vb-header-right">
-            {/* Compact Currency & Theme Controls */}
             <div className="vb-utility-pills">
               <select
                 aria-label="Currency"
@@ -283,7 +222,6 @@ export const Header = () => {
               )}
             </div>
 
-            {/* Mobile Account Icon Button */}
             <button
               type="button"
               className="vb-mobile-icon-btn"
@@ -293,7 +231,6 @@ export const Header = () => {
               <User size={20} />
             </button>
 
-            {/* My Orders */}
             <button
               type="button"
               className="vb-nav-action-btn vb-orders-btn"
@@ -304,7 +241,6 @@ export const Header = () => {
               <span className="vb-action-line2">&amp; Orders</span>
             </button>
 
-            {/* Wishlist Quick Pill */}
             <button
               type="button"
               className="vb-wishlist-header-btn"
@@ -316,7 +252,6 @@ export const Header = () => {
               {wishlistCount > 0 && <span className="vb-count-dot">{wishlistCount}</span>}
             </button>
 
-            {/* Shopping Cart with Live Count */}
             <button
               type="button"
               className="vb-cart-header-btn"
@@ -332,27 +267,11 @@ export const Header = () => {
           </div>
         </div>
 
-        {/* Mobile Search Bar Row */}
+        {/* Mobile Search Bar with Live Suggestions */}
         <div className="vb-search-mobile-wrap">
-          <form className="vb-search-form vb-search-mobile" onSubmit={handleSearchSubmit}>
-            <input
-              type="search"
-              className="vb-search-input"
-              placeholder="Search VibeBazzar.in..."
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                if (activePage !== 'home') setActivePage('home');
-              }}
-              aria-label="Mobile search products"
-            />
-            <button type="submit" className="vb-search-submit" aria-label="Search">
-              <Search size={18} strokeWidth={2.4} />
-            </button>
-          </form>
+          <SearchBar variant="mobile" />
         </div>
 
-        {/* Mobile Location Strip */}
         <button
           type="button"
           className="vb-mobile-location-bar"
@@ -381,7 +300,7 @@ export const Header = () => {
             <button
               key={item.slug}
               type="button"
-              className={`vb-subnav-item ${activePage === 'home' && selectedCategory === item.slug ? 'active' : ''}`}
+              className={`vb-subnav-item ${activePage === 'category' && selectedCategory === item.slug ? 'active' : ''}`}
               onClick={() => navigateToCategory(item.slug)}
             >
               {item.label}
@@ -428,16 +347,13 @@ export const Header = () => {
             </div>
 
             <div className="vb-drawer-body">
-              <h4>Shop By Department</h4>
-              <button type="button" onClick={() => navigateToCategory('all')}>All Products</button>
-              {SECOND_NAV_ITEMS.map((item) => (
-                <button key={item.slug} type="button" onClick={() => navigateToCategory(item.slug)}>
-                  {item.label}
+              <h4>Shop By Category (12 Departments)</h4>
+              <button type="button" onClick={() => navigateToCategory('all')}>All Products (Storefront)</button>
+              {ALL_CATEGORIES_META.map((cat) => (
+                <button key={cat.slug} type="button" onClick={() => navigateToCategory(cat.slug)}>
+                  {cat.name}
                 </button>
               ))}
-              <button type="button" onClick={() => navigateToCategory('sports')}>Sports &amp; Fitness</button>
-              <button type="button" onClick={() => navigateToCategory('watches')}>Smartwatches</button>
-              <button type="button" onClick={() => navigateToCategory('footwear')}>Footwear</button>
 
               <hr />
               <h4>Programs &amp; Features</h4>

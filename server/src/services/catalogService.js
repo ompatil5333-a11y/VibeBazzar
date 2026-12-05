@@ -1,5 +1,40 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { pool } from '../config/db.js';
-import { productsData, categoriesData } from '../data/initialData.js';
+import { productsData, categoriesData, reviewsData } from '../data/initialData.js';
+import { seedCatalogData } from '../config/migrate.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+export const CATEGORY_GROUPS = {
+  mobiles: ['mobiles'],
+  electronics: ['electronics'],
+  fashion: ['fashion', 'mens-clothing', 'womens-clothing', 'footwear', 'clothes', 'shirt', 'jacket', 'shorts', 'party-wear'],
+  'mens-clothing': ['mens-clothing', 'shirt', 'jacket', 'shorts'],
+  'womens-clothing': ['womens-clothing', 'clothes'],
+  footwear: ['footwear', 'party-wear'],
+  'home-kitchen': ['home-kitchen'],
+  beauty: ['beauty', 'cosmetics', 'perfume'],
+  appliances: ['appliances'],
+  grocery: ['grocery'],
+  sports: ['sports'],
+  accessories: ['accessories', 'watches', 'jewellery', 'glasses-lens']
+};
+
+export const expandCategorySlugs = (slug) => {
+  if (!slug || slug === 'all') return [];
+  const clean = String(slug).trim().toLowerCase();
+  return CATEGORY_GROUPS[clean] || [clean];
+};
+
+export const matchesCategorySlug = (productCategory, targetSlug) => {
+  if (!targetSlug || targetSlug === 'all') return true;
+  const prodCat = String(productCategory || '').trim().toLowerCase();
+  const allowed = expandCategorySlugs(targetSlug);
+  return allowed.includes(prodCat);
+};
 
 // In-memory mutable cache used ONLY when PostgreSQL is unreachable
 let memoryProducts = productsData.map((p) => ({
@@ -8,11 +43,40 @@ let memoryProducts = productsData.map((p) => ({
 }));
 
 let memoryCategories = categoriesData.map((c) => ({ ...c }));
+let memoryReviews = reviewsData.map((r) => ({ ...r }));
+
+let catalogReadyPromise = null;
+let dbSeeded = false;
 
 /**
- * Determine whether a database error indicates a connectivity / infrastructure
- * failure (where in-memory fallback is appropriate) vs. a constraint/query error.
+ * Ensures live PostgreSQL has Phase 2 schema columns & 60+ demo products once per server process.
  */
+export const ensureCatalogReady = async () => {
+  if (dbSeeded) return;
+  if (!catalogReadyPromise) {
+    catalogReadyPromise = (async () => {
+      try {
+        const schemaPath = path.resolve(__dirname, '../../schema.sql');
+        const sql = fs.readFileSync(schemaPath, 'utf8');
+        await pool.query(sql);
+        const countRes = await pool.query('SELECT COUNT(*) FROM products');
+        const count = parseInt(countRes.rows[0].count, 10);
+        if (count < productsData.length) {
+          await seedCatalogData(pool);
+        }
+        dbSeeded = true;
+      } catch (err) {
+        if (!isDbConnectionError(err)) {
+          console.warn('Catalog readiness notice:', err.message);
+        }
+      } finally {
+        catalogReadyPromise = null;
+      }
+    })();
+  }
+  await catalogReadyPromise;
+};
+
 export const isDbConnectionError = (err) => {
   if (!err) return false;
   const code = err.code || '';
@@ -26,36 +90,57 @@ export const isDbConnectionError = (err) => {
   );
 };
 
-export const formatProductRow = (r) => ({
-  id: r.id,
-  title: r.title,
-  category: r.category,
-  badge: r.badge,
-  price: parseFloat(r.price),
-  costPrice: r.cost_price !== null && r.cost_price !== undefined
-    ? parseFloat(r.cost_price)
-    : parseFloat((parseFloat(r.price) * 0.6).toFixed(2)),
-  originalPrice: r.original_price ? parseFloat(r.original_price) : null,
-  rating: parseFloat(r.rating || 5),
-  ratingCount: r.rating_count || 0,
-  stock: r.stock !== undefined && r.stock !== null ? parseInt(r.stock, 10) : 50,
-  sold: r.sold || 0,
-  imageDefault: r.image_default,
-  imageHover: r.image_hover || r.image_default,
-  isNew: Boolean(r.is_new),
-  isTrending: Boolean(r.is_trending),
-  isTopRated: Boolean(r.is_top_rated),
-  isDealOfDay: Boolean(r.is_deal_of_day),
-  description: r.description || ''
-});
+export const formatProductRow = (r) => {
+  const price = parseFloat(r.price);
+  const originalPrice = r.original_price ? parseFloat(r.original_price) : null;
+  const discountPercent =
+    r.discount_percent && r.discount_percent > 0
+      ? parseInt(r.discount_percent, 10)
+      : originalPrice && originalPrice > price
+      ? Math.round(((originalPrice - price) / originalPrice) * 100)
+      : 0;
+  const stock = r.stock !== undefined && r.stock !== null ? parseInt(r.stock, 10) : 50;
+  const parsedImages = Array.isArray(r.images) && r.images.length > 0
+    ? r.images
+    : [r.image_default, r.image_hover].filter(Boolean);
 
-export const getMemoryProducts = () => memoryProducts;
-
-export const setMemoryProducts = (nextProducts) => {
-  memoryProducts = nextProducts;
+  return {
+    id: r.id,
+    title: r.title,
+    brand: r.brand || 'VibeBazzar',
+    category: r.category,
+    subcategory: r.subcategory || '',
+    badge: r.badge || (discountPercent > 0 ? `${discountPercent}% OFF` : ''),
+    price,
+    costPrice:
+      r.cost_price !== null && r.cost_price !== undefined
+        ? parseFloat(r.cost_price)
+        : parseFloat((price * 0.6).toFixed(2)),
+    originalPrice,
+    discountPercent,
+    rating: parseFloat(r.rating || 5),
+    ratingCount: r.rating_count || 0,
+    stock,
+    sold: r.sold || 0,
+    sku: r.sku || `VB-${String(r.id).padStart(4, '0')}`,
+    availability: r.availability || (stock > 0 ? (stock < 15 ? 'low_stock' : 'in_stock') : 'out_of_stock'),
+    imageDefault: r.image_default,
+    imageHover: r.image_hover || r.image_default,
+    images: parsedImages,
+    specifications: r.specifications && typeof r.specifications === 'object' ? r.specifications : {},
+    keywords: r.keywords || '',
+    isNew: Boolean(r.is_new),
+    isTrending: Boolean(r.is_trending),
+    isTopRated: Boolean(r.is_top_rated),
+    isDealOfDay: Boolean(r.is_deal_of_day),
+    description: r.description || ''
+  };
 };
 
+export const getMemoryProducts = () => memoryProducts;
+export const setMemoryProducts = (nextProducts) => { memoryProducts = nextProducts; };
 export const getMemoryCategories = () => memoryCategories;
+export const getMemoryReviews = () => memoryReviews;
 
 export const parsePositiveInt = (val) => {
   const num = Number(val);
@@ -76,6 +161,150 @@ const isSafeImagePathOrUrl = (val) => {
 };
 
 /**
+ * Shared catalog search, filter, sort, facet & pagination helper.
+ */
+export const applyCatalogFiltersAndSort = (items, query = {}) => {
+  const searchTerm = String(query.q || query.search || '').trim().toLowerCase();
+  const category = String(query.category || 'all').trim().toLowerCase();
+  const subcategory = String(query.subcategory || '').trim().toLowerCase();
+  const brandsParam = String(query.brand || '').trim();
+  const selectedBrands = brandsParam
+    ? brandsParam.split(',').map((b) => b.trim().toLowerCase()).filter(Boolean)
+    : [];
+  const minPrice = query.minPrice !== undefined && query.minPrice !== '' ? Number(query.minPrice) : null;
+  const maxPrice = query.maxPrice !== undefined && query.maxPrice !== '' ? Number(query.maxPrice) : null;
+  const minRating = query.minRating !== undefined && query.minRating !== '' ? Number(query.minRating) : null;
+  const minDiscount = query.minDiscount !== undefined && query.minDiscount !== '' ? Number(query.minDiscount) : null;
+  const availability = String(query.availability || '').trim().toLowerCase();
+  const filter = String(query.filter || '').trim().toLowerCase();
+  const sort = String(query.sort || 'relevance').trim().toLowerCase();
+
+  const tokens = searchTerm ? searchTerm.split(/\s+/).filter(Boolean) : [];
+
+  // 1. Base match (category + search + filter) BEFORE computing facets so brand facets reflect the current department/search
+  const baseMatched = items
+    .map((p) => {
+      if (category && category !== 'all' && !matchesCategorySlug(p.category, category)) {
+        return null;
+      }
+      if (filter === 'trending' && !p.isTrending) return null;
+      if (filter === 'new' && !p.isNew) return null;
+      if (filter === 'top_rated' && !p.isTopRated) return null;
+      if (filter === 'deal_of_day' && !p.isDealOfDay) return null;
+      if (filter === 'deals' && !(p.discountPercent > 0 || (p.originalPrice && p.originalPrice > p.price))) return null;
+
+      let score = 0;
+      if (tokens.length > 0) {
+        const titleL = (p.title || '').toLowerCase();
+        const brandL = (p.brand || '').toLowerCase();
+        const catL = (p.category || '').toLowerCase();
+        const subL = (p.subcategory || '').toLowerCase();
+        const descL = (p.description || '').toLowerCase();
+        const kwL = (p.keywords || '').toLowerCase();
+        const haystack = `${titleL} ${brandL} ${catL} ${subL} ${descL} ${kwL}`;
+
+        const allTokensMatch = tokens.every((t) => haystack.includes(t));
+        if (!allTokensMatch) return null;
+
+        if (titleL.includes(searchTerm)) score += 30;
+        if (brandL === searchTerm) score += 25;
+        else if (brandL.includes(searchTerm)) score += 15;
+        for (const t of tokens) {
+          if (titleL.includes(t)) score += 10;
+          if (brandL.includes(t)) score += 8;
+          if (catL.includes(t) || subL.includes(t)) score += 6;
+          if (kwL.includes(t)) score += 4;
+          if (descL.includes(t)) score += 2;
+        }
+      } else {
+        score = (p.sold || 0) * 0.2 + (p.rating || 4) * 5;
+      }
+
+      return { ...p, _relevanceScore: score };
+    })
+    .filter(Boolean);
+
+  // Compute facets from baseMatched
+  const brandCounts = new Map();
+  const subCounts = new Map();
+  let minObserved = Infinity;
+  let maxObserved = 0;
+
+  for (const p of baseMatched) {
+    if (p.brand) {
+      brandCounts.set(p.brand, (brandCounts.get(p.brand) || 0) + 1);
+    }
+    if (p.subcategory) {
+      subCounts.set(p.subcategory, (subCounts.get(p.subcategory) || 0) + 1);
+    }
+    if (p.price < minObserved) minObserved = p.price;
+    if (p.price > maxObserved) maxObserved = p.price;
+  }
+
+  // 2. Apply attribute filters (brand, subcategory, price, rating, discount, availability)
+  const filtered = baseMatched.filter((p) => {
+    if (subcategory && (p.subcategory || '').toLowerCase() !== subcategory) return false;
+    if (selectedBrands.length > 0 && !selectedBrands.includes((p.brand || '').toLowerCase())) return false;
+    if (minPrice !== null && Number.isFinite(minPrice) && p.price < minPrice) return false;
+    if (maxPrice !== null && Number.isFinite(maxPrice) && p.price > maxPrice) return false;
+    if (minRating !== null && Number.isFinite(minRating) && (p.rating || 0) < minRating) return false;
+    if (minDiscount !== null && Number.isFinite(minDiscount) && (p.discountPercent || 0) < minDiscount) return false;
+    if (availability === 'in_stock' && (p.stock ?? 0) <= 0) return false;
+    return true;
+  });
+
+  // 3. Apply sorting
+  filtered.sort((a, b) => {
+    switch (sort) {
+      case 'price_asc':
+        return a.price - b.price;
+      case 'price_desc':
+        return b.price - a.price;
+      case 'rating':
+        return (b.rating || 0) - (a.rating || 0) || (b.ratingCount || 0) - (a.ratingCount || 0);
+      case 'discount':
+        return (b.discountPercent || 0) - (a.discountPercent || 0);
+      case 'popularity':
+        return (b.sold || 0) - (a.sold || 0) || (b.ratingCount || 0) - (a.ratingCount || 0);
+      case 'newest':
+        return (b.isNew ? 1 : 0) - (a.isNew ? 1 : 0) || b.id - a.id;
+      case 'relevance':
+      default:
+        return (b._relevanceScore || 0) - (a._relevanceScore || 0) || (b.sold || 0) - (a.sold || 0);
+    }
+  });
+
+  // 4. Paginate
+  const total = filtered.length;
+  const page = parsePositiveInt(query.page) || 1;
+  const limit = parsePositiveInt(query.limit) || (query.page ? 12 : Math.max(total, 12));
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const safePage = Math.min(page, totalPages);
+  const start = (safePage - 1) * limit;
+  const paged = filtered.slice(start, start + limit).map(({ _relevanceScore, ...rest }) => rest);
+
+  return {
+    data: paged,
+    total,
+    page: safePage,
+    limit,
+    totalPages,
+    facets: {
+      brands: [...brandCounts.entries()]
+        .map(([name, count]) => ({ name, count }))
+        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+      subcategories: [...subCounts.entries()]
+        .map(([name, count]) => ({ name, count }))
+        .sort((a, b) => b.count - a.count),
+      priceRange: {
+        min: Number.isFinite(minObserved) ? minObserved : 0,
+        max: maxObserved
+      }
+    }
+  };
+};
+
+/**
  * Validate and sanitize create/update product payloads.
  */
 export const validateProductPayload = (body = {}, isUpdate = false) => {
@@ -90,12 +319,26 @@ export const validateProductPayload = (body = {}, isUpdate = false) => {
     }
   }
 
+  if (body.brand !== undefined) {
+    if (typeof body.brand !== 'string' || !body.brand.trim()) {
+      errors.push('Brand must be a non-empty string.');
+    } else {
+      sanitized.brand = body.brand.trim().slice(0, 100);
+    }
+  } else if (!isUpdate) {
+    sanitized.brand = 'VibeBazzar';
+  }
+
   if (!isUpdate || body.category !== undefined) {
     if (typeof body.category !== 'string' || body.category.trim().length < 2 || body.category.trim().length > 100) {
       errors.push('Category must be a non-empty string up to 100 characters.');
     } else {
       sanitized.category = body.category.trim().toLowerCase();
     }
+  }
+
+  if (body.subcategory !== undefined) {
+    sanitized.subcategory = typeof body.subcategory === 'string' ? body.subcategory.trim().slice(0, 100) : '';
   }
 
   if (!isUpdate || body.price !== undefined) {
@@ -176,6 +419,19 @@ export const validateProductPayload = (body = {}, isUpdate = false) => {
     sanitized.imageHover = sanitized.imageDefault || '/assets/images/products/2.jpg';
   }
 
+  if (body.sku !== undefined && typeof body.sku === 'string') {
+    sanitized.sku = body.sku.trim().slice(0, 100);
+  }
+  if (body.keywords !== undefined && typeof body.keywords === 'string') {
+    sanitized.keywords = body.keywords.trim().slice(0, 1000);
+  }
+  if (Array.isArray(body.images)) {
+    sanitized.images = body.images.filter(isSafeImagePathOrUrl);
+  }
+  if (body.specifications && typeof body.specifications === 'object' && !Array.isArray(body.specifications)) {
+    sanitized.specifications = body.specifications;
+  }
+
   for (const flag of ['isNew', 'isTrending', 'isTopRated', 'isDealOfDay']) {
     if (body[flag] !== undefined) {
       sanitized[flag] = Boolean(body[flag]);
@@ -191,14 +447,12 @@ export const validateProductPayload = (body = {}, isUpdate = false) => {
   };
 };
 
-/**
- * Look up authoritative products from PostgreSQL (or memory cache ONLY if DB is unreachable).
- */
 export const fetchAuthoritativeProduct = async (productId, dbClient = pool) => {
   const id = parsePositiveInt(productId);
   if (!id) return null;
 
   try {
+    await ensureCatalogReady();
     const res = await dbClient.query('SELECT * FROM products WHERE id = $1', [id]);
     if (res.rows.length > 0) {
       return formatProductRow(res.rows[0]);
@@ -212,9 +466,6 @@ export const fetchAuthoritativeProduct = async (productId, dbClient = pool) => {
   }
 };
 
-/**
- * Synchronize `categories.item_count` with actual live counts in `products`.
- */
 export const syncCategoryCounts = async (dbClient = pool) => {
   try {
     await dbClient.query(`
@@ -229,9 +480,8 @@ export const syncCategoryCounts = async (dbClient = pool) => {
     }
   }
 
-  // Also keep memoryCategories in sync
   memoryCategories = memoryCategories.map((cat) => ({
     ...cat,
-    count: memoryProducts.filter((p) => p.category.toLowerCase() === cat.slug.toLowerCase()).length
+    count: memoryProducts.filter((p) => matchesCategorySlug(p.category, cat.slug)).length
   }));
 };

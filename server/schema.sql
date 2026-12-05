@@ -36,21 +36,29 @@ CREATE TABLE IF NOT EXISTS categories (
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- 4. Products Table (Includes Costing, Pricing, Inventory & Deals)
+-- 4. Products Table (Includes Brand, Subcategory, SKU, Images, Specs, Costing, Inventory & Deals)
 CREATE TABLE IF NOT EXISTS products (
   id SERIAL PRIMARY KEY,
   title VARCHAR(255) NOT NULL,
+  brand VARCHAR(100) DEFAULT 'VibeBazzar',
   category VARCHAR(100) NOT NULL,
+  subcategory VARCHAR(100) DEFAULT '',
   badge VARCHAR(50),
   price DECIMAL(10, 2) NOT NULL,
   original_price DECIMAL(10, 2),
+  discount_percent INT DEFAULT 0,
   cost_price DECIMAL(10, 2) DEFAULT 0.00, -- Merchant costing for margin calculation
   rating DECIMAL(3, 1) DEFAULT 5.0,
   rating_count INT DEFAULT 0,
   stock INT DEFAULT 50,
   sold INT DEFAULT 0,
+  sku VARCHAR(100),
+  availability VARCHAR(50) DEFAULT 'in_stock',
   image_default VARCHAR(255) NOT NULL,
   image_hover VARCHAR(255),
+  images JSONB DEFAULT '[]'::jsonb,
+  specifications JSONB DEFAULT '{}'::jsonb,
+  keywords TEXT DEFAULT '',
   is_new BOOLEAN DEFAULT FALSE,
   is_trending BOOLEAN DEFAULT FALSE,
   is_top_rated BOOLEAN DEFAULT FALSE,
@@ -60,13 +68,50 @@ CREATE TABLE IF NOT EXISTS products (
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- If products table already exists in Supabase, ensure cost_price column exists:
+-- If products table already exists in Supabase, safely add any missing Phase 2 columns:
 DO $$ 
 BEGIN 
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'cost_price') THEN 
     ALTER TABLE products ADD COLUMN cost_price DECIMAL(10, 2) DEFAULT 0.00; 
-  END IF; 
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'brand') THEN 
+    ALTER TABLE products ADD COLUMN brand VARCHAR(100) DEFAULT 'VibeBazzar'; 
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'subcategory') THEN 
+    ALTER TABLE products ADD COLUMN subcategory VARCHAR(100) DEFAULT ''; 
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'discount_percent') THEN 
+    ALTER TABLE products ADD COLUMN discount_percent INT DEFAULT 0; 
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'sku') THEN 
+    ALTER TABLE products ADD COLUMN sku VARCHAR(100); 
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'availability') THEN 
+    ALTER TABLE products ADD COLUMN availability VARCHAR(50) DEFAULT 'in_stock'; 
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'images') THEN 
+    ALTER TABLE products ADD COLUMN images JSONB DEFAULT '[]'::jsonb; 
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'specifications') THEN 
+    ALTER TABLE products ADD COLUMN specifications JSONB DEFAULT '{}'::jsonb; 
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'keywords') THEN 
+    ALTER TABLE products ADD COLUMN keywords TEXT DEFAULT ''; 
+  END IF;
 END $$;
+
+-- 4b. Product Reviews Table
+CREATE TABLE IF NOT EXISTS product_reviews (
+  id SERIAL PRIMARY KEY,
+  product_id INT REFERENCES products(id) ON DELETE CASCADE,
+  user_id INT REFERENCES users(id) ON DELETE SET NULL,
+  author_name VARCHAR(150) NOT NULL,
+  rating INT NOT NULL CHECK (rating >= 1 AND rating <= 5),
+  title VARCHAR(200),
+  comment TEXT NOT NULL,
+  is_verified BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
 
 -- 5. Hero Banners Table
 CREATE TABLE IF NOT EXISTS banners (

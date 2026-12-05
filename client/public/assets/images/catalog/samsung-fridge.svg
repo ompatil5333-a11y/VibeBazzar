@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="360" viewBox="0 0 400 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f1f5f9"/>
+      <stop offset="100%" stop-color="#dbeafe"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="360" rx="24" fill="url(#bg)"/>
+  
+      <rect x="135" y="48" width="130" height="220" rx="14" fill="#cbd5e1" stroke="#475569" stroke-width="4"/>
+      <line x1="135" y1="128" x2="265" y2="128" stroke="#475569" stroke-width="4"/>
+      <rect x="240" y="74" width="8" height="36" rx="4" fill="#1e293b"/>
+      <rect x="240" y="146" width="8" height="60" rx="4" fill="#1e293b"/>
+      <rect x="152" y="74" width="42" height="24" rx="5" fill="#0f172a"/>
+    
+  <text x="200" y="306" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="800" fill="#0f172a">SAMSUNG</text>
+  <text x="200" y="328" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="#475569">324L Digital Inverter Fridge</text>
+</svg>

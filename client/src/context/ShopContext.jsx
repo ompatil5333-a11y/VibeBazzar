@@ -24,42 +24,109 @@ export const ShopProvider = ({ children }) => {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
 
-  // Helper to determine initial view from browser URL path
-  const getInitialPage = () => {
+  // Helper to parse current browser URL route (/category/:slug, /search?q=..., /product/:id)
+  const parseLocationRoute = () => {
     try {
-      const path = window.location.pathname.replace(/^\//, '').toLowerCase();
-      if (path === 'login') return 'login';
-      if (path === 'admin') return 'admin';
-      if (path === 'deals') return 'deals';
-      if (path === 'orders') return 'orders';
-      if (path === 'wishlist') return 'wishlist';
-      if (path === 'support') return 'support';
-      return 'home';
+      const rawPath = window.location.pathname.replace(/\/+$/, '') || '/';
+      const lower = rawPath.toLowerCase();
+      const params = new URLSearchParams(window.location.search);
+
+      if (lower.startsWith('/category/')) {
+        const slug = decodeURIComponent(lower.slice('/category/'.length)) || 'all';
+        return { page: 'category', categorySlug: slug, productId: null, query: '' };
+      }
+      if (lower.startsWith('/product/')) {
+        const pid = parseInt(lower.slice('/product/'.length), 10);
+        return { page: pid > 0 ? 'product' : 'home', categorySlug: 'all', productId: pid > 0 ? pid : null, query: '' };
+      }
+      if (lower === '/search') {
+        return {
+          page: 'search',
+          categorySlug: (params.get('category') || 'all').toLowerCase(),
+          productId: null,
+          query: params.get('q') || ''
+        };
+      }
+
+      const clean = lower.replace(/^\//, '');
+      if (['login', 'admin', 'deals', 'orders', 'wishlist', 'support'].includes(clean)) {
+        return { page: clean, categorySlug: 'all', productId: null, query: '' };
+      }
+      return { page: 'home', categorySlug: 'all', productId: null, query: '' };
     } catch {
-      return 'home';
+      return { page: 'home', categorySlug: 'all', productId: null, query: '' };
     }
   };
 
+  const initialRoute = parseLocationRoute();
+
   // 4. Navigation View / Pages with URL Synchronization
-  const [activePage, setActivePageState] = useState(getInitialPage);
+  const [activePage, setActivePageState] = useState(initialRoute.page);
+  const [activeCategorySlug, setActiveCategorySlug] = useState(initialRoute.categorySlug);
+  const [activeProductId, setActiveProductId] = useState(initialRoute.productId);
+  const [submittedSearchQuery, setSubmittedSearchQuery] = useState(initialRoute.query);
 
   const setActivePage = (page, updateUrl = true) => {
     setActivePageState(page);
     if (updateUrl && typeof window !== 'undefined') {
       const newPath = page === 'home' ? '/' : `/${page}`;
-      if (window.location.pathname !== newPath) {
+      if (window.location.pathname !== newPath || window.location.search) {
         window.history.pushState({ page }, '', newPath);
       }
     }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openCategoryPage = (slug) => {
+    if (!slug || slug === 'all') {
+      setSelectedCategory('all');
+      setActiveCategorySlug('all');
+      setActivePage('home');
+      return;
+    }
+    const clean = String(slug).toLowerCase();
+    setSelectedCategory(clean);
+    setActiveCategorySlug(clean);
+    setActivePageState('category');
+    if (typeof window !== 'undefined') {
+      const url = `/category/${encodeURIComponent(clean)}`;
+      if (window.location.pathname !== url) {
+        window.history.pushState({ page: 'category', slug: clean }, '', url);
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openSearchPage = (q, cat = 'all') => {
+    const cleanQ = String(q || '').trim();
+    const cleanCat = String(cat || 'all').toLowerCase();
+    setSearchQuery(cleanQ);
+    setSubmittedSearchQuery(cleanQ);
+    setSelectedCategory(cleanCat);
+    setActiveCategorySlug(cleanCat);
+    setActivePageState('search');
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams();
+      if (cleanQ) sp.set('q', cleanQ);
+      if (cleanCat && cleanCat !== 'all') sp.set('category', cleanCat);
+      const url = `/search${sp.toString() ? `?${sp.toString()}` : ''}`;
+      window.history.pushState({ page: 'search', q: cleanQ, cat: cleanCat }, '', url);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   useEffect(() => {
     const handlePopState = () => {
-      const path = window.location.pathname.replace(/^\//, '').toLowerCase();
-      if (['login', 'admin', 'deals', 'orders', 'wishlist', 'support'].includes(path)) {
-        setActivePageState(path);
-      } else {
-        setActivePageState('home');
+      const next = parseLocationRoute();
+      setActivePageState(next.page);
+      setActiveCategorySlug(next.categorySlug);
+      setActiveProductId(next.productId);
+      setSubmittedSearchQuery(next.query);
+      if (next.page === 'search') {
+        setSearchQuery(next.query);
+      }
+      if (next.categorySlug) {
+        setSelectedCategory(next.categorySlug);
       }
     };
 
@@ -231,8 +298,8 @@ export const ShopProvider = ({ children }) => {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const [isNewsletterOpen, setIsNewsletterOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [searchQuery, setSearchQuery] = useState(initialRoute.query || '');
+  const [selectedCategory, setSelectedCategory] = useState(initialRoute.categorySlug || 'all');
   const [toast, setToast] = useState({
     visible: true,
     title: 'Vibe Pulse AMOLED Fitness Smartwatch',
@@ -380,12 +447,29 @@ export const ShopProvider = ({ children }) => {
 
   const isInWishlist = (productId) => wishlist.some((item) => item.id === productId);
 
-  // Quick view
+  // Quick view & Product Details Page navigation
   const openQuickView = (product) => {
     trackRecentlyViewed(product);
     setQuickViewProduct(product);
   };
   const closeQuickView = () => setQuickViewProduct(null);
+
+  const openProductPage = (productOrId) => {
+    const id = typeof productOrId === 'object' ? productOrId?.id : Number(productOrId);
+    if (!id) return;
+    if (typeof productOrId === 'object' && productOrId?.title) {
+      trackRecentlyViewed(productOrId);
+    }
+    setActiveProductId(id);
+    setActivePageState('product');
+    if (typeof window !== 'undefined') {
+      const url = `/product/${id}`;
+      if (window.location.pathname !== url) {
+        window.history.pushState({ page: 'product', id }, '', url);
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <ShopContext.Provider
@@ -406,6 +490,12 @@ export const ShopProvider = ({ children }) => {
         formatPrice,
         activePage,
         setActivePage,
+        activeCategorySlug,
+        openCategoryPage,
+        activeProductId,
+        openProductPage,
+        submittedSearchQuery,
+        openSearchPage,
         cart,
         cartCount,
         cartTotal,

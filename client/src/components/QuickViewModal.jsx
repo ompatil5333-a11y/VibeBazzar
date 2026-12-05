@@ -3,7 +3,7 @@ import { useShop } from '../context/ShopContext';
 import { X, Star, ShoppingBag, Plus, Minus, Zap } from 'lucide-react';
 
 export const QuickViewModal = () => {
-  const { quickViewProduct, closeQuickView, addToCart, buyNow, formatPrice } = useShop();
+  const { quickViewProduct, closeQuickView, addToCart, buyNow, openProductPage, formatPrice } = useShop();
   const [qty, setQty] = useState(1);
 
   if (!quickViewProduct) return null;
@@ -112,6 +112,27 @@ export const QuickViewModal = () => {
                 Buy Now
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const target = quickViewProduct;
+                closeQuickView();
+                openProductPage(target);
+              }}
+              style={{
+                marginTop: 12,
+                background: 'transparent',
+                border: 'none',
+                padding: 0,
+                color: '#007185',
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              View Full Product Details &amp; Reviews →
+            </button>
           </div>
         </div>
       </div>

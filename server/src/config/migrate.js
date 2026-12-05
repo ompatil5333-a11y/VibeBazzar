@@ -5,52 +5,94 @@ import { fileURLToPath } from 'url';
 import { pool } from './db.js';
 import {
   productsData,
-  categoriesData
+  categoriesData,
+  reviewsData
 } from '../data/initialData.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+export const seedCatalogData = async (dbClient = pool) => {
+  // 1. Upsert all 12 marketplace categories
+  for (const cat of categoriesData) {
+    await dbClient.query(
+      `INSERT INTO categories (id, name, slug, icon, item_count)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, icon = EXCLUDED.icon`,
+      [cat.id, cat.name, cat.slug, cat.icon, cat.count]
+    );
+  }
+
+  // 2. Seed / enrich products 1..60 without deleting existing orders or custom admin products
+  for (const p of productsData) {
+    const costPrice = p.costPrice || Number((p.price * 0.6).toFixed(2));
+    await dbClient.query(
+      `INSERT INTO products (
+        id, title, brand, category, subcategory, badge, price, original_price,
+        discount_percent, cost_price, rating, rating_count, stock, sold, sku,
+        availability, image_default, image_hover, images, specifications, keywords,
+        is_new, is_trending, is_top_rated, is_deal_of_day, description
+      ) VALUES (
+        $1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10, $11, $12, $13, $14, $15,
+        $16, $17, $18, $19::jsonb, $20::jsonb, $21,
+        $22, $23, $24, $25, $26
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        brand = COALESCE(NULLIF(products.brand, 'VibeBazzar'), EXCLUDED.brand),
+        category = CASE WHEN products.id <= 15 THEN EXCLUDED.category ELSE products.category END,
+        subcategory = COALESCE(NULLIF(products.subcategory, ''), EXCLUDED.subcategory),
+        discount_percent = CASE WHEN products.discount_percent = 0 THEN EXCLUDED.discount_percent ELSE products.discount_percent END,
+        sku = COALESCE(products.sku, EXCLUDED.sku),
+        availability = COALESCE(products.availability, EXCLUDED.availability),
+        images = CASE WHEN products.images IS NULL OR products.images = '[]'::jsonb THEN EXCLUDED.images ELSE products.images END,
+        specifications = CASE WHEN products.specifications IS NULL OR products.specifications = '{}'::jsonb THEN EXCLUDED.specifications ELSE products.specifications END,
+        keywords = COALESCE(NULLIF(products.keywords, ''), EXCLUDED.keywords)`,
+      [
+        p.id, p.title, p.brand, p.category, p.subcategory || '', p.badge || '',
+        p.price, p.originalPrice || p.price, p.discountPercent || 0, costPrice,
+        p.rating, p.ratingCount, p.stock, p.sold || 0, p.sku,
+        p.availability || 'in_stock', p.imageDefault, p.imageHover || p.imageDefault,
+        JSON.stringify(p.images || [p.imageDefault]),
+        JSON.stringify(p.specifications || {}),
+        p.keywords || '',
+        Boolean(p.isNew), Boolean(p.isTrending), Boolean(p.isTopRated),
+        Boolean(p.isDealOfDay), p.description || ''
+      ]
+    );
+  }
+
+  // Advance sequence past seeded IDs so future Admin inserts never collide
+  await dbClient.query(
+    `SELECT setval(pg_get_serial_sequence('products', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM products), 60))`
+  );
+  await dbClient.query(
+    `SELECT setval(pg_get_serial_sequence('categories', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM categories), 12))`
+  );
+
+  // 3. Seed sample verified reviews if empty
+  const revCheck = await dbClient.query('SELECT COUNT(*) FROM product_reviews');
+  if (parseInt(revCheck.rows[0].count, 10) === 0) {
+    for (const r of reviewsData) {
+      await dbClient.query(
+        `INSERT INTO product_reviews (product_id, author_name, rating, title, comment, is_verified)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [r.productId, r.authorName, r.rating, r.title, r.comment, r.isVerified]
+      );
+    }
+  }
+};
+
 export const runMigrations = async () => {
-  console.log('🔄 Running Vibe Bazzar PostgreSQL Migrations for Users, Cart & Products...');
+  console.log('🔄 Running Vibe Bazzar PostgreSQL Migrations for Phase 2 Catalog & Reviews...');
 
   const schemaPath = path.resolve(__dirname, '../../schema.sql');
   const sql = fs.readFileSync(schemaPath, 'utf8');
 
   try {
     await pool.query(sql);
-    console.log('✅ Tables created/verified: users, user_cart, categories, products, orders, etc.');
-
-    // Seed categories if empty
-    const catCheck = await pool.query('SELECT COUNT(*) FROM categories');
-    if (parseInt(catCheck.rows[0].count, 10) === 0) {
-      for (const cat of categoriesData) {
-        await pool.query(
-          'INSERT INTO categories (id, name, slug, icon, item_count) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING',
-          [cat.id, cat.name, cat.slug, cat.icon, cat.count]
-        );
-      }
-    }
-
-    // Seed products if empty
-    const prodCheck = await pool.query('SELECT COUNT(*) FROM products');
-    if (parseInt(prodCheck.rows[0].count, 10) === 0) {
-      for (const p of productsData) {
-        await pool.query(
-          `INSERT INTO products (
-            id, title, category, badge, price, original_price, rating, rating_count,
-            stock, sold, image_default, image_hover, is_new, is_trending, is_top_rated,
-            is_deal_of_day, description
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
-          ON CONFLICT (id) DO NOTHING`,
-          [
-            p.id, p.title, p.category, p.badge, p.price, p.originalPrice, p.rating,
-            p.ratingCount, p.stock, p.sold, p.imageDefault, p.imageHover, p.isNew,
-            p.isTrending, p.isTopRated, p.isDealOfDay, p.description
-          ]
-        );
-      }
-    }
+    await seedCatalogData(pool);
+    console.log('✅ Tables, 12 categories, and 60 products seeded/verified in PostgreSQL.');
 
     // Seed / update admin user from environment variables if configured
     if (process.env.ADMIN_USERNAME && process.env.ADMIN_PASSWORD) {
@@ -66,10 +108,9 @@ export const runMigrations = async () => {
       console.log('✅ Admin account verified in PostgreSQL from environment configuration.');
     }
 
-    console.log('🚀 Supabase migrations for Auth & User Cart completed successfully!');
     return true;
   } catch (err) {
-    console.error('❌ Migration failed:', err);
+    console.error('❌ Migration failed:', err.message);
     throw err;
   }
 };

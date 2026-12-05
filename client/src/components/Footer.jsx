@@ -13,45 +13,32 @@ import {
 } from 'lucide-react';
 
 export const Footer = () => {
-  const { setActivePage, setSelectedCategory, setIsCartOpen, user } = useShop();
+  const { setActivePage, openCategoryPage, setIsCartOpen, user } = useShop();
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const goCategory = (slug) => {
-    setSelectedCategory(slug);
-    setActivePage('home');
-    setTimeout(() => {
-      const target = document.getElementById('best-sellers-section');
-      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
-  };
-
   return (
     <footer className="vb-footer">
-      {/* Back to top strip */}
       <button type="button" className="vb-back-to-top" onClick={scrollToTop}>
         <ArrowUp size={15} />
         <span>Back to top</span>
       </button>
 
-      {/* Main Multi-Column Footer */}
       <div className="vb-footer-columns-wrap">
         <div className="vb-footer-columns">
-          {/* Column 1: About VibeBazzar */}
           <div className="vb-footer-col">
             <h3>About VibeBazzar</h3>
             <ul>
-              <li><button type="button" onClick={() => goCategory('all')}>About Us</button></li>
-              <li><button type="button" onClick={() => setActivePage('deals')}>Great Indian Vibe Sale</button></li>
-              <li><button type="button" onClick={() => goCategory('fashion')}>Fashion &amp; Lifestyle</button></li>
-              <li><button type="button" onClick={() => goCategory('electronics')}>Electronics &amp; Wearables</button></li>
-              <li><button type="button" onClick={() => setActivePage('support')}>VibeBazzar Marketplace Promise</button></li>
+              <li><button type="button" onClick={() => setActivePage('home')}>Storefront Home</button></li>
+              <li><button type="button" onClick={() => openCategoryPage('mobiles')}>Mobiles &amp; Smartphones</button></li>
+              <li><button type="button" onClick={() => openCategoryPage('electronics')}>Laptops &amp; Electronics</button></li>
+              <li><button type="button" onClick={() => openCategoryPage('fashion')}>Fashion &amp; Footwear</button></li>
+              <li><button type="button" onClick={() => setActivePage('deals')}>Today&apos;s Lightning Deals</button></li>
             </ul>
           </div>
 
-          {/* Column 2: Customer Service */}
           <div className="vb-footer-col">
             <h3>Customer Service</h3>
             <ul>
@@ -63,7 +50,6 @@ export const Footer = () => {
             </ul>
           </div>
 
-          {/* Column 3: My Account */}
           <div className="vb-footer-col">
             <h3>My Account</h3>
             <ul>
@@ -87,7 +73,6 @@ export const Footer = () => {
             </ul>
           </div>
 
-          {/* Column 4: Policies */}
           <div className="vb-footer-col">
             <h3>Policies</h3>
             <ul>
@@ -98,7 +83,6 @@ export const Footer = () => {
             </ul>
           </div>
 
-          {/* Column 5: Contact Information & Social Media */}
           <div className="vb-footer-col vb-footer-contact-col">
             <h3>Contact Information</h3>
             <div className="vb-footer-contact-list">
@@ -129,7 +113,6 @@ export const Footer = () => {
         </div>
       </div>
 
-      {/* Footer Bottom Bar */}
       <div className="vb-footer-bottom">
         <div className="vb-footer-bottom-inner">
           <div className="vb-footer-brand">

@@ -14,27 +14,27 @@ const HERO_SLIDES = [
   },
   {
     id: 2,
-    tag: 'Electronics & Wearables Carnival',
-    title: 'Smartwatches, Audio & Tech Essentials',
-    subtitle: 'AMOLED Bluetooth Calling Smartwatches & Accessories Starting ₹799',
-    cta: 'Shop Electronics',
-    targetCategory: 'electronics',
+    tag: 'Mobiles & Electronics Carnival',
+    title: 'iPhone 15, Galaxy S24, Laptops & Audio',
+    subtitle: 'Latest 5G Smartphones, Sony ANC Headphones, HP/Dell Laptops & Smartwatches',
+    cta: 'Shop Mobiles',
+    targetCategory: 'mobiles',
     image: '/assets/images/banner-2.jpg'
   },
   {
     id: 3,
     tag: 'Blockbuster Super Value',
-    title: 'Festive Deals Across Top Categories',
-    subtitle: 'Instant UPI & Razorpay Bank Discounts • Easy 7-Day Returns',
-    cta: "Explore Today's Deals",
-    targetPage: 'deals',
+    title: 'Home Appliances, Kitchen & Daily Grocery',
+    subtitle: 'LG Inverter Appliances, Prestige Cookware & Daily Staples at Super Value Prices',
+    cta: 'Shop Appliances',
+    targetCategory: 'appliances',
     image: '/assets/images/banner-3.jpg'
   },
   {
     id: 4,
     tag: 'Beauty, Grooming & Luxury Fragrances',
     title: 'Curated Self-Care & Signature Perfumes',
-    subtitle: 'Ayurvedic Hair Care & Artisanal Eau De Parfum Starting ₹399',
+    subtitle: "L'Oreal, Minimalist Serums, Philips Grooming & Artisanal Eau De Parfum",
     cta: 'Shop Beauty',
     targetCategory: 'beauty',
     image: '/assets/images/cta-banner.jpg'
@@ -42,7 +42,7 @@ const HERO_SLIDES = [
 ];
 
 export const Banner = () => {
-  const { setSelectedCategory, setActivePage } = useShop();
+  const { openCategoryPage, setActivePage } = useShop();
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
@@ -62,12 +62,7 @@ export const Banner = () => {
       setActivePage(slide.targetPage);
       return;
     }
-    setSelectedCategory(slide.targetCategory || 'all');
-    setActivePage('home');
-    setTimeout(() => {
-      const target = document.getElementById('best-sellers-section');
-      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
+    openCategoryPage(slide.targetCategory || 'all');
   };
 
   return (
@@ -122,7 +117,6 @@ export const Banner = () => {
           </div>
         ))}
 
-        {/* Previous / Next Controls */}
         <button
           type="button"
           className="vb-hero-arrow vb-hero-arrow--prev"
@@ -141,7 +135,6 @@ export const Banner = () => {
           <ChevronRight size={26} />
         </button>
 
-        {/* Indicators */}
         <div className="vb-hero-dots" role="tablist" aria-label="Slide selector">
           {HERO_SLIDES.map((slide, idx) => (
             <button

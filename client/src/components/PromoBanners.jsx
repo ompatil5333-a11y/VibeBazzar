@@ -6,8 +6,8 @@ const PROMO_CARDS = [
   {
     id: 'promo-electronics',
     eyebrow: 'ELECTRONICS FEST',
-    title: 'Smartwatches & Tech Upgrades',
-    caption: 'Up to 55% Off • No-Cost EMI & Instant UPI Savings',
+    title: 'Laptops, Sony Audio & Wearables',
+    caption: 'HP, Dell, Lenovo, Sony & JBL • Instant Bank Savings',
     image: '/assets/images/electronics-banner-1.jpg',
     category: 'electronics',
     cta: 'Shop Electronics',
@@ -16,8 +16,8 @@ const PROMO_CARDS = [
   {
     id: 'promo-fashion',
     eyebrow: 'SEASONAL FASHION EDIT',
-    title: 'Men & Women Trending Styles',
-    caption: 'Jackets, Pure Cotton Shirts & Kurtas Starting ₹499',
+    title: 'Clothing, Footwear & Accessories',
+    caption: "Levi's, Nike, Adidas, Puma & Biba Starting ₹599",
     image: '/assets/images/mens-banner.jpg',
     category: 'fashion',
     cta: 'Explore Fashion',
@@ -25,27 +25,18 @@ const PROMO_CARDS = [
   },
   {
     id: 'promo-appliances',
-    eyebrow: 'HOME APPLIANCES & ESSENTIALS',
-    title: 'Smart Living & Daily Appliances',
-    caption: 'Top-rated picks with Express Jalgaon Delivery',
+    eyebrow: 'HOME APPLIANCES & KITCHEN',
+    title: 'LG, Samsung, Philips & Prestige',
+    caption: 'Up to 40% Off • Express Jalgaon Delivery',
     image: '/assets/images/electronics-banner-2.jpg',
     category: 'appliances',
-    cta: 'View Offers',
+    cta: 'View Appliances',
     bg: 'linear-gradient(135deg, #111827 0%, #065f46 100%)'
   }
 ];
 
 export const PromoBanners = () => {
-  const { setSelectedCategory, setActivePage } = useShop();
-
-  const handlePromoClick = (category) => {
-    setSelectedCategory(category);
-    setActivePage('home');
-    setTimeout(() => {
-      const target = document.getElementById('best-sellers-section');
-      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
-  };
+  const { openCategoryPage } = useShop();
 
   return (
     <section className="vb-section" aria-label="Featured Department Promotions">
@@ -56,11 +47,11 @@ export const PromoBanners = () => {
               key={promo.id}
               className="vb-promo-card"
               style={{ background: promo.bg }}
-              onClick={() => handlePromoClick(promo.category)}
+              onClick={() => openCategoryPage(promo.category)}
               role="button"
               tabIndex={0}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') handlePromoClick(promo.category);
+                if (e.key === 'Enter' || e.key === ' ') openCategoryPage(promo.category);
               }}
             >
               <img src={promo.image} alt={promo.title} className="vb-promo-bg" loading="lazy" />

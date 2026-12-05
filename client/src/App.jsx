@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useShop } from './context/ShopContext';
+import { matchesCategoryFilter } from './utils/categoryMap';
 import { Header } from './components/Header';
 import { Banner } from './components/Banner';
 import { Category } from './components/Category';
 import { TodaysDeals } from './components/TodaysDeals';
 import { ProductGrid } from './components/ProductGrid';
+import { ProductCarouselSection } from './components/ProductCarouselSection';
 import { PromoBanners } from './components/PromoBanners';
 import { RecommendedProducts } from './components/RecommendedProducts';
 import { RecentlyViewed } from './components/RecentlyViewed';
@@ -16,6 +18,11 @@ import { AuthModal } from './components/AuthModal';
 import { NewsletterModal } from './components/NewsletterModal';
 import { NotificationToast } from './components/NotificationToast';
 
+// Dedicated Phase 2 Catalog, Search & Product Details Pages
+import { CategoryPage } from './components/CategoryPage';
+import { SearchResultsPage } from './components/SearchResultsPage';
+import { ProductDetailsPage } from './components/ProductDetailsPage';
+
 // Secondary Marketplace Pages (Preserved)
 import { DealsPage } from './components/DealsPage';
 import { OrdersPage } from './components/OrdersPage';
@@ -24,13 +31,23 @@ import { SupportPage } from './components/SupportPage';
 import { LoginPage } from './components/LoginPage';
 import { AdminPanel } from './components/AdminPanel';
 
+import {
+  TrendingUp,
+  Clock,
+  Smartphone,
+  Laptop,
+  Shirt,
+  UtensilsCrossed,
+  Sparkles
+} from 'lucide-react';
+
 export function App() {
   const { activePage } = useShop();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch('/api/products')
+    fetch('/api/products?limit=100')
       .then((res) => res.json())
       .then((json) => {
         if (json.success && json.data) {
@@ -43,14 +60,28 @@ export function App() {
       .finally(() => setLoading(false));
   }, []);
 
+  const trendingProducts = products.filter((p) => p.isTrending).slice(0, 10);
+  const recentlyAddedProducts = [...products]
+    .sort((a, b) => (b.isNew ? 1 : 0) - (a.isNew ? 1 : 0) || b.id - a.id)
+    .slice(0, 10);
+  const mobileProducts = products.filter((p) => matchesCategoryFilter(p, 'mobiles'));
+  const electronicsProducts = products.filter((p) => matchesCategoryFilter(p, 'electronics'));
+  const fashionProducts = products.filter((p) => matchesCategoryFilter(p, 'fashion')).slice(0, 10);
+  const kitchenProducts = products.filter((p) => matchesCategoryFilter(p, 'home-kitchen'));
+  const beautyProducts = products.filter((p) => matchesCategoryFilter(p, 'beauty'));
+
   return (
     <div className="anon-app-root vb-marketplace-root">
-      {/* 1 & 2. Dark Navy Header + Second Navigation Bar */}
       <Header />
 
-      {/* Main Content Views */}
       <main className="vb-main-content">
-        {activePage === 'login' ? (
+        {activePage === 'category' ? (
+          <CategoryPage />
+        ) : activePage === 'search' ? (
+          <SearchResultsPage />
+        ) : activePage === 'product' ? (
+          <ProductDetailsPage />
+        ) : activePage === 'login' ? (
           <LoginPage />
         ) : activePage === 'admin' ? (
           <AdminPanel />
@@ -63,36 +94,106 @@ export function App() {
         ) : activePage === 'support' ? (
           <SupportPage />
         ) : (
-          /* Redesigned Amazon-India-Inspired Homepage */
           <div className="vb-homepage-canvas">
-            {/* 3. Hero Promotional Slider */}
+            {/* Hero Slider */}
             <Banner />
 
-            {/* 4. Shop by Category */}
+            {/* Shop by Category */}
             <Category products={products} />
 
-            {/* 5. Today's Deals (Horizontal Carousel) */}
+            {/* 1. Today's Deals */}
             <TodaysDeals products={products} />
 
-            {/* 6. Best Sellers & Search/Category Results Grid */}
+            {/* 2. Best Sellers */}
             <ProductGrid products={products} loading={loading} />
 
-            {/* 7. Promotional Banners (Electronics, Fashion, Home Appliances) */}
+            {/* 3. Trending Products */}
+            <ProductCarouselSection
+              id="trending-section"
+              title="Trending Products"
+              subtitle="High-demand picks shoppers are buying right now"
+              icon={<TrendingUp size={18} />}
+              products={trendingProducts}
+            />
+
+            {/* 4. Popular Mobiles */}
+            <ProductCarouselSection
+              id="mobiles-section"
+              title="Popular Mobiles"
+              subtitle="5G Smartphones from Apple, Samsung, OnePlus, Redmi & Motorola"
+              icon={<Smartphone size={18} />}
+              products={mobileProducts}
+              viewAllCategory="mobiles"
+              viewAllLabel="See all Mobiles"
+            />
+
+            {/* 5. Electronics Collection */}
+            <ProductCarouselSection
+              id="electronics-section"
+              title="Electronics Collection"
+              subtitle="Laptops, Noise-Cancelling Headphones & Speakers from Sony, JBL, HP, Dell, Lenovo"
+              icon={<Laptop size={18} />}
+              products={electronicsProducts}
+              viewAllCategory="electronics"
+              viewAllLabel="See all Electronics"
+            />
+
+            {/* Promotional Banners */}
             <PromoBanners />
 
-            {/* 8. Recommended Products */}
+            {/* 6. Fashion Collection */}
+            <ProductCarouselSection
+              id="fashion-section"
+              title="Fashion Collection"
+              subtitle="Men's & Women's Clothing, Jackets, Kurtas & Footwear"
+              icon={<Shirt size={18} />}
+              products={fashionProducts}
+              viewAllCategory="fashion"
+              viewAllLabel="Explore Fashion"
+            />
+
+            {/* 7. Home & Kitchen */}
+            <ProductCarouselSection
+              id="kitchen-section"
+              title="Home & Kitchen"
+              subtitle="Prestige Cookware, Milton Flasks, Borosil & Philips Essentials"
+              icon={<UtensilsCrossed size={18} />}
+              products={kitchenProducts}
+              viewAllCategory="home-kitchen"
+              viewAllLabel="See Home & Kitchen"
+            />
+
+            {/* 8. Beauty Products */}
+            <ProductCarouselSection
+              id="beauty-section"
+              title="Beauty & Personal Care"
+              subtitle="Skincare Serums, Hair Spa Combos, Perfumes & Grooming"
+              icon={<Sparkles size={18} />}
+              products={beautyProducts}
+              viewAllCategory="beauty"
+              viewAllLabel="See Beauty Products"
+            />
+
+            {/* 9. Recently Added */}
+            <ProductCarouselSection
+              id="recently-added-section"
+              title="Recently Added"
+              subtitle="Fresh arrivals just added to the VibeBazzar catalog"
+              icon={<Clock size={18} />}
+              products={recentlyAddedProducts}
+            />
+
+            {/* 10. Recommended Products */}
             <RecommendedProducts products={products} />
 
-            {/* 9. Recently Viewed */}
+            {/* Recently Viewed */}
             <RecentlyViewed products={products} />
           </div>
         )}
       </main>
 
-      {/* 10. Multi-Column Marketplace Footer */}
       <Footer />
 
-      {/* Preserved Modals, Drawers & Notifications */}
       <AuthModal />
       <QuickViewModal />
       <CartDrawer />
