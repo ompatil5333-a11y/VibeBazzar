@@ -10,6 +10,7 @@ import { Category } from './components/Category';
 import { TodaysDeals } from './components/TodaysDeals';
 import { ProductGrid } from './components/ProductGrid';
 import { ProductCarouselSection } from './components/ProductCarouselSection';
+import { Showcase3DBanner } from './components/Showcase3DBanner';
 import { PromoBanners } from './components/PromoBanners';
 import { RecommendedProducts } from './components/RecommendedProducts';
 import { RecentlyViewed } from './components/RecentlyViewed';
@@ -126,6 +127,9 @@ export function App() {
               products={trendingProducts}
               autoScroll
             />
+
+            {/* 3D Animated Product Showcase Campaign */}
+            <Showcase3DBanner products={products} />
 
             {/* 4. Popular Mobiles */}
             <ProductCarouselSection
