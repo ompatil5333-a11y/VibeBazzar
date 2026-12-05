@@ -38,6 +38,7 @@
   background: var(--vb-canvas);
   color: var(--vb-text);
   min-height: 100vh;
+  overflow-x: clip;
 }
 
 .vb-main-content {
@@ -47,6 +48,7 @@
 .vb-homepage-canvas {
   background: var(--vb-canvas);
   padding-bottom: 36px;
+  overflow-x: clip;
 }
 
 .vb-container {
@@ -1038,8 +1040,11 @@
   gap: 16px;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
-  padding-bottom: 6px;
+  padding-bottom: 8px;
   scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
 }
 .vb-deals-slide {
   flex: 0 0 245px;
@@ -2723,5 +2728,576 @@
   }
   .vb-pdp-title {
     font-size: 18px;
+  }
+}
+
+
+/* ==========================================================================
+   9. INFINITE SCROLLING MARQUEE STRIPS & TRENDING CAROUSEL CONTROLS
+   ========================================================================== */
+
+@keyframes vbMarqueeX {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* --- Section 1: Promotional Announcement Marquee Strip --- */
+.vb-announce-strip {
+  background: linear-gradient(90deg, #fff8ec 0%, #fef2dc 50%, #fff8ec 100%);
+  border-bottom: 1px solid rgba(255, 164, 28, 0.35);
+  color: var(--vb-navy-dark);
+  height: 36px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  position: relative;
+  z-index: 800;
+}
+
+[data-theme="dark"] .vb-announce-strip {
+  background: linear-gradient(90deg, #192434 0%, #202d40 50%, #192434 100%);
+  border-bottom-color: rgba(254, 189, 105, 0.25);
+  color: #f8fafc;
+}
+
+.vb-announce-viewport {
+  width: 100%;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 32px, #000 calc(100% - 32px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 32px, #000 calc(100% - 32px), transparent 100%);
+}
+
+.vb-announce-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: vbMarqueeX 28s linear infinite;
+}
+
+.vb-announce-strip:hover .vb-announce-track,
+.vb-announce-strip:focus-within .vb-announce-track {
+  animation-play-state: paused;
+}
+
+.vb-announce-group {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding-right: 24px;
+  flex-shrink: 0;
+}
+
+.vb-announce-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.vb-announce-pill:hover {
+  color: #b45309;
+  background: rgba(255, 164, 28, 0.12);
+}
+
+[data-theme="dark"] .vb-announce-pill:hover {
+  color: var(--vb-amber);
+}
+
+.vb-announce-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--vb-navy-dark);
+  color: var(--vb-amber);
+  flex-shrink: 0;
+}
+
+.vb-announce-badge {
+  background: #fa8900;
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+.vb-announce-sep {
+  color: #d97706;
+  margin-left: 8px;
+  font-weight: 700;
+}
+
+/* --- Section 2: Brand Logo Marquee --- */
+.vb-brand-marquee-section {
+  margin-top: 14px;
+}
+
+.vb-brand-shell {
+  background: linear-gradient(135deg, #fffdf8 0%, #fff7ea 100%);
+  border: 1px solid rgba(255, 164, 28, 0.28);
+  border-radius: 14px;
+  padding: 14px 18px 16px;
+  box-shadow: var(--vb-shadow-card);
+  overflow: hidden;
+}
+
+[data-theme="dark"] .vb-brand-shell {
+  background: linear-gradient(135deg, #141d2f 0%, #192338 100%);
+  border-color: rgba(254, 189, 105, 0.2);
+}
+
+.vb-brand-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.vb-brand-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--vb-navy-dark);
+}
+
+[data-theme="dark"] .vb-brand-kicker {
+  color: var(--vb-amber);
+}
+
+.vb-brand-hint {
+  font-size: 11.5px;
+  color: var(--vb-text-muted);
+}
+
+.vb-brand-viewport {
+  width: 100%;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 36px, #000 calc(100% - 36px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 36px, #000 calc(100% - 36px), transparent 100%);
+}
+
+.vb-brand-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: vbMarqueeX 34s linear infinite;
+}
+
+.vb-brand-viewport:hover .vb-brand-track,
+.vb-brand-viewport:focus-within .vb-brand-track {
+  animation-play-state: paused;
+}
+
+.vb-brand-group {
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+  padding-right: 14px;
+  flex-shrink: 0;
+}
+
+.vb-brand-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 162px;
+  padding: 12px 18px;
+  background: #ffffff;
+  border: 1px solid #eadcc6;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 2px 6px rgba(19, 25, 33, 0.04);
+}
+
+[data-theme="dark"] .vb-brand-card {
+  background: #1e293b;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.vb-brand-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--vb-orange);
+  box-shadow: 0 8px 18px rgba(19, 25, 33, 0.08);
+}
+
+.vb-brand-wordmark {
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.3px;
+}
+
+[data-theme="dark"] .vb-brand-wordmark {
+  color: #f8fafc !important;
+}
+
+.vb-brand-wordmark--serif-tight {
+  font-family: Georgia, 'Times New Roman', serif;
+  letter-spacing: -0.5px;
+}
+.vb-brand-wordmark--serif-wide {
+  font-family: Georgia, 'Times New Roman', serif;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+  font-size: 17px;
+}
+.vb-brand-wordmark--sans-caps {
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  font-size: 16.5px;
+}
+.vb-brand-wordmark--bold-badge {
+  background: #ea580c;
+  color: #ffffff !important;
+  padding: 2px 10px;
+  border-radius: 6px;
+  font-size: 15px;
+  letter-spacing: 0.8px;
+}
+.vb-brand-wordmark--italic-sport {
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+}
+.vb-brand-wordmark--mono-bold {
+  font-weight: 900;
+  letter-spacing: -0.4px;
+}
+.vb-brand-wordmark--lowercase-mix {
+  font-weight: 900;
+  letter-spacing: -0.5px;
+}
+.vb-brand-wordmark--circle-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #0369a1;
+  color: #ffffff !important;
+  font-size: 14px;
+  font-style: italic;
+}
+
+.vb-brand-sub {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--vb-text-muted);
+  white-space: nowrap;
+}
+
+/* --- Section 4: Category Horizontal Marquee --- */
+.vb-cat-marquee-box {
+  background: var(--vb-card-bg);
+  border: 1px solid var(--vb-card-border);
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: var(--vb-shadow-card);
+  overflow: hidden;
+}
+
+.vb-cat-marquee-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.vb-cat-marquee-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--vb-navy-dark);
+  color: var(--vb-amber);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  flex-shrink: 0;
+}
+
+.vb-cat-marquee-viewport {
+  width: 100%;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 32px, #000 calc(100% - 32px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 32px, #000 calc(100% - 32px), transparent 100%);
+}
+
+.vb-cat-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: vbMarqueeX 36s linear infinite;
+}
+
+.vb-cat-marquee-viewport:hover .vb-cat-marquee-track,
+.vb-cat-marquee-viewport:focus-within .vb-cat-marquee-track {
+  animation-play-state: paused;
+}
+
+.vb-cat-marquee-group {
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+  padding-right: 14px;
+  flex-shrink: 0;
+}
+
+.vb-cat-marquee-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 245px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid #eadcc6;
+  background: linear-gradient(135deg, #fffdf8 0%, #fff6e6 100%);
+  color: var(--vb-text);
+  text-align: left;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+[data-theme="dark"] .vb-cat-marquee-card {
+  background: #1b2538;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.vb-cat-marquee-card:hover,
+.vb-cat-marquee-card.is-active {
+  transform: translateY(-2px);
+  border-color: var(--vb-orange);
+  box-shadow: 0 8px 18px rgba(19, 25, 33, 0.08);
+}
+
+.vb-cat-marquee-thumb {
+  width: 76px;
+  height: 76px;
+  border-radius: 10px;
+  background: #ffffff;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid rgba(15, 17, 17, 0.07);
+}
+
+.vb-cat-marquee-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.vb-cat-marquee-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+}
+
+.vb-cat-marquee-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--vb-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vb-cat-marquee-sub {
+  font-size: 11.5px;
+  color: var(--vb-text-muted);
+}
+
+.vb-cat-marquee-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #b45309;
+}
+
+[data-theme="dark"] .vb-cat-marquee-cta {
+  color: var(--vb-amber);
+}
+
+/* --- Section 3: Trending Carousel Status & Swipe Affordances --- */
+.vb-carousel-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fff6e6;
+  border: 1px solid rgba(255, 164, 28, 0.35);
+  color: var(--vb-navy-dark);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+[data-theme="dark"] .vb-carousel-status {
+  background: rgba(254, 189, 105, 0.14);
+  color: var(--vb-amber);
+}
+
+.vb-swipe-badge {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--vb-navy-dark);
+  color: var(--vb-amber);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* --- Tablet Responsive (769px .. 1024px) --- */
+@media (max-width: 1024px) {
+  .vb-brand-card {
+    min-width: 144px;
+    padding: 10px 14px;
+  }
+  .vb-brand-wordmark {
+    font-size: 17px;
+  }
+  .vb-cat-marquee-card {
+    width: 222px;
+  }
+  .vb-cat-marquee-thumb {
+    width: 64px;
+    height: 64px;
+  }
+  .vb-deals-slide {
+    flex: 0 0 218px;
+  }
+}
+
+/* --- Mobile Touch Swipe Responsive (<= 768px) --- */
+@media (max-width: 768px) {
+  .vb-announce-strip {
+    height: 32px;
+  }
+  .vb-announce-pill {
+    font-size: 11.5px;
+  }
+  .vb-brand-shell {
+    padding: 12px;
+  }
+  .vb-brand-hint {
+    display: none;
+  }
+  .vb-brand-viewport,
+  .vb-cat-marquee-viewport {
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y;
+    -webkit-mask-image: none;
+    mask-image: none;
+    scrollbar-width: none;
+  }
+  .vb-brand-viewport::-webkit-scrollbar,
+  .vb-cat-marquee-viewport::-webkit-scrollbar {
+    display: none;
+  }
+  .vb-brand-track,
+  .vb-cat-marquee-track {
+    animation: none;
+    transform: none !important;
+  }
+  .vb-brand-group[aria-hidden="true"],
+  .vb-cat-marquee-group--dup {
+    display: none;
+  }
+  .vb-brand-card {
+    min-width: 132px;
+    padding: 10px 12px;
+    scroll-snap-align: start;
+  }
+  .vb-cat-marquee-box {
+    padding: 14px 12px;
+  }
+  .vb-cat-marquee-head {
+    align-items: flex-start;
+  }
+  .vb-cat-marquee-head .vb-deals-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .vb-cat-marquee-card {
+    width: 205px;
+    padding: 8px 10px;
+    scroll-snap-align: start;
+  }
+  .vb-cat-marquee-thumb {
+    width: 58px;
+    height: 58px;
+  }
+  .vb-deals-slide {
+    flex: 0 0 184px;
+  }
+  .vb-carousel-status {
+    display: none;
+  }
+  .vb-swipe-badge {
+    display: inline-flex;
+  }
+}
+
+/* --- Accessibility: Respect Reduced Motion --- */
+@media (prefers-reduced-motion: reduce) {
+  .vb-announce-track,
+  .vb-brand-track,
+  .vb-cat-marquee-track {
+    animation: none !important;
+    transform: none !important;
+  }
+  .vb-announce-group[aria-hidden="true"],
+  .vb-brand-group[aria-hidden="true"],
+  .vb-cat-marquee-group--dup {
+    display: none;
+  }
+  .vb-announce-viewport,
+  .vb-brand-viewport,
+  .vb-cat-marquee-viewport {
+    overflow-x: auto;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .vb-carousel-status {
+    display: none;
   }
 }

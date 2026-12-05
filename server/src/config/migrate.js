@@ -45,7 +45,21 @@ export const seedCatalogData = async (dbClient = pool) => {
         discount_percent = CASE WHEN products.discount_percent = 0 THEN EXCLUDED.discount_percent ELSE products.discount_percent END,
         sku = COALESCE(products.sku, EXCLUDED.sku),
         availability = COALESCE(products.availability, EXCLUDED.availability),
-        images = CASE WHEN products.images IS NULL OR products.images = '[]'::jsonb THEN EXCLUDED.images ELSE products.images END,
+        image_default = CASE
+          WHEN products.image_default IS NULL OR products.image_default = '' OR products.image_default LIKE '/assets/images/%'
+          THEN EXCLUDED.image_default
+          ELSE products.image_default
+        END,
+        image_hover = CASE
+          WHEN products.image_hover IS NULL OR products.image_hover = '' OR products.image_hover LIKE '/assets/images/%'
+          THEN EXCLUDED.image_hover
+          ELSE products.image_hover
+        END,
+        images = CASE
+          WHEN products.images IS NULL OR products.images = '[]'::jsonb OR products.images::text LIKE '%/assets/images/%'
+          THEN EXCLUDED.images
+          ELSE products.images
+        END,
         specifications = CASE WHEN products.specifications IS NULL OR products.specifications = '{}'::jsonb THEN EXCLUDED.specifications ELSE products.specifications END,
         keywords = COALESCE(NULLIF(products.keywords, ''), EXCLUDED.keywords)`,
       [

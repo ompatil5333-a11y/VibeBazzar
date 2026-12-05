@@ -195,7 +195,12 @@ export const ProductDetailsPage = () => {
                   <img
                     src={imgUrl}
                     alt={`${product.title} view ${idx + 1}`}
-                    onError={(e) => { e.target.src = '/assets/images/products/1.jpg'; }}
+                    onError={(e) => {
+                      if (!e.target.dataset.fallbackApplied) {
+                        e.target.dataset.fallbackApplied = '1';
+                        e.target.src = '/images/products/fashion/mens-winter-bomber-jacket.webp';
+                      }
+                    }}
                   />
                 </button>
               ))}
@@ -206,7 +211,12 @@ export const ProductDetailsPage = () => {
                 src={selectedImage || product.imageDefault}
                 alt={product.title}
                 className="vb-pdp-main-img"
-                onError={(e) => { e.target.src = '/assets/images/products/1.jpg'; }}
+                onError={(e) => {
+                  if (!e.target.dataset.fallbackApplied) {
+                    e.target.dataset.fallbackApplied = '1';
+                    e.target.src = '/images/products/fashion/mens-winter-bomber-jacket.webp';
+                  }
+                }}
               />
               {discountPct > 0 && (
                 <span className="vb-badge-discount">{discountPct}% OFF</span>

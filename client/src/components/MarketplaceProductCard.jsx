@@ -23,7 +23,7 @@ export const MarketplaceProductCard = ({
   if (!product) return null;
 
   const inWishlist = isInWishlist(product.id);
-  const imgSrc = hovered && product.imageHover ? product.imageHover : (product.imageDefault || '/assets/images/products/1.jpg');
+  const imgSrc = hovered && product.imageHover ? product.imageHover : (product.imageDefault || '/images/products/fashion/mens-winter-bomber-jacket.webp');
 
   const hasDiscount = product.originalPrice && Number(product.originalPrice) > Number(product.price);
   const discountPct = product.discountPercent && product.discountPercent > 0
@@ -46,9 +46,13 @@ export const MarketplaceProductCard = ({
         <img
           src={imgSrc}
           alt={product.title}
-          loading="lazy"
+          loading={variant === 'deal' ? 'eager' : 'lazy'}
+          decoding="async"
           onError={(e) => {
-            e.target.src = '/assets/images/products/1.jpg';
+            if (!e.target.dataset.fallbackApplied) {
+              e.target.dataset.fallbackApplied = '1';
+              e.target.src = '/images/products/fashion/mens-winter-bomber-jacket.webp';
+            }
           }}
         />
 

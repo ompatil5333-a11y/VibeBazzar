@@ -2,7 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useShop } from './context/ShopContext';
 import { matchesCategoryFilter } from './utils/categoryMap';
 import { Header } from './components/Header';
+import { AnnouncementMarquee } from './components/AnnouncementMarquee';
 import { Banner } from './components/Banner';
+import { BrandMarquee } from './components/BrandMarquee';
+import { CategoryMarquee } from './components/CategoryMarquee';
 import { Category } from './components/Category';
 import { TodaysDeals } from './components/TodaysDeals';
 import { ProductGrid } from './components/ProductGrid';
@@ -73,6 +76,7 @@ export function App() {
   return (
     <div className="anon-app-root vb-marketplace-root">
       <Header />
+      <AnnouncementMarquee />
 
       <main className="vb-main-content">
         {activePage === 'category' ? (
@@ -98,6 +102,12 @@ export function App() {
             {/* Hero Slider */}
             <Banner />
 
+            {/* Brand Logo Marquee Strip */}
+            <BrandMarquee />
+
+            {/* Category Infinite Marquee Strip */}
+            <CategoryMarquee products={products} />
+
             {/* Shop by Category */}
             <Category products={products} />
 
@@ -114,6 +124,7 @@ export function App() {
               subtitle="High-demand picks shoppers are buying right now"
               icon={<TrendingUp size={18} />}
               products={trendingProducts}
+              autoScroll
             />
 
             {/* 4. Popular Mobiles */}

@@ -305,7 +305,7 @@ export const ShopProvider = ({ children }) => {
     title: 'Vibe Pulse AMOLED Fitness Smartwatch',
     message: 'Someone in Bengaluru just bought',
     time: 'Just now',
-    image: '/assets/images/products/watch-3.jpg'
+    image: '/images/products/accessories/amoled-bluetooth-smartwatch.webp'
   });
 
   useEffect(() => {
@@ -362,7 +362,7 @@ export const ShopProvider = ({ children }) => {
       title: product.title,
       message: 'Item added to Cart',
       time: 'Just now',
-      image: product.imageDefault || '/assets/images/products/1.jpg'
+      image: product.imageDefault || '/images/products/fashion/mens-winter-bomber-jacket.webp'
     });
   };
 

@@ -273,7 +273,12 @@ export const SearchBar = ({ variant = 'desktop' }) => {
                           src={prod.imageDefault}
                           alt={prod.title}
                           className="vb-suggestion-thumb"
-                          onError={(e) => { e.target.src = '/assets/images/products/1.jpg'; }}
+                          onError={(e) => {
+                            if (!e.target.dataset.fallbackApplied) {
+                              e.target.dataset.fallbackApplied = '1';
+                              e.target.src = '/images/products/fashion/mens-winter-bomber-jacket.webp';
+                            }
+                          }}
                         />
                         <div className="vb-suggestion-info">
                           <div className="vb-suggestion-title">

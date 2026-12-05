@@ -34,7 +34,7 @@ export const DealOfTheDay = ({ product }) => {
     rating: 5,
     stock: 80,
     sold: 64,
-    imageDefault: '/assets/images/products/shampoo.jpg',
+    imageDefault: '/images/products/beauty/argan-hair-spa-combo.webp',
     description: 'Complete organic hair transformation kit infused with Moroccan Argan, Bhringraj, and Biotin to fight frizz and restore radiant shine.'
   };
 

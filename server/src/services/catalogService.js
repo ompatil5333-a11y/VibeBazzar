@@ -60,8 +60,12 @@ export const ensureCatalogReady = async () => {
         const sql = fs.readFileSync(schemaPath, 'utf8');
         await pool.query(sql);
         const countRes = await pool.query('SELECT COUNT(*) FROM products');
+        const legacyRes = await pool.query(
+          "SELECT COUNT(*) FROM products WHERE image_default LIKE '/assets/images/%'"
+        );
         const count = parseInt(countRes.rows[0].count, 10);
-        if (count < productsData.length) {
+        const legacyCount = parseInt(legacyRes.rows[0].count, 10);
+        if (count < productsData.length || legacyCount > 0) {
           await seedCatalogData(pool);
         }
         dbSeeded = true;
@@ -406,17 +410,17 @@ export const validateProductPayload = (body = {}, isUpdate = false) => {
       sanitized.imageDefault = body.imageDefault.trim();
     }
   } else if (!isUpdate) {
-    sanitized.imageDefault = '/assets/images/products/1.jpg';
+    sanitized.imageDefault = '/images/products/fashion/mens-winter-bomber-jacket.webp';
   }
 
   if (body.imageHover !== undefined && body.imageHover !== '') {
     if (!isSafeImagePathOrUrl(body.imageHover)) {
-      errors.push('imageHover must be a valid HTTP(S) URL or relative /assets path.');
+      errors.push('imageHover must be a valid HTTP(S) URL or relative /images or /assets path.');
     } else {
       sanitized.imageHover = body.imageHover.trim();
     }
   } else if (!isUpdate) {
-    sanitized.imageHover = sanitized.imageDefault || '/assets/images/products/2.jpg';
+    sanitized.imageHover = sanitized.imageDefault || '/images/products/fashion/mens-winter-bomber-jacket-alt.webp';
   }
 
   if (body.sku !== undefined && typeof body.sku === 'string') {
