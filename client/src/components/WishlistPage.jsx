@@ -2,37 +2,39 @@ import React from 'react';
 import { useShop } from '../context/ShopContext';
 import { Heart, ShoppingBag, Trash2, ArrowRight } from 'lucide-react';
 
-export const WishlistPage = () => {
+export const WishlistPage = ({ embedded = false }) => {
   const { wishlist, removeFromCart, addToCart, toggleWishlist, formatPrice, setActivePage } = useShop();
 
   return (
-    <div className="hub-container">
-      <div className="container">
-        <div className="hub-header">
-          <div className="hub-title-box">
-            <h1>
-              <Heart size={28} color="#ff4757" fill="#ff4757" />
-              My Saved Wishlist ({wishlist.length} Items)
-            </h1>
-            <p>Save items for later, monitor price drops, and move straight to checkout (Amazon style).</p>
-          </div>
+    <div className={embedded ? '' : 'hub-container'}>
+      <div className={embedded ? '' : 'container'}>
+        {!embedded && (
+          <div className="hub-header">
+            <div className="hub-title-box">
+              <h1>
+                <Heart size={28} color="#ff4757" fill="#ff4757" />
+                My Saved Wishlist ({wishlist.length} Items)
+              </h1>
+              <p>Save items for later, monitor price drops, and move straight to checkout (Amazon style).</p>
+            </div>
 
-          <button
-            onClick={() => setActivePage('home')}
-            style={{
-              padding: '8px 18px',
-              borderRadius: 20,
-              background: 'var(--bg-pill)',
-              color: 'var(--text-main)',
-              border: '1px solid var(--border-glass)',
-              cursor: 'pointer',
-              fontWeight: 600,
-              fontSize: 13
-            }}
-          >
-            ← Continue Shopping
-          </button>
-        </div>
+            <button
+              onClick={() => setActivePage('home')}
+              style={{
+                padding: '8px 18px',
+                borderRadius: 20,
+                background: 'var(--bg-pill)',
+                color: 'var(--text-main)',
+                border: '1px solid var(--border-glass)',
+                cursor: 'pointer',
+                fontWeight: 600,
+                fontSize: 13
+              }}
+            >
+              ← Continue Shopping
+            </button>
+          </div>
+        )}
 
         {wishlist.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '60px 20px', background: 'var(--bg-card)', borderRadius: 20, border: '1px solid var(--border-glass)' }}>

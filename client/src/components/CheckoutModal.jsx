@@ -60,20 +60,38 @@ export const CheckoutModal = () => {
   const [error, setError] = useState(null);
   const [copiedId, setCopiedId] = useState(false);
 
-  // Auto-fill logged in user information
+  // Auto-fill logged in user & default saved address information
   useEffect(() => {
-    if (user) {
-      setForm((prev) => ({
-        ...prev,
-        name: user.fullName || user.username || prev.name,
-        email: user.email || prev.email,
-        phone: user.phone || prev.phone,
-        address: user.address || prev.address
-      }));
-    }
-  }, [user, isCheckoutOpen]);
+    if (!user || !isCheckoutOpen) return;
+    setForm((prev) => ({
+      ...prev,
+      name: user.fullName || user.username || prev.name,
+      email: user.email || prev.email,
+      phone: user.phone || prev.phone,
+      address: user.address || prev.address
+    }));
+    fetch('/api/auth/addresses', {
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && Array.isArray(d.data) && d.data.length > 0) {
+          const def = d.data.find((a) => a.isDefault) || d.data[0];
+          setForm((prev) => ({
+            ...prev,
+            name: def.fullName || prev.name,
+            phone: def.phone || prev.phone,
+            address: [def.addressLine1, def.addressLine2].filter(Boolean).join(', '),
+            city: def.city || prev.city,
+            zip: def.pincode || prev.zip
+          }));
+        }
+      })
+      .catch(() => {});
+  }, [user, isCheckoutOpen, token]);
 
-  if (!isCheckoutOpen) return null;
+  if (!isCheckoutOpen || !user) return null;
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -116,6 +134,7 @@ export const CheckoutModal = () => {
     // Initialize payment order on backend (amount computed server-side from DB prices)
     const orderRes = await fetch('/api/payment/razorpay/create-order', {
       method: 'POST',
+      credentials: 'include',
       headers: authHeaders(),
       body: JSON.stringify({
         items: cart.map((item) => ({ id: item.id, quantity: item.quantity })),
@@ -183,6 +202,7 @@ export const CheckoutModal = () => {
 
           const verifyRes = await fetch(verifyEndpoint, {
             method: 'POST',
+            credentials: 'include',
             headers: authHeaders(),
             body: JSON.stringify(verifyBody)
           });
@@ -197,6 +217,7 @@ export const CheckoutModal = () => {
           // Record final verified order on backend (backend verifies signature & recalculates total)
           const res = await fetch('/api/orders', {
             method: 'POST',
+            credentials: 'include',
             headers: authHeaders(),
             body: JSON.stringify({
               customerName: form.name,
@@ -252,6 +273,7 @@ export const CheckoutModal = () => {
     try {
       const res = await fetch('/api/orders', {
         method: 'POST',
+        credentials: 'include',
         headers: authHeaders(),
         body: JSON.stringify({
           customerName: form.name,
@@ -595,14 +617,14 @@ export const CheckoutModal = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>
-                      Email Address *
+                      Email Address (Optional)
                     </label>
                     <div style={{ position: 'relative' }}>
                       <input
                         type="email"
                         name="email"
-                        required
-                        placeholder=""
+                        required={!form.phone}
+                        placeholder="you@example.com"
                         value={form.email}
                         onChange={handleChange}
                         style={{

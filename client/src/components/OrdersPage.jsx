@@ -2,13 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { useShop } from '../context/ShopContext';
 import { Truck, CheckCircle2, PackageCheck, MapPin, Lock, XCircle } from 'lucide-react';
 
-export const OrdersPage = () => {
-  const { formatPrice, setActivePage, token } = useShop();
+export const OrdersPage = ({ embedded = false }) => {
+  const { formatPrice, setActivePage, token, user } = useShop();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!token) {
+    if (!token && !user) {
       setOrders([]);
       setLoading(false);
       return;
@@ -16,7 +16,8 @@ export const OrdersPage = () => {
 
     setLoading(true);
     fetch('/api/orders', {
-      headers: { Authorization: `Bearer ${token}` }
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
     })
       .then((res) => res.json())
       .then((data) => {
@@ -28,7 +29,7 @@ export const OrdersPage = () => {
       })
       .catch((err) => console.error('Error fetching orders:', err))
       .finally(() => setLoading(false));
-  }, [token]);
+  }, [token, user?.id]);
 
   const getStepState = (orderStatus, stepIdx) => {
     const status = (orderStatus || 'pending').toLowerCase();
@@ -47,35 +48,37 @@ export const OrdersPage = () => {
   };
 
   return (
-    <div className="hub-container">
-      <div className="container">
-        <div className="hub-header">
-          <div className="hub-title-box">
-            <h1>
-              <Truck size={28} color="#ff4757" />
-              My Orders &amp; Live Shipment Tracker
-            </h1>
-            <p>Track order lifecycle, delivery stages, and payment receipts (Amazon &amp; Flipkart style).</p>
+    <div className={embedded ? '' : 'hub-container'}>
+      <div className={embedded ? '' : 'container'}>
+        {!embedded && (
+          <div className="hub-header">
+            <div className="hub-title-box">
+              <h1>
+                <Truck size={28} color="#ff4757" />
+                My Orders &amp; Live Shipment Tracker
+              </h1>
+              <p>Track order lifecycle, delivery stages, and payment receipts (Amazon &amp; Flipkart style).</p>
+            </div>
+
+            <button
+              onClick={() => setActivePage('home')}
+              style={{
+                padding: '8px 18px',
+                borderRadius: 20,
+                background: 'var(--bg-pill)',
+                color: 'var(--text-main)',
+                border: '1px solid var(--border-glass)',
+                cursor: 'pointer',
+                fontWeight: 600,
+                fontSize: 13
+              }}
+            >
+              ← Back to Store
+            </button>
           </div>
+        )}
 
-          <button
-            onClick={() => setActivePage('home')}
-            style={{
-              padding: '8px 18px',
-              borderRadius: 20,
-              background: 'var(--bg-pill)',
-              color: 'var(--text-main)',
-              border: '1px solid var(--border-glass)',
-              cursor: 'pointer',
-              fontWeight: 600,
-              fontSize: 13
-            }}
-          >
-            ← Back to Store
-          </button>
-        </div>
-
-        {!token ? (
+        {!token && !user ? (
           <div style={{ textAlign: 'center', padding: '60px 20px', background: 'var(--bg-card)', borderRadius: 20, border: '1px solid var(--border-glass)' }}>
             <Lock size={52} color="var(--vibe-primary)" style={{ margin: '0 auto 15px' }} />
             <h3 style={{ fontSize: 20, fontWeight: 700, marginBottom: 8 }}>Sign In to Track Your Orders</h3>

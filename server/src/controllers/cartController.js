@@ -90,7 +90,12 @@ export const syncCart = async (req, res) => {
         throw dbErr;
       }
       console.warn('DB error on syncCart:', dbErr.message);
-      fallbackCarts[userId] = validatedItems;
+      const existingList = Array.isArray(fallbackCarts[userId]) ? fallbackCarts[userId] : [];
+      const mergedMap = new Map(existingList.map((item) => [item.id, { ...item }]));
+      for (const item of validatedItems) {
+        mergedMap.set(item.id, item);
+      }
+      fallbackCarts[userId] = Array.from(mergedMap.values());
       return res.json({ success: true, message: 'Cart synced to memory.' });
     }
   } catch (err) {

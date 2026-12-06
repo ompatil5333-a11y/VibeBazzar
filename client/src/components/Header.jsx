@@ -47,6 +47,7 @@ export const Header = () => {
     setCurrency,
     activePage,
     setActivePage,
+    requireAuthForPage,
     openCategoryPage,
     deliveryLocation,
     setDeliveryLocation
@@ -156,10 +157,10 @@ export const Header = () => {
                     onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
                   >
                     <span className="vb-action-line1">
-                      Hello, {(user.fullName || user.username || 'User').split(' ')[0]}
+                      Hello, {(user.fullName || user.username || 'Shopper').split(' ')[0]}
                     </span>
                     <span className="vb-action-line2">
-                      Account &amp; Lists <ChevronDown size={12} style={{ display: 'inline' }} />
+                      My Account <ChevronDown size={12} style={{ display: 'inline' }} />
                     </span>
                   </button>
 
@@ -167,12 +168,21 @@ export const Header = () => {
                     <div className="vb-account-dropdown">
                       <div className="vb-dropdown-user">
                         <strong>{user.fullName || user.username}</strong>
-                        <span>{user.email}</span>
+                        <span>{user.phone || user.email}</span>
                       </div>
                       <button
                         type="button"
                         onClick={() => {
-                          setActivePage('orders');
+                          requireAuthForPage('account');
+                          setProfileDropdownOpen(false);
+                        }}
+                      >
+                        <User size={14} /> My Profile
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          requireAuthForPage('orders');
                           setProfileDropdownOpen(false);
                         }}
                       >
@@ -181,21 +191,32 @@ export const Header = () => {
                       <button
                         type="button"
                         onClick={() => {
-                          setActivePage('wishlist');
+                          requireAuthForPage('wishlist');
                           setProfileDropdownOpen(false);
                         }}
                       >
-                        <Heart size={14} /> Saved Wishlist ({wishlistCount})
+                        <Heart size={14} /> My Wishlist ({wishlistCount})
                       </button>
                       <button
                         type="button"
                         onClick={() => {
-                          setActivePage('admin');
+                          requireAuthForPage('addresses');
                           setProfileDropdownOpen(false);
                         }}
                       >
-                        <ShieldCheck size={14} /> Admin Studio
+                        <MapPin size={14} /> Addresses
                       </button>
+                      {user.role === 'admin' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActivePage('admin');
+                            setProfileDropdownOpen(false);
+                          }}
+                        >
+                          <ShieldCheck size={14} /> Admin Studio
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="vb-dropdown-logout"
@@ -204,7 +225,7 @@ export const Header = () => {
                           setProfileDropdownOpen(false);
                         }}
                       >
-                        <LogOut size={14} /> Sign Out
+                        <LogOut size={14} /> Logout
                       </button>
                     </div>
                   )}
@@ -225,8 +246,8 @@ export const Header = () => {
             <button
               type="button"
               className="vb-mobile-icon-btn"
-              onClick={() => (user ? setProfileDropdownOpen(!profileDropdownOpen) : setActivePage('login'))}
-              aria-label="Account"
+              onClick={() => (user ? requireAuthForPage('account') : setActivePage('login'))}
+              aria-label={user ? 'My Account' : 'Sign In'}
             >
               <User size={20} />
             </button>
@@ -234,7 +255,7 @@ export const Header = () => {
             <button
               type="button"
               className="vb-nav-action-btn vb-orders-btn"
-              onClick={() => setActivePage('orders')}
+              onClick={() => requireAuthForPage('orders', 'Please login with your mobile number to view your orders.')}
               aria-label="My Orders"
             >
               <span className="vb-action-line1">Returns</span>
@@ -244,7 +265,7 @@ export const Header = () => {
             <button
               type="button"
               className="vb-wishlist-header-btn"
-              onClick={() => setActivePage('wishlist')}
+              onClick={() => requireAuthForPage('wishlist', 'Please login with your mobile number to view your saved wishlist.')}
               title="Saved Wishlist"
               aria-label="Wishlist"
             >
@@ -360,11 +381,17 @@ export const Header = () => {
               <button type="button" onClick={() => { setActivePage('deals'); setAllCategoriesDrawerOpen(false); }}>
                 Today&apos;s Deals
               </button>
-              <button type="button" onClick={() => { setActivePage('orders'); setAllCategoriesDrawerOpen(false); }}>
+              <button type="button" onClick={() => { setAllCategoriesDrawerOpen(false); requireAuthForPage('account'); }}>
+                My Profile &amp; Account
+              </button>
+              <button type="button" onClick={() => { setAllCategoriesDrawerOpen(false); requireAuthForPage('orders'); }}>
                 My Orders &amp; Tracking
               </button>
-              <button type="button" onClick={() => { setActivePage('wishlist'); setAllCategoriesDrawerOpen(false); }}>
-                Saved Wishlist ({wishlistCount})
+              <button type="button" onClick={() => { setAllCategoriesDrawerOpen(false); requireAuthForPage('wishlist'); }}>
+                My Wishlist ({wishlistCount})
+              </button>
+              <button type="button" onClick={() => { setAllCategoriesDrawerOpen(false); requireAuthForPage('addresses'); }}>
+                Saved Addresses
               </button>
               <button type="button" onClick={() => { setActivePage('support'); setAllCategoriesDrawerOpen(false); }}>
                 24x7 Customer Service

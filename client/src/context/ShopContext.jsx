@@ -23,6 +23,10 @@ export const ShopProvider = ({ children }) => {
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
+  const [pendingAuthRedirect, setPendingAuthRedirect] = useState(null);
+  const [authPromptMessage, setAuthPromptMessage] = useState('');
+
+  const PROTECTED_PAGES = ['account', 'orders', 'wishlist', 'addresses'];
 
   // Helper to parse current browser URL route (/category/:slug, /search?q=..., /product/:id)
   const parseLocationRoute = () => {
@@ -49,7 +53,7 @@ export const ShopProvider = ({ children }) => {
       }
 
       const clean = lower.replace(/^\//, '');
-      if (['login', 'admin', 'deals', 'orders', 'wishlist', 'support'].includes(clean)) {
+      if (['login', 'admin', 'deals', 'orders', 'wishlist', 'support', 'account', 'addresses'].includes(clean)) {
         return { page: clean, categorySlug: 'all', productId: null, query: '' };
       }
       return { page: 'home', categorySlug: 'all', productId: null, query: '' };
@@ -61,13 +65,40 @@ export const ShopProvider = ({ children }) => {
   const initialRoute = parseLocationRoute();
 
   // 4. Navigation View / Pages with URL Synchronization
-  const [activePage, setActivePageState] = useState(initialRoute.page);
+  const [activePage, setActivePageState] = useState(() => {
+    if (!user && !token && PROTECTED_PAGES.includes(initialRoute.page)) {
+      return 'login';
+    }
+    return initialRoute.page;
+  });
   const [activeCategorySlug, setActiveCategorySlug] = useState(initialRoute.categorySlug);
   const [activeProductId, setActiveProductId] = useState(initialRoute.productId);
   const [submittedSearchQuery, setSubmittedSearchQuery] = useState(initialRoute.query);
 
+  // Save initial protected deep-link redirect target cleanly if user landed as guest
+  useEffect(() => {
+    if (!user && !token && PROTECTED_PAGES.includes(initialRoute.page)) {
+      setPendingAuthRedirect({ type: 'page', page: initialRoute.page });
+      setAuthPromptMessage('Please login with your mobile number to view your account.');
+    }
+  }, []);
+
   const setActivePage = (page, updateUrl = true) => {
+    if (PROTECTED_PAGES.includes(page) && !user) {
+      setPendingAuthRedirect({ type: 'page', page });
+      setAuthPromptMessage('Please login with your mobile number to continue.');
+      setActivePageState('login');
+      if (updateUrl && typeof window !== 'undefined') {
+        window.history.pushState({ page: 'login' }, '', '/login');
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     setActivePageState(page);
+    if (page !== 'login') {
+      setAuthPromptMessage('');
+    }
     if (updateUrl && typeof window !== 'undefined') {
       const newPath = page === 'home' ? '/' : `/${page}`;
       if (window.location.pathname !== newPath || window.location.search) {
@@ -75,6 +106,21 @@ export const ShopProvider = ({ children }) => {
       }
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const requireAuthForPage = (pageName, customMsg = '') => {
+    if (user) {
+      setActivePage(pageName);
+      return true;
+    }
+    setPendingAuthRedirect({ type: 'page', page: pageName });
+    setAuthPromptMessage(customMsg || 'Please login with your mobile number to access this section.');
+    setActivePageState('login');
+    if (typeof window !== 'undefined') {
+      window.history.pushState({ page: 'login' }, '', '/login');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return false;
   };
 
   const openCategoryPage = (slug) => {
@@ -118,6 +164,12 @@ export const ShopProvider = ({ children }) => {
   useEffect(() => {
     const handlePopState = () => {
       const next = parseLocationRoute();
+      if (PROTECTED_PAGES.includes(next.page) && !user) {
+        setPendingAuthRedirect({ type: 'page', page: next.page });
+        setAuthPromptMessage('Please login with your mobile number to continue.');
+        setActivePageState('login');
+        return;
+      }
       setActivePageState(next.page);
       setActiveCategorySlug(next.categorySlug);
       setActiveProductId(next.productId);
@@ -132,75 +184,134 @@ export const ShopProvider = ({ children }) => {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  }, [user]);
 
-  // When user visits the website (hero section), popup this macOS card after 3 seconds
+  // Verify session via Bearer token OR HttpOnly cookie on initial mount / token change
   useEffect(() => {
-    const hasPrompted = sessionStorage.getItem('vibe_auth_prompt_shown');
-    if (!user && !hasPrompted && activePage === 'home') {
-      const timer = setTimeout(() => {
-        sessionStorage.setItem('vibe_auth_prompt_shown', 'true');
-        setIsAuthModalOpen(true);
-      }, 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [user, activePage]);
-
-  // Check token validity on load
-  useEffect(() => {
-    if (token) {
-      fetch('/api/auth/me', {
-        headers: { Authorization: `Bearer ${token}` }
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    fetch('/api/auth/me', {
+      credentials: 'include',
+      headers
+    })
+      .then((res) => {
+        if (res.status === 401) {
+          if (user || token) logout(false);
+          return null;
+        }
+        return res.json();
       })
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.success && data.user) {
-            setUser(data.user);
-            localStorage.setItem('vibe_user', JSON.stringify(data.user));
-          } else {
-            // Token expired
-            logout();
-          }
-        })
-        .catch(() => {});
-    }
+      .then((data) => {
+        if (data && data.success && data.user) {
+          setUser(data.user);
+          localStorage.setItem('vibe_user', JSON.stringify(data.user));
+        }
+      })
+      .catch(() => {});
   }, [token]);
+
+  const updateCurrentUser = (nextUser) => {
+    setUser(nextUser);
+    try {
+      localStorage.setItem('vibe_user', JSON.stringify(nextUser));
+    } catch {}
+  };
 
   const loginUser = async (userData, userToken) => {
     setUser(userData);
     setToken(userToken);
     localStorage.setItem('vibe_user', JSON.stringify(userData));
-    localStorage.setItem('vibe_token', userToken);
+    if (userToken) {
+      localStorage.setItem('vibe_token', userToken);
+    }
     setIsAuthModalOpen(false);
+    setAuthPromptMessage('');
+
+    const guestCartSnapshot = [...cart];
 
     try {
-      // Sync local guest cart to Supabase if non-empty, then hydrate authoritative cart
-      if (cart.length > 0) {
+      // Sync local guest cart to Supabase if non-empty, then hydrate merged cart without losing guest items
+      if (guestCartSnapshot.length > 0) {
         await fetch('/api/cart/sync', {
           method: 'POST',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${userToken}`
+            ...(userToken ? { Authorization: `Bearer ${userToken}` } : {})
           },
-          body: JSON.stringify({ items: cart })
+          body: JSON.stringify({ items: guestCartSnapshot })
         });
       }
 
       const cartRes = await fetch('/api/cart', {
-        headers: { Authorization: `Bearer ${userToken}` }
+        credentials: 'include',
+        headers: userToken ? { Authorization: `Bearer ${userToken}` } : {}
       });
       const cartData = await cartRes.json();
-      if (cartData.success && Array.isArray(cartData.data) && cartData.data.length > 0) {
-        setCart(cartData.data);
+      if (cartData.success && Array.isArray(cartData.data)) {
+        if (cartData.data.length > 0) {
+          setCart(cartData.data);
+        } else if (guestCartSnapshot.length > 0) {
+          setCart(guestCartSnapshot);
+        }
       }
-    } catch {}
+    } catch {
+      if (guestCartSnapshot.length > 0) {
+        setCart(guestCartSnapshot);
+      }
+    }
+
+    // Consume protected redirect target cleanly
+    const target = pendingAuthRedirect;
+    setPendingAuthRedirect(null);
+
+    if (target?.type === 'checkout') {
+      const destPage = target.returnPage && target.returnPage !== 'login' ? target.returnPage : 'home';
+      setActivePageState(destPage);
+      if (typeof window !== 'undefined') {
+        const destUrl = target.returnPath && target.returnPath !== '/login' ? target.returnPath : '/';
+        window.history.pushState({ page: destPage }, '', destUrl);
+      }
+      setIsCheckoutOpen(true);
+      return;
+    }
+
+    if (target?.type === 'page' && target.page) {
+      setActivePageState(target.page);
+      if (typeof window !== 'undefined') {
+        window.history.pushState({ page: target.page }, '', `/${target.page}`);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (activePage === 'login') {
+      setActivePageState('home');
+      if (typeof window !== 'undefined') {
+        window.history.pushState({ page: 'home' }, '', '/');
+      }
+    }
   };
 
-  const logout = () => {
+  const logout = (redirectHome = true) => {
+    const activeToken = token;
+    fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+      headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : {}
+    }).catch(() => {});
+
     setUser(null);
     setToken(null);
+    setIsCheckoutOpen(false);
     localStorage.removeItem('vibe_user');
     localStorage.removeItem('vibe_token');
+
+    if (redirectHome && PROTECTED_PAGES.includes(activePage)) {
+      setActivePageState('home');
+      if (typeof window !== 'undefined') {
+        window.history.pushState({ page: 'home' }, '', '/');
+      }
+    }
   };
 
   // 2. Theme State (Light / Dark)
@@ -366,11 +477,29 @@ export const ShopProvider = ({ children }) => {
     });
   };
 
-  // Immediate "Buy Now" flow (Amazon / Flipkart 1-Click checkout)
+  const openProtectedCheckout = () => {
+    setIsCartOpen(false);
+    if (!user) {
+      setPendingAuthRedirect({
+        type: 'checkout',
+        returnPage: activePage,
+        returnPath: typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/'
+      });
+      setAuthPromptMessage('Login with your mobile number to proceed to secure Checkout.');
+      setActivePageState('login');
+      if (typeof window !== 'undefined') {
+        window.history.pushState({ page: 'login' }, '', '/login');
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setIsCheckoutOpen(true);
+  };
+
+  // Immediate "Buy Now" flow (preserves cart and redirects guest cleanly through Login -> Checkout)
   const buyNow = (product, quantity = 1) => {
     addToCart(product, quantity);
-    setIsCartOpen(false);
-    setIsCheckoutOpen(true);
+    openProtectedCheckout();
   };
 
   const removeFromCart = (productId) => {
@@ -477,7 +606,12 @@ export const ShopProvider = ({ children }) => {
         user,
         token,
         loginUser,
+        updateCurrentUser,
         logout,
+        requireAuthForPage,
+        openProtectedCheckout,
+        authPromptMessage,
+        setAuthPromptMessage,
         isAuthModalOpen,
         setIsAuthModalOpen,
         authMode,

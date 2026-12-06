@@ -91,8 +91,16 @@ export const createOrder = async (req, res) => {
     if (!customerName || typeof customerName !== 'string' || !customerName.trim()) {
       return res.status(400).json({ success: false, message: 'Customer name is required.' });
     }
-    if (!customerEmail || typeof customerEmail !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())) {
-      return res.status(400).json({ success: false, message: 'A valid customer email is required.' });
+    const cleanEmail = typeof customerEmail === 'string' ? customerEmail.trim() : '';
+    const hasValidEmail = Boolean(cleanEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail));
+    const cleanPhone = typeof customerPhone === 'string' ? customerPhone.trim() : '';
+    const hasValidPhone = Boolean(cleanPhone && /^\+?[\d\s\-()]{10,16}$/.test(cleanPhone));
+
+    if (cleanEmail && !hasValidEmail) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid customer email address.' });
+    }
+    if (!hasValidEmail && !hasValidPhone) {
+      return res.status(400).json({ success: false, message: 'A valid customer email or mobile number is required.' });
     }
     if (!shippingAddress || typeof shippingAddress !== 'string' || shippingAddress.trim().length < 5) {
       return res.status(400).json({ success: false, message: 'A valid shipping address is required.' });
@@ -218,8 +226,8 @@ export const createOrder = async (req, res) => {
       id: orderId,
       userId: authenticatedUserId,
       customerName: customerName.trim(),
-      customerEmail: customerEmail.trim().toLowerCase(),
-      customerPhone: typeof customerPhone === 'string' ? customerPhone.trim().slice(0, 50) : '',
+      customerEmail: cleanEmail ? cleanEmail.toLowerCase() : '',
+      customerPhone: cleanPhone ? cleanPhone.slice(0, 50) : '',
       shippingAddress: shippingAddress.trim().slice(0, 1000),
       items: authoritativeItems.map(({ id, title, quantity, price }) => ({ id, title, quantity, price })),
       totalAmount: serverTotalAmount.toFixed(2),

@@ -4535,3 +4535,765 @@
     transform: none !important;
   }
 }
+
+
+/* ==========================================================================
+   12. MOBILE NUMBER OTP AUTHENTICATION & CUSTOMER ACCOUNT HUB
+   ========================================================================== */
+
+.vb-login-page-shell {
+  min-height: calc(100vh - 160px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px 48px;
+  background: linear-gradient(145deg, #fffaf0 0%, #f8ede0 50%, #eef2f6 100%);
+}
+
+[data-theme="dark"] .vb-login-page-shell {
+  background: linear-gradient(145deg, #0b1120 0%, #131c2e 100%);
+}
+
+.vb-login-page-inner {
+  width: 100%;
+  max-width: 450px;
+}
+
+.vb-login-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--vb-card-border);
+  background: var(--vb-card-bg);
+  color: var(--vb-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vb-auth-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  background: rgba(19, 25, 33, 0.62);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.vb-auth-modal-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+}
+
+.vb-auth-modal-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 5;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid #eadcc6;
+  background: #ffffff;
+  color: #131921;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.vb-auth-card {
+  background: linear-gradient(180deg, #ffffff 0%, #fffaf2 100%);
+  border: 1.5px solid #eadcc6;
+  border-radius: 22px;
+  padding: 28px 26px 22px;
+  box-shadow: 0 24px 55px rgba(19, 25, 33, 0.14);
+  color: var(--vb-text);
+}
+
+[data-theme="dark"] .vb-auth-card {
+  background: #141d2f;
+  border-color: rgba(254, 189, 105, 0.25);
+}
+
+.vb-auth-header {
+  text-align: center;
+  margin-bottom: 18px;
+}
+
+.vb-auth-logo {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  object-fit: cover;
+  margin: 0 auto 10px;
+  display: block;
+  box-shadow: 0 8px 20px rgba(249, 115, 22, 0.2);
+}
+
+.vb-auth-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--vb-navy-dark);
+  color: var(--vb-amber);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  margin-bottom: 10px;
+}
+
+.vb-auth-title {
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--vb-navy-dark);
+  letter-spacing: -0.4px;
+}
+
+[data-theme="dark"] .vb-auth-title {
+  color: #ffffff;
+}
+
+.vb-auth-subtitle {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--vb-text-muted);
+  line-height: 1.45;
+}
+
+.vb-auth-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-bottom: 14px;
+}
+
+.vb-auth-alert svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.vb-auth-alert--error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+}
+
+.vb-auth-alert--success {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #15803d;
+}
+
+.vb-auth-alert--info {
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #9a3412;
+}
+
+.vb-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vb-auth-field label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--vb-navy-dark);
+  margin-bottom: 6px;
+}
+
+[data-theme="dark"] .vb-auth-field label {
+  color: #e2e8f0;
+}
+
+.vb-auth-input-wrap,
+.vb-auth-phone-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+}
+
+.vb-auth-input-icon {
+  position: absolute;
+  left: 12px;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.vb-auth-input-wrap input,
+.vb-auth-phone-input-wrap input {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px 0 36px;
+  border-radius: 12px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 14.5px;
+  font-weight: 600;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.vb-auth-input-wrap input:focus,
+.vb-auth-phone-input-wrap input:focus {
+  border-color: #f97316;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.18);
+}
+
+.vb-auth-phone-group {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.vb-auth-country-prefix {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.vb-auth-primary-btn {
+  width: 100%;
+  height: 46px;
+  border-radius: 12px;
+  border: none;
+  background: linear-gradient(135deg, #ffa41c 0%, #f97316 100%);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(249, 115, 22, 0.28);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.vb-auth-primary-btn:hover:not(:disabled) {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+
+.vb-auth-primary-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.vb-auth-switch-row {
+  text-align: center;
+  font-size: 13px;
+  color: var(--vb-text-muted);
+}
+
+.vb-auth-switch-row p {
+  margin: 4px 0 0;
+}
+
+.vb-auth-switch-row button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #ea580c;
+  font-weight: 800;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.vb-otp-target-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #f1f5f9;
+  font-size: 12.5px;
+  color: #1e293b;
+}
+
+.vb-otp-change-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: none;
+  color: #ea580c;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.vb-otp-boxes-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--vb-navy-dark);
+}
+
+.vb-otp-boxes {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.vb-otp-box {
+  height: 50px;
+  border-radius: 12px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #131921;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 800;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.vb-otp-box:focus,
+.vb-otp-box.has-value {
+  border-color: #f97316;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.16);
+}
+
+.vb-otp-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.vb-otp-expiry {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--vb-text-muted);
+}
+
+.vb-otp-cooldown {
+  color: #64748b;
+  font-weight: 600;
+}
+
+.vb-otp-resend-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: none;
+  color: #ea580c;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.vb-auth-footer-note {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--vb-text-muted);
+  text-align: center;
+}
+
+.vb-auth-admin-link {
+  background: none;
+  border: none;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* --- Customer Account Hub (/account) --- */
+.vb-account-hub {
+  padding: 26px 0 48px;
+}
+
+.vb-account-shell {
+  display: grid;
+  grid-template-columns: 275px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.vb-account-sidebar {
+  background: var(--vb-card-bg);
+  border: 1px solid var(--vb-card-border);
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: var(--vb-shadow-card);
+}
+
+.vb-account-user-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 16px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--vb-card-border);
+}
+
+.vb-account-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--vb-orange);
+}
+
+.vb-account-greeting {
+  display: block;
+  font-size: 11.5px;
+  color: var(--vb-text-muted);
+}
+
+.vb-account-name {
+  display: block;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--vb-text);
+}
+
+.vb-account-verified-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #15803d;
+}
+
+.vb-account-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vb-account-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--vb-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.vb-account-nav-item:hover {
+  background: rgba(249, 115, 22, 0.08);
+}
+
+.vb-account-nav-item.is-active {
+  background: var(--vb-navy-dark);
+  color: #ffffff;
+}
+
+.vb-account-logout-btn {
+  margin-top: 6px;
+  color: #dc2626;
+}
+
+.vb-account-panel {
+  background: var(--vb-card-bg);
+  border: 1px solid var(--vb-card-border);
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: var(--vb-shadow-card);
+}
+
+.vb-account-panel-head h2 {
+  margin: 0 0 4px;
+  font-size: 21px;
+  font-weight: 800;
+}
+
+.vb-account-panel-head p {
+  margin: 0 0 18px;
+  font-size: 13.5px;
+  color: var(--vb-text-muted);
+}
+
+.vb-panel-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.vb-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.vb-profile-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.vb-profile-grid input,
+.vb-profile-grid select {
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 14px;
+}
+
+.vb-readonly-phone-box {
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.vb-verified-pill {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #15803d;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.vb-profile-avatar-picker {
+  margin-bottom: 16px;
+}
+
+.vb-profile-avatar-picker > span {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.vb-avatar-preset-row {
+  display: flex;
+  gap: 10px;
+}
+
+.vb-avatar-preset {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  padding: 2px;
+  border: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
+}
+
+.vb-avatar-preset.is-selected {
+  border-color: #f97316;
+}
+
+.vb-avatar-preset img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.vb-add-address-form {
+  padding: 16px;
+  border-radius: 12px;
+  background: #fffaf2;
+  border: 1px solid #fed7aa;
+  margin-bottom: 18px;
+}
+
+.vb-btn-secondary-outline {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.vb-address-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.vb-address-card {
+  border: 1px solid var(--vb-card-border);
+  border-radius: 12px;
+  padding: 14px;
+  font-size: 13px;
+}
+
+.vb-address-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.vb-address-label {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--vb-navy-dark);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.vb-address-del-btn {
+  margin-left: auto;
+  background: none;
+  border: none;
+  color: #ef4444;
+  cursor: pointer;
+}
+
+.vb-address-card p {
+  margin: 4px 0;
+  color: var(--vb-text-muted);
+}
+
+.vb-address-phone {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.vb-account-empty {
+  text-align: center;
+  padding: 40px 16px;
+  color: var(--vb-text-muted);
+}
+
+.vb-recent-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+  gap: 12px;
+}
+
+.vb-recent-mini-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--vb-card-border);
+  background: var(--vb-card-bg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.vb-recent-mini-card img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.vb-recent-mini-card strong {
+  font-size: 12.5px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.vb-recent-mini-card span {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ea580c;
+}
+
+.vb-notifications-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vb-notif-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--vb-card-border);
+}
+
+.vb-notif-row p {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--vb-text-muted);
+}
+
+@media (max-width: 900px) {
+  .vb-account-shell {
+    grid-template-columns: 1fr;
+  }
+  .vb-profile-grid,
+  .vb-address-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .vb-auth-card {
+    padding: 22px 16px;
+  }
+  .vb-otp-box {
+    height: 44px;
+    font-size: 18px;
+  }
+}

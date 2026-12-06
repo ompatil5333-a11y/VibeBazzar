@@ -1,15 +1,18 @@
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
+import { pool } from '../config/db.js';
 
 dotenv.config();
 
 let ephemeralDevSecret = null;
+const revokedJtiMemory = new Set();
+
+export const SESSION_COOKIE_NAME = 'vb_session';
 
 /**
  * Retrieve the JWT signing secret strictly from environment variables.
  * In production, fail closed if JWT_SECRET is missing.
- * In local development/testing without .env, generate a random per-process secret.
  */
 export const getJwtSecret = () => {
   if (process.env.JWT_SECRET && process.env.JWT_SECRET.trim()) {
@@ -25,23 +28,91 @@ export const getJwtSecret = () => {
   return ephemeralDevSecret;
 };
 
-export const verifyToken = (req, res, next) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+const parseSessionCookie = (req) => {
+  const raw = req.headers?.cookie;
+  if (!raw || typeof raw !== 'string') return null;
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    if (key === SESSION_COOKIE_NAME) {
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        return part.slice(idx + 1).trim();
+      }
+    }
+  }
+  return null;
+};
+
+export const extractAuthToken = (req) => {
+  const authHeader = req.headers?.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    return authHeader.split(' ')[1];
+  }
+  return parseSessionCookie(req);
+};
+
+export const revokeTokenJti = async (jti, expSeconds) => {
+  if (!jti) return;
+  revokedJtiMemory.add(jti);
+  const expiresAt = expSeconds ? new Date(expSeconds * 1000) : new Date(Date.now() + 7 * 86400 * 1000);
+  try {
+    await pool.query(
+      `INSERT INTO revoked_tokens (jti, expires_at)
+       VALUES ($1, $2)
+       ON CONFLICT (jti) DO NOTHING`,
+      [jti, expiresAt]
+    );
+  } catch {
+    // In-memory revocation remains active if DB is offline
+  }
+};
+
+const isTokenRevoked = async (jti) => {
+  if (!jti) return false;
+  if (revokedJtiMemory.has(jti)) return true;
+  try {
+    const res = await pool.query(
+      'SELECT 1 FROM revoked_tokens WHERE jti = $1 AND expires_at > CURRENT_TIMESTAMP LIMIT 1',
+      [jti]
+    );
+    if (res.rows.length > 0) {
+      revokedJtiMemory.add(jti);
+      return true;
+    }
+  } catch {
+    // DB unreachable -> trust memory set
+  }
+  return false;
+};
+
+export const verifyToken = async (req, res, next) => {
+  const token = extractAuthToken(req);
+  if (!token) {
     return res.status(401).json({
       success: false,
       message: 'Access denied. No authorization token provided.'
     });
   }
 
-  const token = authHeader.split(' ')[1];
   try {
     const decoded = jwt.verify(token, getJwtSecret());
+    if (decoded.jti && (await isTokenRevoked(decoded.jti))) {
+      return res.status(401).json({
+        success: false,
+        message: 'Session has been logged out. Please login again.'
+      });
+    }
     req.user = {
       id: decoded.id,
       username: decoded.username,
       email: decoded.email,
-      role: decoded.role || 'customer'
+      phone: decoded.phone || '',
+      role: decoded.role || 'customer',
+      jti: decoded.jti || null,
+      exp: decoded.exp || null
     };
     next();
   } catch (err) {
@@ -55,18 +126,21 @@ export const verifyToken = (req, res, next) => {
   }
 };
 
-export const optionalAuth = (req, res, next) => {
-  const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.split(' ')[1];
+export const optionalAuth = async (req, res, next) => {
+  const token = extractAuthToken(req);
+  if (token) {
     try {
       const decoded = jwt.verify(token, getJwtSecret());
-      req.user = {
-        id: decoded.id,
-        username: decoded.username,
-        email: decoded.email,
-        role: decoded.role || 'customer'
-      };
+      if (!decoded.jti || !(await isTokenRevoked(decoded.jti))) {
+        req.user = {
+          id: decoded.id,
+          username: decoded.username,
+          email: decoded.email,
+          phone: decoded.phone || '',
+          role: decoded.role || 'customer',
+          jti: decoded.jti || null
+        };
+      }
     } catch {
       // Invalid token on optional auth route -> treat as unauthenticated guest
     }

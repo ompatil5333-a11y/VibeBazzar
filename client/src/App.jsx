@@ -33,6 +33,7 @@ import { OrdersPage } from './components/OrdersPage';
 import { WishlistPage } from './components/WishlistPage';
 import { SupportPage } from './components/SupportPage';
 import { LoginPage } from './components/LoginPage';
+import { AccountPage } from './components/AccountPage';
 import { AdminPanel } from './components/AdminPanel';
 
 import {
@@ -88,6 +89,8 @@ export function App() {
           <ProductDetailsPage />
         ) : activePage === 'login' ? (
           <LoginPage />
+        ) : activePage === 'account' || activePage === 'addresses' ? (
+          <AccountPage initialTab={activePage === 'addresses' ? 'addresses' : 'profile'} />
         ) : activePage === 'admin' ? (
           <AdminPanel />
         ) : activePage === 'deals' ? (

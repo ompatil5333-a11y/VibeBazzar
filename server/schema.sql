@@ -7,14 +7,92 @@
 CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY,
   username VARCHAR(100) UNIQUE NOT NULL,
-  email VARCHAR(255) UNIQUE NOT NULL,
-  password_hash VARCHAR(255) NOT NULL,
+  email VARCHAR(255) UNIQUE,
+  password_hash VARCHAR(255),
   full_name VARCHAR(255),
   phone VARCHAR(50),
+  mobile_verified BOOLEAN DEFAULT FALSE,
+  profile_image TEXT DEFAULT '',
   address TEXT,
   role VARCHAR(50) DEFAULT 'customer', -- 'customer' | 'admin'
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Upgrade existing users table safely for Mobile OTP & optional Email/Password
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'email' AND is_nullable = 'NO') THEN
+    ALTER TABLE users ALTER COLUMN email DROP NOT NULL;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'password_hash' AND is_nullable = 'NO') THEN
+    ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'mobile_verified') THEN
+    ALTER TABLE users ADD COLUMN mobile_verified BOOLEAN DEFAULT FALSE;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'profile_image') THEN
+    ALTER TABLE users ADD COLUMN profile_image TEXT DEFAULT '';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'updated_at') THEN
+    ALTER TABLE users ADD COLUMN updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP;
+  END IF;
+END $$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone_unique
+  ON users (phone)
+  WHERE phone IS NOT NULL AND phone <> '';
+
+-- 1b. Mobile OTP Verification Requests Table (Stores ONLY HMAC-SHA256 Hashes, never plain OTP)
+CREATE TABLE IF NOT EXISTS otp_verifications (
+  id SERIAL PRIMARY KEY,
+  phone VARCHAR(20) NOT NULL,
+  otp_hash VARCHAR(128) NOT NULL,
+  purpose VARCHAR(24) NOT NULL DEFAULT 'login',
+  provider VARCHAR(32) NOT NULL DEFAULT 'custom',
+  attempts INT DEFAULT 0,
+  max_attempts INT DEFAULT 5,
+  resend_count INT DEFAULT 1,
+  expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+  cooldown_until TIMESTAMP WITH TIME ZONE NOT NULL,
+  verified_at TIMESTAMP WITH TIME ZONE,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE INDEX IF NOT EXISTS idx_otp_verifications_phone_created
+  ON otp_verifications (phone, created_at DESC);
+
+-- 1c. Customer Saved Addresses Table
+CREATE TABLE IF NOT EXISTS user_addresses (
+  id SERIAL PRIMARY KEY,
+  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  label VARCHAR(50) DEFAULT 'Home',
+  full_name VARCHAR(255) NOT NULL,
+  phone VARCHAR(20) NOT NULL,
+  address_line1 VARCHAR(500) NOT NULL,
+  address_line2 VARCHAR(500) DEFAULT '',
+  city VARCHAR(100) NOT NULL,
+  state VARCHAR(100) DEFAULT 'Maharashtra',
+  pincode VARCHAR(10) NOT NULL,
+  is_default BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 1d. Server-side Revoked Session JTIs Table (Enforces real Logout invalidation)
+CREATE TABLE IF NOT EXISTS revoked_tokens (
+  jti VARCHAR(128) PRIMARY KEY,
+  expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+  revoked_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Enable Row-Level Security cleanly on sensitive tables (backend service role bypasses RLS)
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE otp_verifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_addresses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_cart ENABLE ROW LEVEL SECURITY;
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE revoked_tokens ENABLE ROW LEVEL SECURITY;
 
 -- 2. User Cart Table (Persistent Shopping Cart per User)
 CREATE TABLE IF NOT EXISTS user_cart (

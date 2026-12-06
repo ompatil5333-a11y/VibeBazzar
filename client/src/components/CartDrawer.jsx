@@ -10,7 +10,7 @@ export const CartDrawer = () => {
     cartTotal,
     removeFromCart,
     updateQuantity,
-    setIsCheckoutOpen,
+    openProtectedCheckout,
     formatPrice
   } = useShop();
 
@@ -156,10 +156,7 @@ export const CartDrawer = () => {
             {/* Checkout Button */}
             <button
               className="cart-checkout-btn"
-              onClick={() => {
-                setIsCartOpen(false);
-                setIsCheckoutOpen(true);
-              }}
+              onClick={openProtectedCheckout}
             >
               <span className="cart-checkout-btn-label">Proceed to Checkout</span>
               <span className="cart-checkout-btn-price">{formatPrice(cartTotal)}</span>
