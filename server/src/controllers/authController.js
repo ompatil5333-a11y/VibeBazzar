@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { pool } from '../config/db.js';
+import { getSupabaseClient } from '../config/supabase.js';
 import {
   getJwtSecret,
   SESSION_COOKIE_NAME,
@@ -10,17 +11,16 @@ import {
 } from '../middlewares/authMiddleware.js';
 import { isDbConnectionError } from '../services/catalogService.js';
 import {
-  validateAndNormalizeIndianMobile,
+  validateAndNormalizeEmail,
   checkOtpRateLimit,
-  dispatchMobileOtp,
-  verifyMobileOtpCode,
-  ensureAuthSchemaReady
+  dispatchSupabaseEmailOtp,
+  verifySupabaseEmailOtp
 } from '../services/otpService.js';
 
-// In-memory fallback stores used ONLY when PostgreSQL is unreachable
+// In-memory fallback stores used ONLY when both PostgreSQL & Supabase REST are unreachable
 let fallbackUsers = [];
 let fallbackUserSeq = 1000;
-let fallbackAddresses = {}; // userId -> Address[]
+let fallbackAddresses = {};
 let fallbackAddrSeq = 5000;
 
 export const resetAuthFallbackForTests = () => {
@@ -39,7 +39,7 @@ const signAuthToken = (user) => {
       id: user.id,
       username: user.username,
       email: user.email || '',
-      phone: user.phone || '',
+      supabaseUid: user.supabaseUid || null,
       role,
       jti
     },
@@ -75,9 +75,10 @@ const formatUserPayload = (u) => ({
   email: u.email || '',
   fullName: u.full_name ?? u.fullName ?? u.username,
   phone: u.phone || '',
-  mobileVerified: Boolean(u.mobile_verified ?? u.mobileVerified ?? false),
-  profileImage: u.profile_image ?? u.profileImage ?? '',
   address: u.address || '',
+  profileImage: u.profile_image ?? u.profileImage ?? u.avatar_url ?? '',
+  emailVerified: Boolean(u.email_verified ?? u.emailVerified ?? true),
+  supabaseUid: u.supabaseUid || u.supabase_uid || null,
   role: (u.role || 'customer').toLowerCase(),
   createdAt: u.created_at || u.createdAt || null,
   updatedAt: u.updated_at || u.updatedAt || null
@@ -89,6 +90,11 @@ const getClientIp = (req) => {
     return fwd.split(',')[0].trim();
   }
   return req.ip || req.socket?.remoteAddress || 'unknown';
+};
+
+const isAdminEmail = (email) => {
+  const envAdminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  return Boolean(envAdminEmail && email && email.toLowerCase() === envAdminEmail);
 };
 
 const verifyEnvAdminCredentials = async (loginId, password) => {
@@ -125,252 +131,356 @@ const verifyEnvAdminCredentials = async (loginId, password) => {
     email: envEmail || 'admin@vibebazzar.com',
     fullName: 'Vibe Bazzar Admin',
     phone: '',
-    mobileVerified: false,
-    profileImage: '',
     address: '',
     role: 'admin'
   };
 };
 
-const findCustomerByPhone = async (normalizedPhone) => {
+/**
+ * Helper: Look up user in PostgreSQL -> Supabase HTTPS REST (`public.users`) -> memory fallback.
+ * Note: Supabase REST queries strictly select standard columns to avoid schema cache mismatches.
+ */
+const lookupUserByEmail = async (cleanEmail) => {
   try {
-    await ensureAuthSchemaReady();
-    const res = await pool.query(
-      'SELECT * FROM users WHERE phone = $1 LIMIT 1',
-      [normalizedPhone]
+    const dbRes = await pool.query(
+      'SELECT id, username, email, full_name, phone, address, created_at FROM users WHERE LOWER(email) = $1 LIMIT 1',
+      [cleanEmail]
     );
-    return { source: 'db', user: res.rows[0] || null };
+    return { source: 'pg', user: dbRes.rows[0] || null };
   } catch (dbErr) {
     if (!isDbConnectionError(dbErr)) throw dbErr;
-    const mem = fallbackUsers.find((u) => u.phone === normalizedPhone) || null;
-    return { source: 'memory', user: mem };
   }
+
+  const supabase = getSupabaseClient();
+  if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+    const { data, error } = await supabase
+      .from('users')
+      .select('id, username, email, full_name, phone, address, created_at')
+      .ilike('email', cleanEmail)
+      .limit(1)
+      .maybeSingle();
+    if (!error) {
+      return { source: 'supabase_rest', user: data || null };
+    }
+  }
+
+  const mem = fallbackUsers.find((u) => u.email && u.email.toLowerCase() === cleanEmail) || null;
+  return { source: 'memory', user: mem };
+};
+
+/**
+ * Automatically creates or updates customer user row in Supabase PostgreSQL (`public.users` + optional `public.profiles`)
+ * after real Supabase Email OTP verification succeeds.
+ */
+const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser }) => {
+  const cleanEmail = email.trim().toLowerCase();
+  const resolvedName =
+    (fullName && fullName.trim().length >= 2 ? fullName.trim() : '') ||
+    (supabaseUser?.user_metadata?.full_name ? String(supabaseUser.user_metadata.full_name).trim() : '') ||
+    cleanEmail.split('@')[0];
+
+  const supabaseUid = supabaseUser?.id || null;
+  let userRow = null;
+  let isNewUser = false;
+
+  // 1. Try direct PostgreSQL pool first
+  let pgAvailable = true;
+  try {
+    const existingRes = await pool.query(
+      'SELECT * FROM users WHERE LOWER(email) = $1 LIMIT 1',
+      [cleanEmail]
+    );
+
+    if (existingRes.rows.length > 0) {
+      const existing = existingRes.rows[0];
+      if ((existing.role || '').toLowerCase() === 'admin') {
+        return { blockedAdmin: true };
+      }
+      const nextName =
+        resolvedName && (!existing.full_name || existing.full_name === existing.username)
+          ? resolvedName
+          : existing.full_name;
+      const updRes = await pool.query(
+        'UPDATE users SET full_name = $1 WHERE id = $2 RETURNING id, username, email, full_name, phone, address, created_at',
+        [nextName, existing.id]
+      );
+      userRow = updRes.rows[0];
+    } else {
+      isNewUser = true;
+      const baseUsername = cleanEmail.split('@')[0].replace(/[^a-z0-9_]/gi, '').slice(0, 30) || 'shopper';
+      const uniqueUsername = `${baseUsername}_${crypto.randomBytes(2).toString('hex')}`;
+      const randomPassHash = await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 6);
+      const insRes = await pool.query(
+        `INSERT INTO users (username, email, password_hash, full_name, phone, address)
+         VALUES ($1, $2, $3, $4, '', '')
+         RETURNING id, username, email, full_name, phone, address, created_at`,
+        [uniqueUsername, cleanEmail, randomPassHash, resolvedName]
+      );
+      userRow = insRes.rows[0];
+    }
+  } catch (dbErr) {
+    if (!isDbConnectionError(dbErr)) throw dbErr;
+    pgAvailable = false;
+  }
+
+  // 2. If PG TCP port 5432 is unreachable, use live Supabase HTTPS REST (`supabase.from('users')`)
+  const supabase = getSupabaseClient();
+  if (!pgAvailable && supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+    const { data: existingSb } = await supabase
+      .from('users')
+      .select('id, username, email, full_name, phone, address, created_at')
+      .ilike('email', cleanEmail)
+      .limit(1)
+      .maybeSingle();
+
+    if (existingSb) {
+      const nextName =
+        resolvedName && (!existingSb.full_name || existingSb.full_name === existingSb.username)
+          ? resolvedName
+          : existingSb.full_name;
+      const { data: updSb } = await supabase
+        .from('users')
+        .update({ full_name: nextName })
+        .eq('id', existingSb.id)
+        .select('id, username, email, full_name, phone, address, created_at')
+        .single();
+      userRow = updSb || existingSb;
+    } else {
+      isNewUser = true;
+      const baseUsername = cleanEmail.split('@')[0].replace(/[^a-z0-9_]/gi, '').slice(0, 30) || 'shopper';
+      const uniqueUsername = `${baseUsername}_${crypto.randomBytes(2).toString('hex')}`;
+      const randomPassHash = await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 6);
+      const { data: insSb, error: insErr } = await supabase
+        .from('users')
+        .insert({
+          username: uniqueUsername,
+          email: cleanEmail,
+          password_hash: randomPassHash,
+          full_name: resolvedName,
+          phone: '',
+          address: ''
+        })
+        .select('id, username, email, full_name, phone, address, created_at')
+        .single();
+      if (!insErr && insSb) {
+        userRow = insSb;
+      }
+    }
+  }
+
+  // 3. Also maintain `public.profiles` row when table exists & sync metadata in Supabase Auth
+  if (supabase && supabaseUid && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+    try {
+      await supabase
+        .from('profiles')
+        .upsert(
+          {
+            id: supabaseUid,
+            user_id: userRow?.id || null,
+            full_name: userRow?.full_name || resolvedName,
+            email: cleanEmail,
+            email_verified: true,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'id' }
+        );
+    } catch {
+      // Optional `profiles` table sync silently skipped if schema.sql not yet executed
+    }
+  }
+
+  // 4. Offline memory fallback ONLY if neither PG nor Supabase REST saved the row
+  if (!userRow) {
+    let mem = fallbackUsers.find((u) => u.email.toLowerCase() === cleanEmail);
+    if (mem) {
+      if ((mem.role || '').toLowerCase() === 'admin') {
+        return { blockedAdmin: true };
+      }
+      if (resolvedName && (!mem.fullName || mem.fullName === mem.username)) {
+        mem.fullName = resolvedName;
+      }
+      mem.updatedAt = new Date().toISOString();
+      userRow = mem;
+    } else {
+      isNewUser = true;
+      const baseUsername = cleanEmail.split('@')[0].replace(/[^a-z0-9_]/gi, '').slice(0, 30) || 'shopper';
+      const id = fallbackUserSeq++;
+      mem = {
+        id,
+        username: `${baseUsername}_${id}`,
+        email: cleanEmail,
+        passwordHash: null,
+        fullName: resolvedName,
+        phone: '',
+        address: '',
+        profileImage: '',
+        emailVerified: true,
+        supabaseUid,
+        role: 'customer',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      fallbackUsers.push(mem);
+      userRow = mem;
+    }
+  }
+
+  const formatted = formatUserPayload({
+    ...userRow,
+    supabaseUid,
+    avatar_url: supabaseUser?.user_metadata?.avatar_url || userRow.profile_image || '',
+    email_verified: true,
+    role: 'customer'
+  });
+
+  return { user: formatted, isNewUser };
 };
 
 // =========================================================================
-// MOBILE NUMBER OTP AUTHENTICATION ENDPOINTS
+// SUPABASE EMAIL OTP AUTHENTICATION ENDPOINTS
 // =========================================================================
 
-// POST /api/auth/otp/send
-export const sendOtp = async (req, res) => {
+// POST /api/auth/email-otp/send
+export const sendEmailOtp = async (req, res) => {
   try {
-    const { phone: rawPhone, mode = 'login', fullName } = req.body || {};
-    const purpose = mode === 'signup' ? 'signup' : 'login';
+    const { email: rawEmail, mode = 'login', fullName = '' } = req.body || {};
+    const authFlow = mode === 'signup' ? 'signup' : 'login';
 
     const ip = getClientIp(req);
-    const ipLimit = checkOtpRateLimit(`otp_send_ip:${ip}`, 15);
+    const ipLimit = checkOtpRateLimit(`email_otp_ip:${ip}`, 15);
     if (!ipLimit.allowed) {
       return res.status(429).json({
         success: false,
         retryAfter: ipLimit.retryAfter,
-        message: `Too many OTP requests from this network. Try again in ${ipLimit.retryAfter}s.`
+        message: `Too many OTP requests. Please wait ${ipLimit.retryAfter} seconds.`
       });
     }
 
-    const phoneCheck = validateAndNormalizeIndianMobile(rawPhone);
-    if (!phoneCheck.valid) {
-      return res.status(400).json({ success: false, message: phoneCheck.message });
+    const emailCheck = validateAndNormalizeEmail(rawEmail);
+    if (!emailCheck.valid) {
+      return res.status(400).json({ success: false, message: emailCheck.message });
     }
 
-    const normalizedPhone = phoneCheck.phone;
+    const cleanEmail = emailCheck.email;
 
-    const phoneLimit = checkOtpRateLimit(`otp_send_phone:${normalizedPhone}`, 5);
-    if (!phoneLimit.allowed) {
-      return res.status(429).json({
-        success: false,
-        retryAfter: phoneLimit.retryAfter,
-        message: `OTP limit reached for ${phoneCheck.masked}. Please wait ${phoneLimit.retryAfter}s.`
-      });
-    }
-
-    if (purpose === 'signup') {
-      if (!fullName || typeof fullName !== 'string' || fullName.trim().length < 2) {
-        return res.status(400).json({
-          success: false,
-          message: 'Please enter your Full Name (at least 2 characters).'
-        });
-      }
-    }
-
-    const lookup = await findCustomerByPhone(normalizedPhone);
-    const existingUser = lookup.user;
-
-    if (existingUser && (existingUser.role || '').toLowerCase() === 'admin') {
+    if (isAdminEmail(cleanEmail)) {
       return res.status(403).json({
         success: false,
-        message: 'Staff/Admin accounts must use Admin Portal credentials.'
+        message: 'Staff/Admin accounts must sign in through the Admin Studio portal.'
       });
     }
 
-    if (purpose === 'signup' && existingUser) {
+    if (authFlow === 'signup' && (!fullName || typeof fullName !== 'string' || fullName.trim().length < 2)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter your Full Name (at least 2 characters).'
+      });
+    }
+
+    const existingLookup = await lookupUserByEmail(cleanEmail);
+    if (existingLookup.user && (existingLookup.user.role || '').toLowerCase() === 'admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Admin accounts cannot authenticate via customer OTP.'
+      });
+    }
+
+    if (authFlow === 'signup' && existingLookup.user) {
       return res.status(409).json({
         success: false,
-        code: 'DUPLICATE_MOBILE',
-        message: 'An account with this mobile number already exists. Please switch to Login.'
+        code: 'DUPLICATE_EMAIL',
+        message: 'An account with this email already exists. Please use Login instead.'
       });
     }
 
-    const testOpts =
-      (process.env.NODE_ENV === 'test' || Boolean(process.env.NODE_TEST_CONTEXT)) && req.body?.testExpiresInSeconds
-        ? { expiresInSeconds: Number(req.body.testExpiresInSeconds) }
-        : {};
-
-    const dispatchRes = await dispatchMobileOtp({
-      phone: normalizedPhone,
-      purpose,
-      testOptions: testOpts
+    const result = await dispatchSupabaseEmailOtp({
+      email: cleanEmail,
+      mode: authFlow,
+      fullName: typeof fullName === 'string' ? fullName.trim().slice(0, 120) : '',
+      allowCreateExistingUser: Boolean(existingLookup.user)
     });
 
-    if (!dispatchRes.ok) {
-      return res.status(dispatchRes.status || 400).json({
+    if (!result.ok) {
+      return res.status(result.status || 400).json({
         success: false,
-        code: dispatchRes.code,
-        retryAfter: dispatchRes.retryAfter,
-        message: dispatchRes.message
+        code: result.code,
+        retryAfter: result.retryAfter,
+        message: result.message
       });
     }
 
     return res.json({
       success: true,
-      message: `OTP sent successfully to ${phoneCheck.masked}`,
-      phone: normalizedPhone,
-      maskedPhone: phoneCheck.masked,
-      provider: dispatchRes.provider,
-      expiresInSeconds: dispatchRes.expiresInSeconds,
-      resendCooldownSeconds: dispatchRes.resendCooldownSeconds,
-      accountExists: Boolean(existingUser)
+      message: `Verification OTP sent to ${emailCheck.maskedEmail}`,
+      email: cleanEmail,
+      maskedEmail: emailCheck.maskedEmail,
+      provider: result.provider,
+      resendCooldownSeconds: result.resendCooldownSeconds
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
 };
 
-// POST /api/auth/otp/verify
-export const verifyOtp = async (req, res) => {
+// POST /api/auth/email-otp/verify
+export const verifyEmailOtp = async (req, res) => {
   try {
-    const { phone: rawPhone, otp, mode = 'login', fullName } = req.body || {};
-    const purpose = mode === 'signup' ? 'signup' : 'login';
+    const { email: rawEmail, otp, mode = 'login', fullName = '' } = req.body || {};
 
     const ip = getClientIp(req);
-    const ipLimit = checkOtpRateLimit(`otp_verify_ip:${ip}`, 25);
+    const ipLimit = checkOtpRateLimit(`email_verify_ip:${ip}`, 25);
     if (!ipLimit.allowed) {
       return res.status(429).json({
         success: false,
         retryAfter: ipLimit.retryAfter,
-        message: `Too many verification attempts. Please wait ${ipLimit.retryAfter}s.`
+        message: `Too many verification attempts. Wait ${ipLimit.retryAfter} seconds.`
       });
     }
 
-    const phoneCheck = validateAndNormalizeIndianMobile(rawPhone);
-    if (!phoneCheck.valid) {
-      return res.status(400).json({ success: false, message: phoneCheck.message });
+    const emailCheck = validateAndNormalizeEmail(rawEmail);
+    if (!emailCheck.valid) {
+      return res.status(400).json({ success: false, message: emailCheck.message });
     }
 
-    const normalizedPhone = phoneCheck.phone;
-    const verifyResult = await verifyMobileOtpCode({ phone: normalizedPhone, otp });
-
-    if (!verifyResult.ok) {
-      return res.status(verifyResult.status || 401).json({
+    const cleanEmail = emailCheck.email;
+    if (isAdminEmail(cleanEmail)) {
+      return res.status(403).json({
         success: false,
-        code: verifyResult.code,
-        message: verifyResult.message
+        message: 'Admin accounts cannot authenticate via customer OTP.'
       });
     }
 
-    // Retrieve or atomically create customer record (ALWAYS enforces role = 'customer')
-    const cleanFullName =
-      typeof fullName === 'string' && fullName.trim().length >= 2
-        ? fullName.trim().slice(0, 255)
-        : 'VibeBazzar Shopper';
-
-    let userPayload = null;
-    let isNewAccount = false;
-
-    try {
-      await ensureAuthSchemaReady();
-      const existingRes = await pool.query(
-        'SELECT * FROM users WHERE phone = $1 LIMIT 1',
-        [normalizedPhone]
-      );
-
-      if (existingRes.rows.length > 0) {
-        const existing = existingRes.rows[0];
-        if ((existing.role || '').toLowerCase() === 'admin') {
-          return res.status(403).json({
-            success: false,
-            message: 'Admin accounts cannot authenticate via customer OTP login.'
-          });
-        }
-
-        const updatedRes = await pool.query(
-          `UPDATE users
-           SET mobile_verified = TRUE,
-               full_name = CASE
-                 WHEN (full_name IS NULL OR full_name = '' OR full_name = username) AND $1 <> 'VibeBazzar Shopper'
-                 THEN $1 ELSE full_name END,
-               updated_at = CURRENT_TIMESTAMP
-           WHERE id = $2
-           RETURNING *`,
-          [cleanFullName, existing.id]
-        );
-        userPayload = formatUserPayload(updatedRes.rows[0]);
-      } else {
-        const uniqueUsername = `vb_${phoneCheck.national}`;
-        const unguessableHash = await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 6);
-        const insertRes = await pool.query(
-          `INSERT INTO users (username, email, password_hash, full_name, phone, mobile_verified, role)
-           VALUES ($1, NULL, $2, $3, $4, TRUE, 'customer')
-           ON CONFLICT (phone) WHERE phone IS NOT NULL AND phone <> ''
-           DO UPDATE SET mobile_verified = TRUE, updated_at = CURRENT_TIMESTAMP
-           RETURNING *`,
-          [uniqueUsername, unguessableHash, cleanFullName, normalizedPhone]
-        );
-        userPayload = formatUserPayload(insertRes.rows[0]);
-        isNewAccount = true;
-      }
-    } catch (dbErr) {
-      if (!isDbConnectionError(dbErr)) throw dbErr;
-
-      let memUser = fallbackUsers.find((u) => u.phone === normalizedPhone);
-      if (memUser) {
-        if ((memUser.role || '').toLowerCase() === 'admin') {
-          return res.status(403).json({
-            success: false,
-            message: 'Admin accounts cannot authenticate via customer OTP login.'
-          });
-        }
-        memUser.mobileVerified = true;
-        memUser.updatedAt = new Date().toISOString();
-      } else {
-        isNewAccount = true;
-        const id = fallbackUserSeq++;
-        memUser = {
-          id,
-          username: `vb_${phoneCheck.national}`,
-          email: '',
-          passwordHash: null,
-          fullName: cleanFullName,
-          phone: normalizedPhone,
-          mobileVerified: true,
-          profileImage: '',
-          address: '',
-          role: 'customer',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        };
-        fallbackUsers.push(memUser);
-      }
-      userPayload = formatUserPayload(memUser);
+    const verifyRes = await verifySupabaseEmailOtp({ email: cleanEmail, otp });
+    if (!verifyRes.ok) {
+      return res.status(verifyRes.status || 401).json({
+        success: false,
+        code: verifyRes.code,
+        message: verifyRes.message
+      });
     }
 
+    const syncRes = await syncVerifiedCustomerProfile({
+      email: cleanEmail,
+      fullName: typeof fullName === 'string' ? fullName.trim().slice(0, 255) : '',
+      supabaseUser: verifyRes.supabaseUser
+    });
+
+    if (syncRes.blockedAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Admin accounts cannot authenticate via customer OTP.'
+      });
+    }
+
+    const userPayload = syncRes.user;
     const token = signAuthToken(userPayload);
     setSessionCookie(res, token);
 
-    return res.status(isNewAccount && purpose === 'signup' ? 201 : 200).json({
+    return res.status(syncRes.isNewUser && mode === 'signup' ? 201 : 200).json({
       success: true,
-      isNewUser: isNewAccount,
-      message: isNewAccount
-        ? 'Account created and mobile number verified!'
+      isNewUser: syncRes.isNewUser,
+      message: syncRes.isNewUser
+        ? 'Account created and email verified with Supabase!'
         : 'Welcome back to VibeBazzar!',
       token,
       user: userPayload
@@ -391,7 +501,7 @@ export const logoutSession = async (req, res) => {
           await revokeTokenJti(decoded.jti, decoded.exp);
         }
       } catch {
-        // Expired or invalid token still clears cookie cleanly
+        // Invalid/expired token still clears session cleanly
       }
     }
     clearSessionCookie(res);
@@ -406,7 +516,6 @@ export const logoutSession = async (req, res) => {
 // LEGACY EMAIL/PASSWORD REGISTER + LOGIN & ADMIN LOGIN (PRESERVED)
 // =========================================================================
 
-// 1. User Registration (Always assigns 'customer' role; prevents privilege escalation)
 export const register = async (req, res) => {
   try {
     const { username, email, password, fullName, phone, address } = req.body || {};
@@ -442,29 +551,19 @@ export const register = async (req, res) => {
     const cleanEmail = email ? email.trim().toLowerCase() : `${username.trim().toLowerCase()}@vibebazzar.user`;
     const cleanUsername = username ? username.trim().toLowerCase() : cleanEmail.split('@')[0];
     const cleanFullName = typeof fullName === 'string' && fullName.trim() ? fullName.trim().slice(0, 255) : cleanUsername;
-    const normalizedPhoneCheck = phone ? validateAndNormalizeIndianMobile(phone) : { valid: false };
-    const cleanPhone = normalizedPhoneCheck.valid
-      ? normalizedPhoneCheck.phone
-      : (typeof phone === 'string' ? phone.trim().slice(0, 50) : '');
+    const cleanPhone = typeof phone === 'string' ? phone.trim().slice(0, 50) : '';
     const cleanAddress = typeof address === 'string' ? address.trim().slice(0, 1000) : '';
 
     const passwordHash = await bcrypt.hash(password, 10);
 
     try {
-      await ensureAuthSchemaReady();
       const checkRes = await pool.query(
-        'SELECT id, email, username, phone FROM users WHERE LOWER(email) = LOWER($1) OR LOWER(username) = LOWER($2) OR (phone <> \'\' AND phone = $3)',
-        [cleanEmail, cleanUsername, cleanPhone]
+        'SELECT id, email, username FROM users WHERE LOWER(email) = LOWER($1) OR LOWER(username) = LOWER($2)',
+        [cleanEmail, cleanUsername]
       );
 
       if (checkRes.rows.length > 0) {
         const existing = checkRes.rows[0];
-        if (cleanPhone && existing.phone === cleanPhone) {
-          return res.status(409).json({
-            success: false,
-            message: 'An account with this mobile number already exists. Please log in.'
-          });
-        }
         const isEmailMatch = existing.email && existing.email.toLowerCase() === cleanEmail.toLowerCase();
         return res.status(409).json({
           success: false,
@@ -477,7 +576,7 @@ export const register = async (req, res) => {
       const insertRes = await pool.query(
         `INSERT INTO users (username, email, password_hash, full_name, phone, address, role)
          VALUES ($1, $2, $3, $4, $5, $6, 'customer')
-         RETURNING id, username, email, full_name, phone, mobile_verified, profile_image, address, role, created_at, updated_at`,
+         RETURNING id, username, email, full_name, phone, address, role, created_at`,
         [cleanUsername, cleanEmail, passwordHash, cleanFullName, cleanPhone, cleanAddress]
       );
 
@@ -492,22 +591,17 @@ export const register = async (req, res) => {
         user: newUser
       });
     } catch (dbErr) {
-      if (!isDbConnectionError(dbErr)) {
-        throw dbErr;
-      }
+      if (!isDbConnectionError(dbErr)) throw dbErr;
 
       console.warn('DB error on register, using memory fallback:', dbErr.message);
 
       const existingMem = fallbackUsers.find(
-        (u) =>
-          (u.email && u.email.toLowerCase() === cleanEmail) ||
-          u.username.toLowerCase() === cleanUsername ||
-          (cleanPhone && u.phone === cleanPhone)
+        (u) => (u.email && u.email.toLowerCase() === cleanEmail) || u.username.toLowerCase() === cleanUsername
       );
       if (existingMem) {
         return res.status(409).json({
           success: false,
-          message: 'An account with this email, username, or mobile number already exists.'
+          message: 'An account with this email or username already exists.'
         });
       }
 
@@ -519,12 +613,9 @@ export const register = async (req, res) => {
         passwordHash,
         fullName: cleanFullName,
         phone: cleanPhone,
-        mobileVerified: false,
-        profileImage: '',
         address: cleanAddress,
         role: 'customer',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        createdAt: new Date().toISOString()
       };
       fallbackUsers.push(fallbackUser);
 
@@ -544,7 +635,6 @@ export const register = async (req, res) => {
   }
 };
 
-// 2. Customer / General User Login
 export const login = async (req, res) => {
   try {
     const { loginId, password } = req.body || {};
@@ -592,9 +682,7 @@ export const login = async (req, res) => {
         user: safeUser
       });
     } catch (dbErr) {
-      if (!isDbConnectionError(dbErr)) {
-        throw dbErr;
-      }
+      if (!isDbConnectionError(dbErr)) throw dbErr;
 
       console.warn('DB error on login, checking fallback users:', dbErr.message);
 
@@ -625,7 +713,6 @@ export const login = async (req, res) => {
   }
 };
 
-// 3. Dedicated Admin Login (Verifies DB admin user OR env-configured admin credentials)
 export const adminLogin = async (req, res) => {
   try {
     const { loginId, username, password } = req.body || {};
@@ -665,9 +752,7 @@ export const adminLogin = async (req, res) => {
         });
       }
     } catch (dbErr) {
-      if (!isDbConnectionError(dbErr)) {
-        throw dbErr;
-      }
+      if (!isDbConnectionError(dbErr)) throw dbErr;
       console.warn('DB unreachable on adminLogin, checking environment-configured admin credentials.');
     }
 
@@ -691,7 +776,10 @@ export const adminLogin = async (req, res) => {
   }
 };
 
-// 4. Get Current User Profile (Protected via JWT or HttpOnly Session Cookie)
+// =========================================================================
+// PROTECTED CUSTOMER PROFILE & ADDRESS BOOK
+// =========================================================================
+
 export const getMe = async (req, res) => {
   try {
     const userId = req.user.id;
@@ -710,135 +798,174 @@ export const getMe = async (req, res) => {
     }
 
     try {
-      await ensureAuthSchemaReady();
       const dbRes = await pool.query(
-        'SELECT id, username, email, full_name, phone, mobile_verified, profile_image, address, role, created_at, updated_at FROM users WHERE id = $1',
+        'SELECT id, username, email, full_name, phone, address, created_at FROM users WHERE id = $1',
         [userId]
       );
 
-      if (dbRes.rows.length === 0) {
-        return res.status(404).json({ success: false, message: 'User not found.' });
+      if (dbRes.rows.length > 0) {
+        return res.json({
+          success: true,
+          user: formatUserPayload({ ...dbRes.rows[0], role: req.user.role, supabaseUid: req.user.supabaseUid })
+        });
       }
-
-      return res.json({
-        success: true,
-        user: formatUserPayload(dbRes.rows[0])
-      });
+      return res.status(404).json({ success: false, message: 'User not found.' });
     } catch (dbErr) {
-      if (!isDbConnectionError(dbErr)) {
-        throw dbErr;
-      }
-      const memUser = fallbackUsers.find((u) => u.id === userId);
-      return res.json({
-        success: true,
-        user: memUser ? formatUserPayload(memUser) : req.user
-      });
+      if (!isDbConnectionError(dbErr)) throw dbErr;
     }
+
+    const supabase = getSupabaseClient();
+    if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+      const { data, error } = await supabase
+        .from('users')
+        .select('id, username, email, full_name, phone, address, created_at')
+        .eq('id', userId)
+        .maybeSingle();
+      if (!error && data) {
+        return res.json({
+          success: true,
+          user: formatUserPayload({ ...data, role: req.user.role, supabaseUid: req.user.supabaseUid })
+        });
+      }
+    }
+
+    const memUser = fallbackUsers.find((u) => u.id === userId);
+    return res.json({
+      success: true,
+      user: memUser ? formatUserPayload(memUser) : formatUserPayload(req.user)
+    });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
 };
 
-// 5. Update Customer Profile (Protected via JWT; never changes role or verified phone without OTP)
 export const updateProfile = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { fullName, email, address, profileImage } = req.body || {};
+    const { fullName, phone, address, profileImage } = req.body || {};
 
     const cleanFullName =
       fullName !== undefined && String(fullName).trim()
         ? String(fullName).trim().slice(0, 255)
         : null;
+    const cleanPhone = phone !== undefined ? String(phone).trim().slice(0, 50) : null;
     const cleanAddress = address !== undefined ? String(address).trim().slice(0, 1000) : null;
     const cleanProfileImage =
       profileImage !== undefined ? String(profileImage).trim().slice(0, 500) : null;
 
-    let cleanEmail = null;
-    if (email !== undefined && email !== null && String(email).trim() !== '') {
-      const e = String(email).trim().toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) {
-        return res.status(400).json({ success: false, message: 'Please provide a valid email address.' });
-      }
-      cleanEmail = e;
-    }
-
-    if (cleanProfileImage && !cleanProfileImage.startsWith('/') && !cleanProfileImage.startsWith('https://') && !cleanProfileImage.startsWith('http://')) {
+    if (
+      cleanProfileImage &&
+      !cleanProfileImage.startsWith('/') &&
+      !cleanProfileImage.startsWith('https://') &&
+      !cleanProfileImage.startsWith('http://')
+    ) {
       return res.status(400).json({ success: false, message: 'Invalid profile image URL.' });
     }
 
-    try {
-      await ensureAuthSchemaReady();
-      if (cleanEmail) {
-        const dupEmail = await pool.query(
-          'SELECT id FROM users WHERE LOWER(email) = $1 AND id <> $2 LIMIT 1',
-          [cleanEmail, userId]
-        );
-        if (dupEmail.rows.length > 0) {
-          return res.status(409).json({ success: false, message: 'Email address is already linked to another account.' });
-        }
+    const supabase = getSupabaseClient();
+    const syncSupabaseMeta = async (updatedUser) => {
+      if (!supabase || !req.user.supabaseUid || process.env.NODE_ENV === 'test' || process.env.NODE_TEST_CONTEXT) return;
+      try {
+        await supabase.auth.admin.updateUserById(req.user.supabaseUid, {
+          user_metadata: {
+            full_name: updatedUser.fullName,
+            avatar_url: cleanProfileImage ?? updatedUser.profileImage
+          }
+        });
+        await supabase
+          .from('profiles')
+          .upsert(
+            {
+              id: req.user.supabaseUid,
+              user_id: userId,
+              full_name: updatedUser.fullName,
+              email: updatedUser.email,
+              phone: updatedUser.phone || '',
+              avatar_url: cleanProfileImage ?? updatedUser.profileImage ?? '',
+              updated_at: new Date().toISOString()
+            },
+            { onConflict: 'id' }
+          );
+      } catch {
+        // Non-blocking sync
       }
+    };
 
+    try {
       const updateRes = await pool.query(
         `UPDATE users
          SET full_name = COALESCE($1, full_name),
-             email = COALESCE($2, email),
-             address = COALESCE($3, address),
-             profile_image = COALESCE($4, profile_image),
-             updated_at = CURRENT_TIMESTAMP
-         WHERE id = $5
-         RETURNING id, username, email, full_name, phone, mobile_verified, profile_image, address, role, created_at, updated_at`,
-        [cleanFullName, cleanEmail, cleanAddress, cleanProfileImage, userId]
+             phone = COALESCE($2, phone),
+             address = COALESCE($3, address)
+         WHERE id = $4
+         RETURNING id, username, email, full_name, phone, address, created_at`,
+        [cleanFullName, cleanPhone, cleanAddress, userId]
       );
 
-      if (updateRes.rows.length === 0) {
-        return res.status(404).json({ success: false, message: 'User not found.' });
-      }
-
-      return res.json({
-        success: true,
-        message: 'Profile updated successfully!',
-        user: formatUserPayload(updateRes.rows[0])
-      });
-    } catch (dbErr) {
-      if (!isDbConnectionError(dbErr)) {
-        throw dbErr;
-      }
-      const idx = fallbackUsers.findIndex((u) => u.id === userId);
-      if (idx !== -1) {
-        if (cleanEmail) {
-          const dupMem = fallbackUsers.find((u) => u.email === cleanEmail && u.id !== userId);
-          if (dupMem) {
-            return res.status(409).json({ success: false, message: 'Email already linked to another account.' });
-          }
-          fallbackUsers[idx].email = cleanEmail;
-        }
-        if (cleanFullName !== null) fallbackUsers[idx].fullName = cleanFullName;
-        if (cleanAddress !== null) fallbackUsers[idx].address = cleanAddress;
-        if (cleanProfileImage !== null) fallbackUsers[idx].profileImage = cleanProfileImage;
-        fallbackUsers[idx].updatedAt = new Date().toISOString();
-        return res.json({
-          success: true,
-          message: 'Profile updated!',
-          user: formatUserPayload(fallbackUsers[idx])
+      if (updateRes.rows.length > 0) {
+        const formatted = formatUserPayload({
+          ...updateRes.rows[0],
+          profileImage: cleanProfileImage ?? '',
+          role: req.user.role,
+          supabaseUid: req.user.supabaseUid
         });
+        await syncSupabaseMeta(formatted);
+        return res.json({ success: true, message: 'Profile updated successfully!', user: formatted });
       }
       return res.status(404).json({ success: false, message: 'User not found.' });
+    } catch (dbErr) {
+      if (!isDbConnectionError(dbErr)) throw dbErr;
     }
+
+    if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+      const patch = {};
+      if (cleanFullName !== null) patch.full_name = cleanFullName;
+      if (cleanPhone !== null) patch.phone = cleanPhone;
+      if (cleanAddress !== null) patch.address = cleanAddress;
+      const { data, error } = await supabase
+        .from('users')
+        .update(patch)
+        .eq('id', userId)
+        .select('id, username, email, full_name, phone, address, created_at')
+        .maybeSingle();
+      if (!error && data) {
+        const formatted = formatUserPayload({
+          ...data,
+          profileImage: cleanProfileImage ?? '',
+          role: req.user.role,
+          supabaseUid: req.user.supabaseUid
+        });
+        await syncSupabaseMeta(formatted);
+        return res.json({ success: true, message: 'Profile updated in Supabase!', user: formatted });
+      }
+    }
+
+    const idx = fallbackUsers.findIndex((u) => u.id === userId);
+    if (idx !== -1) {
+      if (cleanFullName !== null) fallbackUsers[idx].fullName = cleanFullName;
+      if (cleanPhone !== null) fallbackUsers[idx].phone = cleanPhone;
+      if (cleanAddress !== null) fallbackUsers[idx].address = cleanAddress;
+      if (cleanProfileImage !== null) fallbackUsers[idx].profileImage = cleanProfileImage;
+      fallbackUsers[idx].updatedAt = new Date().toISOString();
+      return res.json({
+        success: true,
+        message: 'Profile updated!',
+        user: formatUserPayload(fallbackUsers[idx])
+      });
+    }
+
+    return res.status(404).json({ success: false, message: 'User not found.' });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
 };
-
-// =========================================================================
-// 6. SAVED CUSTOMER ADDRESSES CRUD (Protected via JWT)
-// =========================================================================
 
 const formatAddressRow = (a) => ({
   id: a.id,
   userId: a.user_id ?? a.userId,
   label: a.label || 'Home',
   fullName: a.full_name ?? a.fullName,
-  phone: a.phone,
+  phone: a.phone || '',
   addressLine1: a.address_line1 ?? a.addressLine1,
   addressLine2: a.address_line2 ?? a.addressLine2 ?? '',
   city: a.city,
@@ -852,7 +979,6 @@ export const getAddresses = async (req, res) => {
   try {
     const userId = req.user.id;
     try {
-      await ensureAuthSchemaReady();
       const dbRes = await pool.query(
         'SELECT * FROM user_addresses WHERE user_id = $1 ORDER BY is_default DESC, id DESC',
         [userId]
@@ -871,7 +997,7 @@ export const getAddresses = async (req, res) => {
 export const addAddress = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { label = 'Home', fullName, phone, addressLine1, addressLine2 = '', city, state = 'Maharashtra', pincode, isDefault = false } = req.body || {};
+    const { label = 'Home', fullName, phone = '', addressLine1, addressLine2 = '', city, state = 'Maharashtra', pincode, isDefault = false } = req.body || {};
 
     if (!fullName || !String(fullName).trim() || !addressLine1 || !String(addressLine1).trim() || !city || !String(city).trim() || !pincode || !/^\d{6}$/.test(String(pincode).trim())) {
       return res.status(400).json({
@@ -880,11 +1006,7 @@ export const addAddress = async (req, res) => {
       });
     }
 
-    const phoneCheck = validateAndNormalizeIndianMobile(phone || req.user.phone || '');
-    if (!phoneCheck.valid) {
-      return res.status(400).json({ success: false, message: phoneCheck.message });
-    }
-
+    const cleanPhone = String(phone).trim().slice(0, 20);
     const cleanLabel = String(label).trim().slice(0, 40) || 'Home';
     const cleanName = String(fullName).trim().slice(0, 255);
     const cleanL1 = String(addressLine1).trim().slice(0, 500);
@@ -894,7 +1016,6 @@ export const addAddress = async (req, res) => {
     const cleanPin = String(pincode).trim();
 
     try {
-      await ensureAuthSchemaReady();
       if (isDefault) {
         await pool.query('UPDATE user_addresses SET is_default = FALSE WHERE user_id = $1', [userId]);
       }
@@ -905,7 +1026,7 @@ export const addAddress = async (req, res) => {
         `INSERT INTO user_addresses (user_id, label, full_name, phone, address_line1, address_line2, city, state, pincode, is_default)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          RETURNING *`,
-        [userId, cleanLabel, cleanName, phoneCheck.phone, cleanL1, cleanL2, cleanCity, cleanState, cleanPin, makeDefault]
+        [userId, cleanLabel, cleanName, cleanPhone, cleanL1, cleanL2, cleanCity, cleanState, cleanPin, makeDefault]
       );
       return res.status(201).json({ success: true, data: formatAddressRow(ins.rows[0]) });
     } catch (dbErr) {
@@ -920,7 +1041,7 @@ export const addAddress = async (req, res) => {
         userId,
         label: cleanLabel,
         fullName: cleanName,
-        phone: phoneCheck.phone,
+        phone: cleanPhone,
         addressLine1: cleanL1,
         addressLine2: cleanL2,
         city: cleanCity,

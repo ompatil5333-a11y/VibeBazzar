@@ -255,7 +255,7 @@ export const Header = () => {
             <button
               type="button"
               className="vb-nav-action-btn vb-orders-btn"
-              onClick={() => requireAuthForPage('orders', 'Please login with your mobile number to view your orders.')}
+              onClick={() => requireAuthForPage('orders', 'Please login with your email to view your orders.')}
               aria-label="My Orders"
             >
               <span className="vb-action-line1">Returns</span>
@@ -265,7 +265,7 @@ export const Header = () => {
             <button
               type="button"
               className="vb-wishlist-header-btn"
-              onClick={() => requireAuthForPage('wishlist', 'Please login with your mobile number to view your saved wishlist.')}
+              onClick={() => requireAuthForPage('wishlist', 'Please login with your email to view your saved wishlist.')}
               title="Saved Wishlist"
               aria-label="Wishlist"
             >

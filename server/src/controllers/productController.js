@@ -419,11 +419,19 @@ export const addProductReview = async (req, res) => {
         return res.status(404).json({ success: false, message: 'Product not found.' });
       }
 
+      let safeUserId = userId;
+      if (safeUserId) {
+        const userExists = await pool.query('SELECT id FROM users WHERE id = $1 LIMIT 1', [safeUserId]);
+        if (userExists.rows.length === 0) {
+          safeUserId = null;
+        }
+      }
+
       const revInsert = await pool.query(
         `INSERT INTO product_reviews (product_id, user_id, author_name, rating, title, comment, is_verified)
          VALUES ($1, $2, $3, $4, $5, $6, true)
          RETURNING id, product_id, author_name, rating, title, comment, is_verified, created_at`,
-        [id, userId, authorName, rating, title || 'Verified Buyer Review', comment]
+        [id, safeUserId, authorName, rating, title || 'Verified Buyer Review', comment]
       );
 
       // Update aggregate product rating
@@ -767,14 +775,21 @@ export const getCategories = async (req, res) => {
       const catRes = await pool.query('SELECT id, name, slug, icon, item_count FROM categories ORDER BY id ASC');
       if (catRes.rows.length > 0) {
         const allProds = prodRes.rows;
-        const cats = catRes.rows.map((r) => ({
-          id: r.id,
-          name: r.name,
-          slug: r.slug,
-          icon: r.icon,
-          count: allProds.filter((p) => matchesCategorySlug(p.category, r.slug)).length || r.item_count
-        }));
-        return res.json({ success: true, count: cats.length, data: cats });
+        const canonicalOrder = getMemoryCategories().map((c) => c.slug);
+        const bySlug = new Map(catRes.rows.map((r) => [String(r.slug || '').toLowerCase(), r]));
+        const cats = canonicalOrder
+          .map((slug) => bySlug.get(slug))
+          .filter(Boolean)
+          .map((r) => ({
+            id: r.id,
+            name: r.name,
+            slug: r.slug,
+            icon: r.icon,
+            count: allProds.filter((p) => matchesCategorySlug(p.category, r.slug)).length || r.item_count
+          }));
+        if (cats.length > 0) {
+          return res.json({ success: true, count: cats.length, data: cats });
+        }
       }
     } catch (dbErr) {
       if (!isDbConnectionError(dbErr)) {

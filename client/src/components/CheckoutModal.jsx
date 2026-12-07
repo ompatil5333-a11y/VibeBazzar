@@ -617,7 +617,7 @@ export const CheckoutModal = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>
-                      Email Address (Optional)
+                      Email Address
                     </label>
                     <div style={{ position: 'relative' }}>
                       <input

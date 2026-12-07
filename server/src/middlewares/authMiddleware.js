@@ -109,6 +109,7 @@ export const verifyToken = async (req, res, next) => {
       id: decoded.id,
       username: decoded.username,
       email: decoded.email,
+      supabaseUid: decoded.supabaseUid || null,
       phone: decoded.phone || '',
       role: decoded.role || 'customer',
       jti: decoded.jti || null,
@@ -136,6 +137,7 @@ export const optionalAuth = async (req, res, next) => {
           id: decoded.id,
           username: decoded.username,
           email: decoded.email,
+          supabaseUid: decoded.supabaseUid || null,
           phone: decoded.phone || '',
           role: decoded.role || 'customer',
           jti: decoded.jti || null

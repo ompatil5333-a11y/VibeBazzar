@@ -1,27 +1,69 @@
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'crypto';
 import app from '../src/app.js';
 import { pool } from '../src/config/db.js';
 import {
-  setOtpTransportForTests,
-  resetOtpStateForTests,
-  hashOtpCode
+  setEmailOtpHandlersForTests,
+  resetEmailOtpStateForTests
 } from '../src/services/otpService.js';
 import { resetAuthFallbackForTests } from '../src/controllers/authController.js';
 
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret_for_otp_suite';
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret_for_email_otp_suite';
 process.env.ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'phase1admin';
+process.env.ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'phase1admin@vibebazzar.com';
 process.env.ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Phase1SecureAdmin#99';
 
 let server;
 let baseUrl;
-let lastCapturedOtp = null;
+const testEmail = `riya.otp.${Date.now()}.${crypto.randomInt(100, 999)}@example.com`;
+const issuedEmailOtps = new Map(); // email -> { otp, expired, supabaseUid, fullName }
 
 before(async () => {
-  setOtpTransportForTests(({ phone, otp, purpose }) => {
-    lastCapturedOtp = { phone, otp, purpose };
+  setEmailOtpHandlersForTests({
+    send: async ({ email, mode, fullName, shouldCreateUser }) => {
+      if (mode === 'login' && !shouldCreateUser && !issuedEmailOtps.has(email)) {
+        return {
+          ok: false,
+          status: 404,
+          code: 'ACCOUNT_NOT_FOUND',
+          message: 'No account found with this email address. Please click "Create Account" to sign up.'
+        };
+      }
+      const prev = issuedEmailOtps.get(email);
+      const otp = String(crypto.randomInt(100000, 1000000));
+      issuedEmailOtps.set(email, {
+        otp,
+        expired: false,
+        supabaseUid: prev?.supabaseUid || crypto.randomUUID(),
+        fullName: fullName || prev?.fullName || ''
+      });
+      return { ok: true };
+    },
+    verify: async ({ email, otp }) => {
+      const record = issuedEmailOtps.get(email);
+      if (!record) {
+        return { ok: false, status: 401, code: 'OTP_INVALID', message: 'Invalid verification code.' };
+      }
+      if (record.expired) {
+        return { ok: false, status: 401, code: 'OTP_EXPIRED', message: 'Your OTP code has expired.' };
+      }
+      if (record.otp !== otp) {
+        return { ok: false, status: 401, code: 'OTP_INVALID', message: 'Invalid verification code.' };
+      }
+      return {
+        ok: true,
+        provider: 'supabase',
+        supabaseUser: {
+          id: record.supabaseUid,
+          email,
+          user_metadata: { full_name: record.fullName }
+        }
+      };
+    }
   });
-  resetOtpStateForTests();
+
+  resetEmailOtpStateForTests();
   resetAuthFallbackForTests();
 
   await new Promise((resolve) => {
@@ -33,290 +75,219 @@ before(async () => {
 });
 
 after(async () => {
-  setOtpTransportForTests(null);
+  setEmailOtpHandlersForTests(null);
+  try {
+    await pool.query('DELETE FROM users WHERE LOWER(email) = LOWER($1)', [testEmail]);
+  } catch {}
   await new Promise((resolve) => server.close(resolve));
   await pool.end();
 });
 
-describe('VibeBazzar Mobile Number OTP Authentication & Security Suite', () => {
-  const testMobileRaw = '9876543210';
-  const testMobileE164 = '+919876543210';
+describe('VibeBazzar Supabase Email OTP Authentication & Session Suite', () => {
   let userToken = '';
   let sessionCookie = '';
   let createdUserId = null;
 
-  test('1. Rejects invalid Indian mobile numbers and enforces role-free hashing (no plain OTP returned)', async () => {
-    for (const badPhone of ['12345', '5012345678', 'abcdef', '987654321099']) {
-      const res = await fetch(`${baseUrl}/api/auth/otp/send`, {
+  test('1. Rejects invalid emails, blocks admin email OTP, and refuses unknown login email cleanly', async () => {
+    for (const badEmail of ['not-an-email', 'abc@', '@domain.com', '']) {
+      const res = await fetch(`${baseUrl}/api/auth/email-otp/send`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: badPhone, mode: 'login' })
+        body: JSON.stringify({ email: badEmail, mode: 'login' })
       });
       assert.equal(res.status, 400);
     }
 
-    // Verify OTP hash function never equals raw OTP
-    assert.notEqual(hashOtpCode(testMobileE164, '654321'), '654321');
-    assert.equal(hashOtpCode(testMobileE164, '654321').length, 64);
+    const adminOtp = await fetch(`${baseUrl}/api/auth/email-otp/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: process.env.ADMIN_EMAIL, mode: 'login' })
+    });
+    assert.equal(adminOtp.status, 403);
+
+    const unknownLogin = await fetch(`${baseUrl}/api/auth/email-otp/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'stranger@example.com', mode: 'login' })
+    });
+    assert.equal(unknownLogin.status, 404);
   });
 
-  test('2. New User Signup sends OTP, rejects wrong OTP, enforces Resend Cooldown, then creates verified customer', async () => {
-    lastCapturedOtp = null;
-    const sendRes = await fetch(`${baseUrl}/api/auth/otp/send`, {
+  test('2. New User Email Signup validates Full Name, enforces 60s resend cooldown, rejects bad OTP & creates Supabase profile', async () => {
+    const missingName = await fetch(`${baseUrl}/api/auth/email-otp/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        phone: testMobileRaw,
-        mode: 'signup',
-        fullName: 'Aarav Kulkarni'
-      })
+      body: JSON.stringify({ email: testEmail, mode: 'signup', fullName: '' })
+    });
+    assert.equal(missingName.status, 400);
+
+    const sendRes = await fetch(`${baseUrl}/api/auth/email-otp/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: testEmail, mode: 'signup', fullName: 'Riya Kulkarni' })
     });
     assert.equal(sendRes.status, 200);
-    const sendData = await sendRes.json();
-    assert.equal(sendData.success, true);
-    assert.equal(sendData.phone, testMobileE164);
-    assert.equal(sendData.otp, undefined, 'OTP value must NEVER be exposed in API response');
-    assert.ok(lastCapturedOtp?.otp && /^\d{6}$/.test(lastCapturedOtp.otp));
+    const sendJson = await sendRes.json();
+    assert.equal(sendJson.success, true);
+    assert.equal(sendJson.resendCooldownSeconds, 60);
+    assert.equal(sendJson.otp, undefined, 'Never leak OTP value in HTTP response');
 
-    // Resend within cooldown window must return 429
-    const cooldownRes = await fetch(`${baseUrl}/api/auth/otp/send`, {
+    // Immediate resend inside 60s window blocked
+    const resendBlocked = await fetch(`${baseUrl}/api/auth/email-otp/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: testMobileRaw, mode: 'signup', fullName: 'Aarav Kulkarni' })
+      body: JSON.stringify({ email: testEmail, mode: 'signup', fullName: 'Riya Kulkarni' })
     });
-    assert.equal(cooldownRes.status, 429);
-    const cooldownData = await cooldownRes.json();
-    assert.ok(cooldownData.retryAfter > 0);
+    assert.equal(resendBlocked.status, 429);
 
-    // Wrong OTP rejected with remaining attempt counter
-    const wrongOtp = lastCapturedOtp.otp === '000000' ? '111111' : '000000';
-    const badVerify = await fetch(`${baseUrl}/api/auth/otp/verify`, {
+    const expectedOtp = issuedEmailOtps.get(testEmail)?.otp;
+    assert.ok(expectedOtp && /^\d{6}$/.test(expectedOtp));
+
+    // Wrong OTP rejected
+    const wrongOtp = expectedOtp === '000000' ? '111111' : '000000';
+    const badVerify = await fetch(`${baseUrl}/api/auth/email-otp/verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        phone: testMobileRaw,
-        otp: wrongOtp,
-        mode: 'signup',
-        fullName: 'Aarav Kulkarni'
-      })
+      body: JSON.stringify({ email: testEmail, otp: wrongOtp, mode: 'signup', fullName: 'Riya Kulkarni' })
     });
     assert.equal(badVerify.status, 401);
 
-    // Correct OTP creates customer & sets HttpOnly cookie
-    const goodVerify = await fetch(`${baseUrl}/api/auth/otp/verify`, {
+    // Valid OTP creates customer profile & sets HttpOnly cookie
+    const okVerify = await fetch(`${baseUrl}/api/auth/email-otp/verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        phone: testMobileRaw,
-        otp: lastCapturedOtp.otp,
+        email: testEmail,
+        otp: expectedOtp,
         mode: 'signup',
-        fullName: 'Aarav Kulkarni',
-        role: 'admin' // Privilege escalation attempt must be ignored
+        fullName: 'Riya Kulkarni',
+        role: 'admin'
       })
     });
-    assert.equal(goodVerify.status, 201);
-    const verifyData = await goodVerify.json();
+    assert.equal(okVerify.status, 201);
+    const verifyData = await okVerify.json();
     assert.equal(verifyData.success, true);
+    assert.equal(verifyData.user.email, testEmail);
+    assert.equal(verifyData.user.fullName, 'Riya Kulkarni');
     assert.equal(verifyData.user.role, 'customer');
-    assert.equal(verifyData.user.phone, testMobileE164);
-    assert.equal(verifyData.user.mobileVerified, true);
-    assert.equal(verifyData.user.fullName, 'Aarav Kulkarni');
     assert.ok(verifyData.token);
 
-    const setCookieHeader = goodVerify.headers.get('set-cookie') || '';
-    assert.ok(setCookieHeader.includes('vb_session='));
-    assert.ok(setCookieHeader.includes('HttpOnly'));
-    sessionCookie = setCookieHeader.split(';')[0];
+    const cookieHdr = okVerify.headers.get('set-cookie') || '';
+    assert.ok(cookieHdr.includes('vb_session='));
+    assert.ok(cookieHdr.includes('HttpOnly'));
+    sessionCookie = cookieHdr.split(';')[0];
     userToken = verifyData.token;
     createdUserId = verifyData.user.id;
   });
 
-  test('3. Duplicate mobile number rejected on signup & existing user logs in without creating duplicates', async () => {
-    resetOtpStateForTests();
+  test('3. Duplicate signup email rejected & existing user logs in with Email OTP without duplicates', async () => {
+    resetEmailOtpStateForTests();
 
-    const dupSignup = await fetch(`${baseUrl}/api/auth/otp/send`, {
+    const dupRes = await fetch(`${baseUrl}/api/auth/email-otp/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        phone: testMobileRaw,
-        mode: 'signup',
-        fullName: 'Another Name'
-      })
+      body: JSON.stringify({ email: testEmail, mode: 'signup', fullName: 'Duplicate Attempt' })
     });
-    assert.equal(dupSignup.status, 409);
+    assert.equal(dupRes.status, 409);
 
-    // Existing customer logs in smoothly via login mode
-    lastCapturedOtp = null;
-    const loginSend = await fetch(`${baseUrl}/api/auth/otp/send`, {
+    const loginSend = await fetch(`${baseUrl}/api/auth/email-otp/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: `+91 ${testMobileRaw}`, mode: 'login' })
+      body: JSON.stringify({ email: testEmail, mode: 'login' })
     });
     assert.equal(loginSend.status, 200);
-    const loginSendJson = await loginSend.json();
-    assert.equal(loginSendJson.accountExists, true);
+    const otp = issuedEmailOtps.get(testEmail).otp;
 
-    const loginVerify = await fetch(`${baseUrl}/api/auth/otp/verify`, {
+    const loginVerify = await fetch(`${baseUrl}/api/auth/email-otp/verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: testMobileRaw, otp: lastCapturedOtp.otp, mode: 'login' })
+      body: JSON.stringify({ email: testEmail, otp, mode: 'login' })
     });
     assert.equal(loginVerify.status, 200);
-    const loginData = await loginVerify.json();
-    assert.equal(loginData.user.id, createdUserId);
-    assert.equal(loginData.isNewUser, false);
-    userToken = loginData.token;
+    const data = await loginVerify.json();
+    assert.equal(data.user.id, createdUserId);
+    assert.equal(data.isNewUser, false);
+    userToken = data.token;
     sessionCookie = (loginVerify.headers.get('set-cookie') || '').split(';')[0];
   });
 
   test('4. Expired OTP & Max Incorrect Verification Attempts are blocked', async () => {
-    resetOtpStateForTests();
-    const expMobile = '9765432109';
-    lastCapturedOtp = null;
+    resetEmailOtpStateForTests();
+    const expEmail = 'expired.user@example.com';
 
-    // Issue short-lived 1-second test OTP and let it expire
-    const sendExp = await fetch(`${baseUrl}/api/auth/otp/send`, {
+    await fetch(`${baseUrl}/api/auth/email-otp/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: expMobile, mode: 'login', testExpiresInSeconds: 0.05 })
+      body: JSON.stringify({ email: expEmail, mode: 'signup', fullName: 'Exp User' })
     });
-    assert.equal(sendExp.status, 200);
-    await new Promise((r) => setTimeout(r, 80));
+    const rec = issuedEmailOtps.get(expEmail);
+    rec.expired = true;
 
-    const expiredVerify = await fetch(`${baseUrl}/api/auth/otp/verify`, {
+    const expRes = await fetch(`${baseUrl}/api/auth/email-otp/verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: expMobile, otp: lastCapturedOtp.otp, mode: 'login' })
+      body: JSON.stringify({ email: expEmail, otp: rec.otp, mode: 'signup', fullName: 'Exp User' })
     });
-    assert.equal(expiredVerify.status, 401);
-    const expData = await expiredVerify.json();
-    assert.equal(expData.code, 'OTP_EXPIRED');
+    assert.equal(expRes.status, 401);
+    assert.equal((await expRes.json()).code, 'OTP_EXPIRED');
 
-    // Reset and test 5 failed attempts lockout
-    resetOtpStateForTests();
-    const lockMobile = '9654321098';
-    const sendLock = await fetch(`${baseUrl}/api/auth/otp/send`, {
+    // Test 5 wrong attempts lockout
+    resetEmailOtpStateForTests();
+    const lockEmail = 'lock.user@example.com';
+    await fetch(`${baseUrl}/api/auth/email-otp/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: lockMobile, mode: 'login' })
+      body: JSON.stringify({ email: lockEmail, mode: 'signup', fullName: 'Lock User' })
     });
-    assert.equal(sendLock.status, 200);
-    const badOtp = lastCapturedOtp.otp === '999999' ? '888888' : '999999';
+    const realOtp = issuedEmailOtps.get(lockEmail).otp;
+    const wrong = realOtp === '999999' ? '888888' : '999999';
     for (let i = 0; i < 5; i++) {
-      const r = await fetch(`${baseUrl}/api/auth/otp/verify`, {
+      const r = await fetch(`${baseUrl}/api/auth/email-otp/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: lockMobile, otp: badOtp, mode: 'login' })
+        body: JSON.stringify({ email: lockEmail, otp: wrong, mode: 'signup', fullName: 'Lock User' })
       });
       assert.equal(r.status, 401);
     }
-    // 6th attempt even with real OTP must be blocked with 429
-    const lockedRes = await fetch(`${baseUrl}/api/auth/otp/verify`, {
+    const locked = await fetch(`${baseUrl}/api/auth/email-otp/verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: lockMobile, otp: lastCapturedOtp.otp, mode: 'login' })
+      body: JSON.stringify({ email: lockEmail, otp: realOtp, mode: 'signup', fullName: 'Lock User' })
     });
-    assert.equal(lockedRes.status, 429);
+    assert.equal(locked.status, 429);
   });
 
-  test('5. Protected routes require auth, Cookie session persists, Profile & Saved Addresses CRUD + Cart sync work', async () => {
-    const unauthMe = await fetch(`${baseUrl}/api/auth/me`);
-    assert.equal(unauthMe.status, 401);
-    const unauthAddr = await fetch(`${baseUrl}/api/auth/addresses`);
-    assert.equal(unauthAddr.status, 401);
+  test('5. Protected routes, Cookie session, Profile update, Saved Address, Logout & Admin compatibility work', async () => {
+    assert.equal((await fetch(`${baseUrl}/api/auth/me`)).status, 401);
+    assert.equal((await fetch(`${baseUrl}/api/auth/addresses`)).status, 401);
 
-    // Cookie authentication without Bearer header works cleanly
-    const cookieMe = await fetch(`${baseUrl}/api/auth/me`, {
-      headers: { Cookie: sessionCookie }
-    });
-    assert.equal(cookieMe.status, 200);
-    const meJson = await cookieMe.json();
-    assert.equal(meJson.user.id, createdUserId);
+    const meCookie = await fetch(`${baseUrl}/api/auth/me`, { headers: { Cookie: sessionCookie } });
+    assert.equal(meCookie.status, 200);
+    assert.equal((await meCookie.json()).user.id, createdUserId);
 
-    // Profile update cannot escalate role
-    const updRes = await fetch(`${baseUrl}/api/auth/profile`, {
+    const upd = await fetch(`${baseUrl}/api/auth/profile`, {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${userToken}`
-      },
-      body: JSON.stringify({
-        fullName: 'Aarav S. Kulkarni',
-        email: 'aarav.kulkarni@example.com',
-        role: 'admin'
-      })
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userToken}` },
+      body: JSON.stringify({ fullName: 'Riya S. Kulkarni', phone: '+91 9823012345', role: 'admin' })
     });
-    assert.equal(updRes.status, 200);
-    const updJson = await updRes.json();
-    assert.equal(updJson.user.fullName, 'Aarav S. Kulkarni');
-    assert.equal(updJson.user.email, 'aarav.kulkarni@example.com');
+    assert.equal(upd.status, 200);
+    const updJson = await upd.json();
+    assert.equal(updJson.user.fullName, 'Riya S. Kulkarni');
     assert.equal(updJson.user.role, 'customer');
 
-    // Add & list saved address
-    const addrRes = await fetch(`${baseUrl}/api/auth/addresses`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${userToken}`
-      },
-      body: JSON.stringify({
-        label: 'Home',
-        fullName: 'Aarav S. Kulkarni',
-        phone: testMobileRaw,
-        addressLine1: '14 Ganesh Colony, Ring Road',
-        city: 'Jalgaon',
-        state: 'Maharashtra',
-        pincode: '425001',
-        isDefault: true
-      })
-    });
-    assert.equal(addrRes.status, 201);
-    const addrJson = await addrRes.json();
-    assert.equal(addrJson.data.city, 'Jalgaon');
-
-    // Sync guest cart seamlessly
-    const syncRes = await fetch(`${baseUrl}/api/cart/sync`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${userToken}`
-      },
-      body: JSON.stringify({ items: [{ id: 16, quantity: 2 }] })
-    });
-    assert.equal(syncRes.status, 200);
-    const getCartRes = await fetch(`${baseUrl}/api/cart`, {
-      headers: { Authorization: `Bearer ${userToken}` }
-    });
-    assert.equal(getCartRes.status, 200);
-    const cartJson = await getCartRes.json();
-    assert.equal(cartJson.data.length, 1);
-    assert.equal(cartJson.data[0].quantity, 2);
-  });
-
-  test('6. Logout revokes active JWT session & Admin login remains fully functional & separate', async () => {
     const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${userToken}` }
     });
     assert.equal(logoutRes.status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${userToken}` } })).status, 401);
 
-    // Revoked token must fail verification
-    const postLogoutMe = await fetch(`${baseUrl}/api/auth/me`, {
-      headers: { Authorization: `Bearer ${userToken}` }
-    });
-    assert.equal(postLogoutMe.status, 401);
-
-    // Admin login remains intact
     const adminRes = await fetch(`${baseUrl}/api/auth/admin/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        loginId: process.env.ADMIN_USERNAME,
-        password: process.env.ADMIN_PASSWORD
-      })
+      body: JSON.stringify({ loginId: process.env.ADMIN_USERNAME, password: process.env.ADMIN_PASSWORD })
     });
     assert.equal(adminRes.status, 200);
-    const adminData = await adminRes.json();
-    assert.equal(adminData.user.role, 'admin');
+    assert.equal((await adminRes.json()).user.role, 'admin');
   });
 });

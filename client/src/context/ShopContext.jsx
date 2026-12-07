@@ -79,14 +79,14 @@ export const ShopProvider = ({ children }) => {
   useEffect(() => {
     if (!user && !token && PROTECTED_PAGES.includes(initialRoute.page)) {
       setPendingAuthRedirect({ type: 'page', page: initialRoute.page });
-      setAuthPromptMessage('Please login with your mobile number to view your account.');
+      setAuthPromptMessage('Please login with your email to view your account.');
     }
   }, []);
 
   const setActivePage = (page, updateUrl = true) => {
     if (PROTECTED_PAGES.includes(page) && !user) {
       setPendingAuthRedirect({ type: 'page', page });
-      setAuthPromptMessage('Please login with your mobile number to continue.');
+      setAuthPromptMessage('Please login with your email to continue.');
       setActivePageState('login');
       if (updateUrl && typeof window !== 'undefined') {
         window.history.pushState({ page: 'login' }, '', '/login');
@@ -114,7 +114,7 @@ export const ShopProvider = ({ children }) => {
       return true;
     }
     setPendingAuthRedirect({ type: 'page', page: pageName });
-    setAuthPromptMessage(customMsg || 'Please login with your mobile number to access this section.');
+    setAuthPromptMessage(customMsg || 'Please login with your email to access this section.');
     setActivePageState('login');
     if (typeof window !== 'undefined') {
       window.history.pushState({ page: 'login' }, '', '/login');
@@ -166,7 +166,7 @@ export const ShopProvider = ({ children }) => {
       const next = parseLocationRoute();
       if (PROTECTED_PAGES.includes(next.page) && !user) {
         setPendingAuthRedirect({ type: 'page', page: next.page });
-        setAuthPromptMessage('Please login with your mobile number to continue.');
+        setAuthPromptMessage('Please login with your email to continue.');
         setActivePageState('login');
         return;
       }
@@ -485,7 +485,7 @@ export const ShopProvider = ({ children }) => {
         returnPage: activePage,
         returnPath: typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/'
       });
-      setAuthPromptMessage('Login with your mobile number to proceed to secure Checkout.');
+      setAuthPromptMessage('Login with your email to proceed to secure Checkout.');
       setActivePageState('login');
       if (typeof window !== 'undefined') {
         window.history.pushState({ page: 'login' }, '', '/login');

@@ -13,13 +13,17 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 export const seedCatalogData = async (dbClient = pool) => {
-  // 1. Upsert all 12 marketplace categories
+  await dbClient.query(
+    `SELECT setval(pg_get_serial_sequence('categories', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM categories), 1), 1))`
+  );
+
+  // 1. Upsert all 12 marketplace categories cleanly without PK conflicts
   for (const cat of categoriesData) {
     await dbClient.query(
-      `INSERT INTO categories (id, name, slug, icon, item_count)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, icon = EXCLUDED.icon`,
-      [cat.id, cat.name, cat.slug, cat.icon, cat.count]
+      `INSERT INTO categories (name, slug, icon, item_count)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, icon = EXCLUDED.icon, item_count = EXCLUDED.item_count`,
+      [cat.name, cat.slug, cat.icon, cat.count]
     );
   }
 

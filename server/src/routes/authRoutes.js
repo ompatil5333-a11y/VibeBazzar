@@ -5,8 +5,8 @@ import {
   adminLogin,
   getMe,
   updateProfile,
-  sendOtp,
-  verifyOtp,
+  sendEmailOtp,
+  verifyEmailOtp,
   logoutSession,
   getAddresses,
   addAddress,
@@ -16,9 +16,9 @@ import { verifyToken } from '../middlewares/authMiddleware.js';
 
 const router = express.Router();
 
-// Mobile Number OTP Authentication Routes
-router.post('/otp/send', sendOtp);
-router.post('/otp/verify', verifyOtp);
+// Supabase Email OTP Authentication Routes
+router.post('/email-otp/send', sendEmailOtp);
+router.post('/email-otp/verify', verifyEmailOtp);
 router.post('/logout', logoutSession);
 
 // Preserved Password & Admin Authentication Routes

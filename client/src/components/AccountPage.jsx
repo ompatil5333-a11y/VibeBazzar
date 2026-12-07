@@ -15,6 +15,7 @@ import {
   Plus,
   Trash2,
   ShieldCheck,
+  Mail,
   Phone
 } from 'lucide-react';
 
@@ -41,7 +42,7 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [profileForm, setProfileForm] = useState({
     fullName: user?.fullName || '',
-    email: user?.email || '',
+    phone: (user?.phone || '').replace(/^\+91/, ''),
     profileImage: user?.profileImage || AVATAR_PRESETS[3]
   });
   const [profileSaving, setProfileSaving] = useState(false);
@@ -71,7 +72,7 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
     if (user) {
       setProfileForm({
         fullName: user.fullName || '',
-        email: user.email || '',
+        phone: (user.phone || '').replace(/^\+91/, ''),
         profileImage: user.profileImage || AVATAR_PRESETS[3]
       });
     }
@@ -195,9 +196,9 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
               <div>
                 <span className="vb-account-greeting">Hello,</span>
                 <strong className="vb-account-name">{user.fullName || user.username}</strong>
-                {user.phone && (
+                {(user.email || user.phone) && (
                   <span className="vb-account-verified-phone">
-                    <ShieldCheck size={12} /> {user.phone}
+                    <ShieldCheck size={12} /> {user.email || user.phone}
                   </span>
                 )}
               </div>
@@ -232,7 +233,7 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
               <div className="vb-account-panel">
                 <div className="vb-account-panel-head">
                   <h2>My Profile</h2>
-                  <p>Manage your verified mobile number, contact details, and profile look.</p>
+                  <p>Manage your verified email identity, delivery contact details, and profile look.</p>
                 </div>
 
                 {profileStatus && (
@@ -271,21 +272,23 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                     </label>
 
                     <label>
-                      Verified Mobile Number
+                      Verified Email Address
                       <div className="vb-readonly-phone-box">
-                        <Phone size={14} />
-                        <span>{user.phone || 'Not linked'}</span>
-                        {user.mobileVerified && <span className="vb-verified-pill">Verified</span>}
+                        <Mail size={14} />
+                        <span>{user.email || 'Not linked'}</span>
+                        {user.email && <span className="vb-verified-pill">Verified</span>}
                       </div>
                     </label>
 
                     <label>
-                      Email Address (Optional)
+                      Mobile Number (Optional)
                       <input
-                        type="email"
-                        value={profileForm.email}
-                        placeholder="Add email for order invoices"
-                        onChange={(e) => setProfileForm((p) => ({ ...p, email: e.target.value }))}
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={14}
+                        value={profileForm.phone}
+                        placeholder="Add 10-digit mobile for courier updates"
+                        onChange={(e) => setProfileForm((p) => ({ ...p, phone: e.target.value }))}
                       />
                     </label>
 
@@ -492,8 +495,8 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                   <div className="vb-notif-row">
                     <ShieldCheck size={18} color="#16a34a" />
                     <div>
-                      <strong>Mobile Number OTP Security Active</strong>
-                      <p>Your account {user.phone} is verified with encrypted server-side OTP authentication.</p>
+                      <strong>Email OTP Security Active</strong>
+                      <p>Your account {user.email || user.username} is protected with Supabase Email OTP authentication.</p>
                     </div>
                   </div>
                   <div className="vb-notif-row">

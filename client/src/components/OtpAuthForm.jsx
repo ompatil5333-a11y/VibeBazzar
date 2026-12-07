@@ -1,277 +1,326 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useShop } from '../context/ShopContext';
 import {
-  Phone,
-  User,
-  ShieldCheck,
-  CheckCircle2,
   AlertCircle,
   ArrowRight,
-  RefreshCw,
-  Edit3,
-  Clock
+  CheckCircle2,
+  Loader2,
+  Mail,
+  RotateCcw,
+  ShieldCheck,
+  User,
 } from 'lucide-react';
+import { useShop } from '../context/ShopContext';
 
+const API_URL = import.meta.env.VITE_API_URL || '';
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const EMPTY_DIGITS = ['', '', '', '', '', ''];
+const DEFAULT_RESEND_SECONDS = 60;
 
-export const OtpAuthForm = ({ onSuccess, compact = false }) => {
-  const { loginUser, authMode, setAuthMode, setActivePage, authPromptMessage } = useShop();
+export function OtpAuthForm({
+  embedded = false,
+  promptMessage,
+  onSuccess,
+  onAdminRedirect,
+}) {
+  const { authMode, setAuthMode, loginUser, authPromptMessage, setActivePage } = useShop();
+  const effectivePromptMessage = promptMessage !== undefined ? promptMessage : authPromptMessage;
+  const handleAdminRedirect = onAdminRedirect || (() => setActivePage('admin'));
 
-  const [step, setStep] = useState('phone'); // 'phone' | 'otp'
+  const isSignup = authMode === 'register';
+  const [step, setStep] = useState('email'); // 'email' | 'otp'
   const [fullName, setFullName] = useState('');
-  const [phoneInput, setPhoneInput] = useState('');
-  const [normalizedPhone, setNormalizedPhone] = useState('');
-  const [maskedPhone, setMaskedPhone] = useState('');
-  const [otpDigits, setOtpDigits] = useState([...EMPTY_DIGITS]);
+  const [emailInput, setEmailInput] = useState('');
+  const [activeEmail, setActiveEmail] = useState('');
+  const [maskedEmail, setMaskedEmail] = useState('');
+  const [digits, setDigits] = useState(EMPTY_DIGITS);
   const [cooldown, setCooldown] = useState(0);
-  const [expiryMinutes, setExpiryMinutes] = useState(5);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
 
-  const otpInputRefs = useRef([]);
-
-  const mode = authMode === 'register' ? 'signup' : 'login';
+  const inputRefs = useRef([]);
 
   useEffect(() => {
-    if (cooldown <= 0) return;
-    const timer = window.setInterval(() => {
+    setError('');
+    setInfoMessage('');
+  }, [authMode, step]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const timer = setInterval(() => {
       setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
-    return () => window.clearInterval(timer);
+    return () => clearInterval(timer);
   }, [cooldown]);
 
   useEffect(() => {
     if (step === 'otp') {
-      window.setTimeout(() => otpInputRefs.current[0]?.focus(), 60);
+      const timer = setTimeout(() => {
+        inputRefs.current[0]?.focus();
+      }, 60);
+      return () => clearTimeout(timer);
     }
+    return undefined;
   }, [step]);
 
-  const cleanTenDigits = (val) => val.replace(/\D/g, '').slice(-10);
+  const validateEmail = (value) => String(value || '').trim().toLowerCase();
 
-  const handlePhoneChange = (e) => {
-    const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
-    setPhoneInput(digits);
+  const switchAuthMode = (targetMode) => {
+    setAuthMode(targetMode);
+    setStep('email');
+    setDigits(EMPTY_DIGITS);
+    setCooldown(0);
     setError('');
+    setInfoMessage('');
   };
 
-  const requestOtp = async (isResend = false) => {
+  const handleSendOtp = async (e) => {
+    if (e) e.preventDefault();
     setError('');
-    setSuccessMsg('');
+    setInfoMessage('');
 
-    const digits = cleanTenDigits(phoneInput || normalizedPhone);
-    if (!/^[6-9]\d{9}$/.test(digits)) {
-      setError('Please enter a valid 10-digit Indian mobile number starting with 6–9.');
+    const normalizedEmail = validateEmail(emailInput);
+    const trimmedName = fullName.trim();
+
+    if (isSignup && trimmedName.length < 2) {
+      setError('Please enter your full name (at least 2 characters).');
       return;
     }
-    if (mode === 'signup' && fullName.trim().length < 2) {
-      setError('Please enter your Full Name (minimum 2 characters).');
+
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      setError('Please enter a valid email address.');
       return;
     }
 
     setLoading(true);
     try {
-      const res = await fetch('/api/auth/otp/send', {
+      const response = await fetch(`${API_URL}/api/auth/email-otp/send`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          phone: `+91${digits}`,
-          mode,
-          fullName: mode === 'signup' ? fullName.trim() : undefined
-        })
+          email: normalizedEmail,
+          mode: isSignup ? 'signup' : 'login',
+          fullName: isSignup ? trimmedName : undefined,
+        }),
       });
-      const data = await res.json();
 
-      if (res.ok && data.success) {
-        setNormalizedPhone(data.phone || `+91${digits}`);
-        setMaskedPhone(data.maskedPhone || `+91 ••••••${digits.slice(-4)}`);
-        setCooldown(Number(data.resendCooldownSeconds) || 45);
-        setExpiryMinutes(Math.max(1, Math.round((Number(data.expiresInSeconds) || 300) / 60)));
-        setOtpDigits([...EMPTY_DIGITS]);
-        setStep('otp');
-        setSuccessMsg(
-          isResend
-            ? `A fresh 6-digit OTP has been sent to ${data.maskedPhone || `+91${digits}`}.`
-            : `OTP sent to ${data.maskedPhone || `+91${digits}`}.`
-        );
-      } else {
-        if (data.retryAfter) setCooldown(Number(data.retryAfter));
-        setError(data.message || 'Unable to send OTP. Please try again.');
+      const data = await response.json();
+
+      if (!response.ok) {
+        if (response.status === 429 && data.retryAfterSeconds) {
+          setCooldown(Number(data.retryAfterSeconds));
+        }
+        setError(data.error || 'Could not send OTP. Please try again.');
+        return;
       }
-    } catch (err) {
-      setError('Unable to reach authentication server: ' + err.message);
+
+      setActiveEmail(data.email || normalizedEmail);
+      setMaskedEmail(data.maskedEmail || normalizedEmail);
+      setDigits(EMPTY_DIGITS);
+      setCooldown(Number(data.resendCooldownSeconds) || DEFAULT_RESEND_SECONDS);
+      setStep('otp');
+      setInfoMessage(
+        data.message || `6-digit verification code sent to ${data.email || normalizedEmail}.`,
+      );
+    } catch {
+      setError('Unable to reach server. Please check your internet connection.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSendSubmit = (e) => {
-    e.preventDefault();
-    requestOtp(false);
-  };
-
-  const handleOtpBoxChange = (idx, value) => {
+  const handleResendOtp = async () => {
+    if (cooldown > 0 || loading) return;
     setError('');
-    const onlyDigits = value.replace(/\D/g, '');
-    if (!onlyDigits) {
-      const next = [...otpDigits];
-      next[idx] = '';
-      setOtpDigits(next);
-      return;
-    }
+    setInfoMessage('');
+    setLoading(true);
 
-    // Handle multi-digit typing / autofill in single box
-    if (onlyDigits.length > 1) {
-      const chars = onlyDigits.slice(0, 6).split('');
-      const next = [...EMPTY_DIGITS];
-      chars.forEach((ch, i) => {
-        next[i] = ch;
+    try {
+      const targetEmail = activeEmail || validateEmail(emailInput);
+      const response = await fetch(`${API_URL}/api/auth/email-otp/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          email: targetEmail,
+          mode: isSignup ? 'signup' : 'login',
+          fullName: isSignup ? fullName.trim() : undefined,
+        }),
       });
-      setOtpDigits(next);
-      const focusIdx = Math.min(5, chars.length - 1);
-      otpInputRefs.current[focusIdx]?.focus();
-      return;
-    }
+      const data = await response.json();
 
-    const next = [...otpDigits];
-    next[idx] = onlyDigits[0];
-    setOtpDigits(next);
-    if (idx < 5) {
-      otpInputRefs.current[idx + 1]?.focus();
+      if (!response.ok) {
+        if (response.status === 429 && data.retryAfterSeconds) {
+          setCooldown(Number(data.retryAfterSeconds));
+        }
+        setError(data.error || 'Unable to resend OTP right now.');
+        return;
+      }
+
+      setDigits(EMPTY_DIGITS);
+      setCooldown(Number(data.resendCooldownSeconds) || DEFAULT_RESEND_SECONDS);
+      setInfoMessage(
+        data.message || `A fresh 6-digit OTP has been sent to ${data.maskedEmail || targetEmail}.`,
+      );
+      inputRefs.current[0]?.focus();
+    } catch {
+      setError('Network error while resending OTP.');
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleOtpKeyDown = (idx, e) => {
-    if (e.key === 'Backspace') {
-      if (!otpDigits[idx] && idx > 0) {
-        const next = [...otpDigits];
-        next[idx - 1] = '';
-        setOtpDigits(next);
-        otpInputRefs.current[idx - 1]?.focus();
+  const handleDigitChange = (index, rawValue) => {
+    const clean = rawValue.replace(/\D/g, '');
+    if (!clean) {
+      const next = [...digits];
+      next[index] = '';
+      setDigits(next);
+      return;
+    }
+
+    if (clean.length > 1) {
+      const pasted = clean.slice(0, 6).split('');
+      const next = [...EMPTY_DIGITS];
+      for (let i = 0; i < pasted.length; i += 1) {
+        next[i] = pasted[i];
       }
-    } else if (e.key === 'ArrowLeft' && idx > 0) {
-      otpInputRefs.current[idx - 1]?.focus();
-    } else if (e.key === 'ArrowRight' && idx < 5) {
-      otpInputRefs.current[idx + 1]?.focus();
+      setDigits(next);
+      const focusIdx = Math.min(pasted.length - 1, 5);
+      inputRefs.current[focusIdx]?.focus();
+      return;
+    }
+
+    const next = [...digits];
+    next[index] = clean;
+    setDigits(next);
+    if (index < 5) {
+      inputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleDigitKeyDown = (index, e) => {
+    if (e.key === 'Backspace' && !digits[index] && index > 0) {
+      const next = [...digits];
+      next[index - 1] = '';
+      setDigits(next);
+      inputRefs.current[index - 1]?.focus();
+    } else if (e.key === 'ArrowLeft' && index > 0) {
+      inputRefs.current[index - 1]?.focus();
+    } else if (e.key === 'ArrowRight' && index < 5) {
+      inputRefs.current[index + 1]?.focus();
     }
   };
 
   const handleOtpPaste = (e) => {
-    e.preventDefault();
     const pasted = (e.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, 6);
     if (!pasted) return;
+    e.preventDefault();
     const next = [...EMPTY_DIGITS];
-    pasted.split('').forEach((digit, idx) => {
-      next[idx] = digit;
-    });
-    setOtpDigits(next);
-    setError('');
-    const targetIdx = Math.min(5, pasted.length - 1);
-    otpInputRefs.current[targetIdx]?.focus();
+    for (let i = 0; i < pasted.length; i += 1) {
+      next[i] = pasted[i];
+    }
+    setDigits(next);
+    const focusIdx = Math.min(pasted.length - 1, 5);
+    inputRefs.current[focusIdx]?.focus();
   };
 
-  const handleVerifySubmit = async (e) => {
-    e.preventDefault();
-    setError('');
-    setSuccessMsg('');
-
-    const code = otpDigits.join('');
-    if (!/^\d{6}$/.test(code)) {
-      setError('Please enter all 6 digits of the OTP sent to your mobile.');
+  const submitVerifyOtp = async (e) => {
+    if (e) e.preventDefault();
+    const code = digits.join('');
+    if (code.length !== 6) {
+      setError('Please enter the complete 6-digit OTP.');
       return;
     }
 
+    setError('');
     setLoading(true);
     try {
-      const res = await fetch('/api/auth/otp/verify', {
+      const response = await fetch(`${API_URL}/api/auth/email-otp/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          phone: normalizedPhone || `+91${cleanTenDigits(phoneInput)}`,
+          email: activeEmail || validateEmail(emailInput),
           otp: code,
-          mode,
-          fullName: mode === 'signup' ? fullName.trim() : undefined
-        })
+          mode: isSignup ? 'signup' : 'login',
+          fullName: isSignup ? fullName.trim() : undefined,
+        }),
       });
-      const data = await res.json();
+      const data = await response.json();
 
-      if (res.ok && data.success && data.user && data.token) {
-        setSuccessMsg(data.message || 'Mobile number verified! Redirecting...');
-        window.setTimeout(() => {
-          loginUser(data.user, data.token);
-          if (onSuccess) onSuccess(data.user);
-        }, 350);
-      } else {
-        setError(data.message || 'Invalid or expired OTP. Please try again.');
+      if (!response.ok) {
+        if (data.code === 'OTP_EXPIRED' || data.code === 'OTP_MAX_ATTEMPTS') {
+          setDigits(EMPTY_DIGITS);
+        }
+        setError(data.error || 'OTP verification failed. Please check the code.');
+        return;
       }
-    } catch (err) {
-      setError('Verification request failed: ' + err.message);
+
+      loginUser(data.user, data.token);
+      if (onSuccess) onSuccess(data.user);
+    } catch {
+      setError('Network error while verifying OTP. Please retry.');
     } finally {
       setLoading(false);
     }
   };
 
-  const switchMode = (nextMode) => {
-    setAuthMode(nextMode);
-    setStep('phone');
-    setOtpDigits([...EMPTY_DIGITS]);
-    setError('');
-    setSuccessMsg('');
-  };
+  const otpCode = digits.join('');
 
   return (
-    <div className={`vb-auth-card ${compact ? 'is-compact' : ''}`}>
+    <div className={`vb-auth-card ${embedded ? 'vb-auth-card--embedded' : ''}`}>
       <div className="vb-auth-header">
         <img
           src="/assets/images/logo/vibe-3d-logo.jpg"
           alt="VibeBazzar"
           className="vb-auth-logo"
         />
-        <span className="vb-auth-kicker">
-          <ShieldCheck size={12} /> VIBEBAZZAR SECURE OTP
-        </span>
-        <h1 className="vb-auth-title">
+        <div className="vb-auth-kicker">
+          <ShieldCheck size={14} />
+          <span>Supabase Email OTP Verification</span>
+        </div>
+        <h2 className="vb-auth-title">
           {step === 'otp'
-            ? 'Verify Mobile Number'
-            : mode === 'signup'
-            ? 'Create Your Account'
-            : 'Welcome Back!'}
-        </h1>
+            ? 'Verify Your Email'
+            : isSignup
+              ? 'Create Your Account'
+              : 'Welcome Back!'}
+        </h2>
         <p className="vb-auth-subtitle">
           {step === 'otp'
-            ? `Enter the 6-digit code sent to ${maskedPhone || normalizedPhone}`
-            : mode === 'signup'
-            ? 'Sign up quickly with your Indian mobile number & one-time verification.'
-            : 'Login to continue shopping with VibeBazzar.'}
+            ? `Enter the 6-digit code sent to ${maskedEmail || activeEmail}.`
+            : isSignup
+              ? 'Join VibeBazzar using your email address for fast, passwordless OTP access.'
+              : 'Login to continue shopping with VibeBazzar.'}
         </p>
       </div>
 
-      {authPromptMessage && !error && !successMsg && (
-        <div className="vb-auth-alert vb-auth-alert--info">
-          <ShieldCheck size={15} />
-          <span>{authPromptMessage}</span>
+      {effectivePromptMessage && step === 'email' && (
+        <div className="vb-auth-alert vb-auth-alert--info" role="status">
+          <ShieldCheck size={16} />
+          <span>{effectivePromptMessage}</span>
         </div>
       )}
 
       {error && (
         <div className="vb-auth-alert vb-auth-alert--error" role="alert">
-          <AlertCircle size={15} />
+          <AlertCircle size={16} />
           <span>{error}</span>
         </div>
       )}
 
-      {successMsg && (
+      {infoMessage && !error && (
         <div className="vb-auth-alert vb-auth-alert--success" role="status">
-          <CheckCircle2 size={15} />
-          <span>{successMsg}</span>
+          <CheckCircle2 size={16} />
+          <span>{infoMessage}</span>
         </div>
       )}
 
-      {step === 'phone' ? (
-        <form onSubmit={handleSendSubmit} className="vb-auth-form">
-          {mode === 'signup' && (
+      {step === 'email' ? (
+        <form onSubmit={handleSendOtp} className="vb-auth-form" noValidate>
+          {isSignup && (
             <div className="vb-auth-field">
               <label htmlFor="vb-otp-fullname">Full Name</label>
               <div className="vb-auth-input-wrap">
@@ -279,162 +328,159 @@ export const OtpAuthForm = ({ onSuccess, compact = false }) => {
                 <input
                   id="vb-otp-fullname"
                   type="text"
-                  name="fullName"
+                  autoComplete="name"
                   placeholder="Enter your full name"
                   value={fullName}
-                  onChange={(e) => {
-                    setFullName(e.target.value);
-                    setError('');
-                  }}
+                  onChange={(e) => setFullName(e.target.value)}
                   required
-                  minLength={2}
-                  maxLength={100}
                 />
               </div>
             </div>
           )}
 
           <div className="vb-auth-field">
-            <label htmlFor="vb-otp-phone">Mobile Number</label>
-            <div className="vb-auth-phone-group">
-              <span className="vb-auth-country-prefix" aria-label="India country code">
-                🇮🇳 +91
-              </span>
-              <div className="vb-auth-phone-input-wrap">
-                <Phone size={15} className="vb-auth-input-icon" />
-                <input
-                  id="vb-otp-phone"
-                  type="tel"
-                  name="phone"
-                  inputMode="numeric"
-                  autoComplete="tel-national"
-                  placeholder="10-digit mobile number"
-                  value={phoneInput}
-                  onChange={handlePhoneChange}
-                  maxLength={10}
-                  required
-                />
-              </div>
+            <label htmlFor="vb-otp-email">Email Address</label>
+            <div className="vb-auth-input-wrap">
+              <Mail size={16} className="vb-auth-input-icon" />
+              <input
+                id="vb-otp-email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                required
+              />
             </div>
           </div>
 
           <button
             type="submit"
-            disabled={loading}
             className="vb-auth-primary-btn"
+            disabled={loading}
           >
-            <span>{loading ? 'Sending OTP...' : 'Send OTP'}</span>
-            <ArrowRight size={16} />
+            {loading ? (
+              <>
+                <Loader2 size={17} className="animate-spin" />
+                <span>Sending OTP...</span>
+              </>
+            ) : (
+              <>
+                <span>Send OTP</span>
+                <ArrowRight size={17} />
+              </>
+            )}
           </button>
 
           <div className="vb-auth-switch-row">
-            {mode === 'login' ? (
+            {isSignup ? (
               <p>
-                New to VibeBazzar?{' '}
-                <button type="button" onClick={() => switchMode('register')}>
-                  Create Account
+                Already have an account?{' '}
+                <button type="button" onClick={() => switchAuthMode('login')}>
+                  Login
                 </button>
               </p>
             ) : (
               <p>
-                Already have an account?{' '}
-                <button type="button" onClick={() => switchMode('login')}>
-                  Login
+                New to VibeBazzar?{' '}
+                <button type="button" onClick={() => switchAuthMode('register')}>
+                  Create Account
                 </button>
               </p>
             )}
           </div>
         </form>
       ) : (
-        <form onSubmit={handleVerifySubmit} className="vb-auth-form">
+        <form onSubmit={submitVerifyOtp} className="vb-auth-form">
           <div className="vb-otp-target-bar">
-            <span>
-              Sent to <strong>{normalizedPhone}</strong>
-            </span>
+            <span>{maskedEmail || activeEmail}</span>
             <button
               type="button"
               className="vb-otp-change-btn"
               onClick={() => {
-                setStep('phone');
-                setOtpDigits([...EMPTY_DIGITS]);
+                setStep('email');
+                setDigits(EMPTY_DIGITS);
                 setError('');
-                setSuccessMsg('');
+                setInfoMessage('');
               }}
             >
-              <Edit3 size={12} /> Change Number
+              Change Email
             </button>
           </div>
 
-          <div className="vb-otp-boxes-label">Enter 6-digit OTP</div>
-          <div
-            className="vb-otp-boxes"
-            role="group"
-            aria-label="6-digit OTP verification code"
-            onPaste={handleOtpPaste}
-          >
-            {otpDigits.map((digit, idx) => (
+          <label className="vb-otp-boxes-label">Enter 6-Digit Email OTP</label>
+          <div className="vb-otp-boxes" onPaste={handleOtpPaste}>
+            {digits.map((digit, index) => (
               <input
-                key={idx}
+                key={index}
                 ref={(el) => {
-                  otpInputRefs.current[idx] = el;
+                  inputRefs.current[index] = el;
                 }}
                 type="text"
                 inputMode="numeric"
-                pattern="[0-9]*"
-                autoComplete={idx === 0 ? 'one-time-code' : 'off'}
-                maxLength={1}
-                aria-label={`OTP digit ${idx + 1}`}
+                autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                maxLength={6}
+                aria-label={`OTP digit ${index + 1}`}
                 className={`vb-otp-box ${digit ? 'has-value' : ''}`}
                 value={digit}
-                onChange={(e) => handleOtpBoxChange(idx, e.target.value)}
-                onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                onChange={(e) => handleDigitChange(index, e.target.value)}
+                onKeyDown={(e) => handleDigitKeyDown(index, e)}
               />
             ))}
           </div>
 
           <div className="vb-otp-meta-row">
-            <span className="vb-otp-expiry">
-              <Clock size={12} /> Valid for {expiryMinutes} minutes
-            </span>
-
+            <span className="vb-otp-expiry">Check spam/junk folder if needed</span>
             {cooldown > 0 ? (
               <span className="vb-otp-cooldown">Resend OTP in {cooldown}s</span>
             ) : (
               <button
                 type="button"
                 className="vb-otp-resend-btn"
+                onClick={handleResendOtp}
                 disabled={loading}
-                onClick={() => requestOtp(true)}
               >
-                <RefreshCw size={12} /> Resend OTP
+                <RotateCcw size={13} />
+                <span>Resend OTP</span>
               </button>
             )}
           </div>
 
           <button
             type="submit"
-            disabled={loading || otpDigits.join('').length !== 6}
             className="vb-auth-primary-btn"
+            disabled={loading || otpCode.length < 6}
           >
-            <span>{loading ? 'Verifying...' : 'Verify & Continue'}</span>
-            <CheckCircle2 size={16} />
+            {loading ? (
+              <>
+                <Loader2 size={17} className="animate-spin" />
+                <span>Verifying OTP...</span>
+              </>
+            ) : (
+              <>
+                <span>Verify &amp; Continue</span>
+                <ArrowRight size={17} />
+              </>
+            )}
           </button>
         </form>
       )}
 
       <div className="vb-auth-footer-note">
-        <span>Secured by Encrypted Server Verification &amp; HttpOnly Session</span>
-        <button
-          type="button"
-          className="vb-auth-admin-link"
-          onClick={() => {
-            if (onSuccess) onSuccess(null);
-            setActivePage('admin');
-          }}
-        >
-          Staff / Admin Login
-        </button>
+        <span>Secured by Supabase Auth &amp; HttpOnly sessions</span>
+        {handleAdminRedirect && (
+          <button
+            type="button"
+            className="vb-auth-admin-link"
+            onClick={handleAdminRedirect}
+          >
+            Store Admin Login →
+          </button>
+        )}
       </div>
     </div>
   );
-};
+}
+
+export default OtpAuthForm;

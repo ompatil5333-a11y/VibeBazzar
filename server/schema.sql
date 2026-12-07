@@ -19,50 +19,39 @@ CREATE TABLE IF NOT EXISTS users (
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- Upgrade existing users table safely for Mobile OTP & optional Email/Password
+-- Upgrade existing public.users table safely (filter table_schema='public' so auth.users never masks columns)
 DO $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'email' AND is_nullable = 'NO') THEN
-    ALTER TABLE users ALTER COLUMN email DROP NOT NULL;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'email' AND is_nullable = 'NO') THEN
+    ALTER TABLE public.users ALTER COLUMN email DROP NOT NULL;
   END IF;
-  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'password_hash' AND is_nullable = 'NO') THEN
-    ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'password_hash' AND is_nullable = 'NO') THEN
+    ALTER TABLE public.users ALTER COLUMN password_hash DROP NOT NULL;
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'mobile_verified') THEN
-    ALTER TABLE users ADD COLUMN mobile_verified BOOLEAN DEFAULT FALSE;
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'profile_image') THEN
-    ALTER TABLE users ADD COLUMN profile_image TEXT DEFAULT '';
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'updated_at') THEN
-    ALTER TABLE users ADD COLUMN updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP;
-  END IF;
+  ALTER TABLE public.users ADD COLUMN IF NOT EXISTS role VARCHAR(50) DEFAULT 'customer';
+  ALTER TABLE public.users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN DEFAULT TRUE;
+  ALTER TABLE public.users ADD COLUMN IF NOT EXISTS mobile_verified BOOLEAN DEFAULT FALSE;
+  ALTER TABLE public.users ADD COLUMN IF NOT EXISTS profile_image TEXT DEFAULT '';
+  ALTER TABLE public.users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP;
 END $$;
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone_unique
-  ON users (phone)
-  WHERE phone IS NOT NULL AND phone <> '';
+DROP INDEX IF EXISTS idx_users_phone_unique;
+CREATE INDEX IF NOT EXISTS idx_users_phone ON users (phone);
 
--- 1b. Mobile OTP Verification Requests Table (Stores ONLY HMAC-SHA256 Hashes, never plain OTP)
-CREATE TABLE IF NOT EXISTS otp_verifications (
-  id SERIAL PRIMARY KEY,
-  phone VARCHAR(20) NOT NULL,
-  otp_hash VARCHAR(128) NOT NULL,
-  purpose VARCHAR(24) NOT NULL DEFAULT 'login',
-  provider VARCHAR(32) NOT NULL DEFAULT 'custom',
-  attempts INT DEFAULT 0,
-  max_attempts INT DEFAULT 5,
-  resend_count INT DEFAULT 1,
-  expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
-  cooldown_until TIMESTAMP WITH TIME ZONE NOT NULL,
-  verified_at TIMESTAMP WITH TIME ZONE,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+-- 1a. Supabase Profiles Table (Synced automatically on Email OTP signup/login & profile updates)
+CREATE TABLE IF NOT EXISTS profiles (
+  id UUID PRIMARY KEY,
+  user_id INT REFERENCES users(id) ON DELETE CASCADE,
+  full_name VARCHAR(255) NOT NULL,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  phone VARCHAR(50) DEFAULT '',
+  avatar_url TEXT DEFAULT '',
+  email_verified BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX IF NOT EXISTS idx_otp_verifications_phone_created
-  ON otp_verifications (phone, created_at DESC);
-
--- 1c. Customer Saved Addresses Table
+-- 1b. Customer Saved Addresses Table
 CREATE TABLE IF NOT EXISTS user_addresses (
   id SERIAL PRIMARY KEY,
   user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -85,14 +74,6 @@ CREATE TABLE IF NOT EXISTS revoked_tokens (
   expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
   revoked_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
-
--- Enable Row-Level Security cleanly on sensitive tables (backend service role bypasses RLS)
-ALTER TABLE users ENABLE ROW LEVEL SECURITY;
-ALTER TABLE otp_verifications ENABLE ROW LEVEL SECURITY;
-ALTER TABLE user_addresses ENABLE ROW LEVEL SECURITY;
-ALTER TABLE user_cart ENABLE ROW LEVEL SECURITY;
-ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
-ALTER TABLE revoked_tokens ENABLE ROW LEVEL SECURITY;
 
 -- 2. User Cart Table (Persistent Shopping Cart per User)
 CREATE TABLE IF NOT EXISTS user_cart (
@@ -272,3 +253,22 @@ CREATE TABLE IF NOT EXISTS newsletter_subscribers (
   email VARCHAR(255) UNIQUE NOT NULL,
   subscribed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Enable Row-Level Security cleanly on sensitive tables (backend service role bypasses RLS)
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_addresses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_cart ENABLE ROW LEVEL SECURITY;
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE revoked_tokens ENABLE ROW LEVEL SECURITY;
+
+-- Allow authenticated Supabase users to read/update their own profile row
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'profiles' AND policyname = 'Users can read own profile') THEN
+    CREATE POLICY "Users can read own profile" ON profiles FOR SELECT USING (auth.uid() = id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'profiles' AND policyname = 'Users can update own profile') THEN
+    CREATE POLICY "Users can update own profile" ON profiles FOR UPDATE USING (auth.uid() = id);
+  END IF;
+END $$;
