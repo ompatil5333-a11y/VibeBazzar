@@ -417,7 +417,7 @@ export const sendEmailOtp = async (req, res) => {
     const derivedOrigin = originHeader || (reqHost ? `${reqProto}://${reqHost}` : '');
     const emailRedirectTo =
       derivedOrigin && /^https?:\/\//i.test(derivedOrigin)
-        ? `${derivedOrigin.replace(/\/+$/, '')}/login`
+        ? `${derivedOrigin.replace(/\/+$/, '')}/`
         : '';
 
     const result = await dispatchSupabaseEmailOtp({
