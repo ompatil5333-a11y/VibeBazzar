@@ -39,11 +39,7 @@ export function OtpAuthForm({
   const [infoMessage, setInfoMessage] = useState('');
 
   const inputRefs = useRef([]);
-
-  useEffect(() => {
-    setError('');
-    setInfoMessage('');
-  }, [authMode, step]);
+  const fullNameInputRef = useRef(null);
 
   useEffect(() => {
     if (cooldown <= 0) return undefined;
@@ -108,10 +104,33 @@ export function OtpAuthForm({
       const data = await response.json();
 
       if (!response.ok) {
-        if (response.status === 429 && data.retryAfterSeconds) {
-          setCooldown(Number(data.retryAfterSeconds));
+        const waitSecs = data.retryAfterSeconds ?? data.retryAfter;
+        if (response.status === 429 && waitSecs) {
+          setCooldown(Number(waitSecs));
         }
-        setError(data.error || 'Could not send OTP. Please try again.');
+
+        const serverMsg = data.message || data.error;
+
+        if (!isSignup && (response.status === 404 || data.code === 'ACCOUNT_NOT_FOUND')) {
+          setAuthMode('register');
+          setError('');
+          setInfoMessage(
+            `No account found for ${normalizedEmail}. Enter your Full Name below and click Send OTP to create your account.`
+          );
+          setTimeout(() => fullNameInputRef.current?.focus(), 60);
+          return;
+        }
+
+        if (isSignup && (response.status === 409 || data.code === 'DUPLICATE_EMAIL')) {
+          setAuthMode('login');
+          setError('');
+          setInfoMessage(
+            `An account already exists for ${normalizedEmail}. Click Send OTP below to sign in.`
+          );
+          return;
+        }
+
+        setError(serverMsg || 'Could not send OTP. Please try again.');
         return;
       }
 
@@ -151,10 +170,11 @@ export function OtpAuthForm({
       const data = await response.json();
 
       if (!response.ok) {
-        if (response.status === 429 && data.retryAfterSeconds) {
-          setCooldown(Number(data.retryAfterSeconds));
+        const waitSecs = data.retryAfterSeconds ?? data.retryAfter;
+        if (response.status === 429 && waitSecs) {
+          setCooldown(Number(waitSecs));
         }
-        setError(data.error || 'Unable to resend OTP right now.');
+        setError(data.message || data.error || 'Unable to resend OTP right now.');
         return;
       }
 
@@ -254,7 +274,7 @@ export function OtpAuthForm({
         if (data.code === 'OTP_EXPIRED' || data.code === 'OTP_MAX_ATTEMPTS') {
           setDigits(EMPTY_DIGITS);
         }
-        setError(data.error || 'OTP verification failed. Please check the code.');
+        setError(data.message || data.error || 'OTP verification failed. Please check the code.');
         return;
       }
 
@@ -326,6 +346,7 @@ export function OtpAuthForm({
               <div className="vb-auth-input-wrap">
                 <User size={16} className="vb-auth-input-icon" />
                 <input
+                  ref={fullNameInputRef}
                   id="vb-otp-fullname"
                   type="text"
                   autoComplete="name"

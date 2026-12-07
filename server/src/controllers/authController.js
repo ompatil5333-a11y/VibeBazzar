@@ -270,6 +270,7 @@ const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser }) =>
 
   // 3. Also maintain `public.profiles` row when table exists & sync metadata in Supabase Auth
   if (supabase && supabaseUid && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+    const syncedFullName = userRow?.full_name || resolvedName;
     try {
       await supabase
         .from('profiles')
@@ -277,7 +278,7 @@ const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser }) =>
           {
             id: supabaseUid,
             user_id: userRow?.id || null,
-            full_name: userRow?.full_name || resolvedName,
+            full_name: syncedFullName,
             email: cleanEmail,
             email_verified: true,
             updated_at: new Date().toISOString()
@@ -286,6 +287,22 @@ const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser }) =>
         );
     } catch {
       // Optional `profiles` table sync silently skipped if schema.sql not yet executed
+    }
+
+    if (
+      syncedFullName &&
+      String(supabaseUser?.user_metadata?.full_name || '').trim() !== syncedFullName
+    ) {
+      try {
+        await supabase.auth.admin.updateUserById(supabaseUid, {
+          user_metadata: {
+            ...(supabaseUser?.user_metadata || {}),
+            full_name: syncedFullName
+          }
+        });
+      } catch {
+        // Ignore admin metadata sync error on restricted environments
+      }
     }
   }
 
@@ -396,7 +413,10 @@ export const sendEmailOtp = async (req, res) => {
     const result = await dispatchSupabaseEmailOtp({
       email: cleanEmail,
       mode: authFlow,
-      fullName: typeof fullName === 'string' ? fullName.trim().slice(0, 120) : '',
+      fullName:
+        typeof fullName === 'string' && fullName.trim()
+          ? fullName.trim().slice(0, 120)
+          : String(existingLookup.user?.full_name || '').trim().slice(0, 120),
       allowCreateExistingUser: Boolean(existingLookup.user)
     });
 
@@ -405,7 +425,9 @@ export const sendEmailOtp = async (req, res) => {
         success: false,
         code: result.code,
         retryAfter: result.retryAfter,
-        message: result.message
+        retryAfterSeconds: result.retryAfter,
+        message: result.message,
+        error: result.message
       });
     }
 
@@ -455,7 +477,8 @@ export const verifyEmailOtp = async (req, res) => {
       return res.status(verifyRes.status || 401).json({
         success: false,
         code: verifyRes.code,
-        message: verifyRes.message
+        message: verifyRes.message,
+        error: verifyRes.message
       });
     }
 

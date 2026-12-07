@@ -63,7 +63,7 @@ export const checkOtpRateLimit = (bucketKey, maxHits, windowMs = RATE_WINDOW_MS)
   return { allowed: true, retryAfter: 0 };
 };
 
-const mapSupabaseOtpSendError = (error) => {
+const mapSupabaseOtpSendError = (error, mode = 'login') => {
   const msg = String(error?.message || '').toLowerCase();
   const code = String(error?.code || '').toLowerCase();
 
@@ -88,10 +88,17 @@ const mapSupabaseOtpSendError = (error) => {
     msg.includes('signups not allowed for otp') ||
     code === 'otp_disabled'
   ) {
+    if (mode === 'signup') {
+      return {
+        status: 422,
+        code: 'SUPABASE_SIGNUP_DISABLED',
+        message: 'Supabase Auth blocked new user OTP signup (422: Signups not allowed for otp). Enable Email provider & Allow new users to sign up in Supabase Dashboard.'
+      };
+    }
     return {
       status: 404,
       code: 'ACCOUNT_NOT_FOUND',
-      message: 'No account found with this email address. Please click "Create Account" to sign up.'
+      message: 'No account found with this email address. Please enter your Full Name to create an account.'
     };
   }
 
@@ -187,11 +194,13 @@ export const dispatchSupabaseEmailOtp = async ({
   }
 
   try {
+    const shouldCreateUser = Boolean(mode === 'signup' || allowCreateExistingUser);
+    const cleanFullName = typeof fullName === 'string' ? fullName.trim() : '';
     const options = {
-      shouldCreateUser: mode === 'signup' || allowCreateExistingUser
+      shouldCreateUser
     };
-    if (mode === 'signup' && fullName) {
-      options.data = { full_name: fullName };
+    if (shouldCreateUser && cleanFullName) {
+      options.data = { full_name: cleanFullName };
     }
 
     const { error } = await supabaseAuth.auth.signInWithOtp({
@@ -200,7 +209,7 @@ export const dispatchSupabaseEmailOtp = async ({
     });
 
     if (error) {
-      const mapped = mapSupabaseOtpSendError(error);
+      const mapped = mapSupabaseOtpSendError(error, mode);
       if (mapped.status === 429 && mapped.retryAfter) {
         emailCooldowns.set(email, now + mapped.retryAfter * 1000);
       }
