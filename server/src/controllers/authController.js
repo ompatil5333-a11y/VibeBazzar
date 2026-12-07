@@ -14,7 +14,8 @@ import {
   validateAndNormalizeEmail,
   checkOtpRateLimit,
   dispatchSupabaseEmailOtp,
-  verifySupabaseEmailOtp
+  verifySupabaseEmailOtp,
+  verifySupabaseLinkToken
 } from '../services/otpService.js';
 
 // In-memory fallback stores used ONLY when both PostgreSQL & Supabase REST are unreachable
@@ -410,6 +411,15 @@ export const sendEmailOtp = async (req, res) => {
       });
     }
 
+    const reqProto = String(req.headers?.['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+    const reqHost = String(req.headers?.['x-forwarded-host'] || req.headers?.host || '').split(',')[0].trim();
+    const originHeader = String(req.headers?.origin || '').trim();
+    const derivedOrigin = originHeader || (reqHost ? `${reqProto}://${reqHost}` : '');
+    const emailRedirectTo =
+      derivedOrigin && /^https?:\/\//i.test(derivedOrigin)
+        ? `${derivedOrigin.replace(/\/+$/, '')}/login`
+        : '';
+
     const result = await dispatchSupabaseEmailOtp({
       email: cleanEmail,
       mode: authFlow,
@@ -417,7 +427,8 @@ export const sendEmailOtp = async (req, res) => {
         typeof fullName === 'string' && fullName.trim()
           ? fullName.trim().slice(0, 120)
           : String(existingLookup.user?.full_name || '').trim().slice(0, 120),
-      allowCreateExistingUser: Boolean(existingLookup.user)
+      allowCreateExistingUser: Boolean(existingLookup.user),
+      emailRedirectTo
     });
 
     if (!result.ok) {
@@ -504,6 +515,59 @@ export const verifyEmailOtp = async (req, res) => {
       isNewUser: syncRes.isNewUser,
       message: syncRes.isNewUser
         ? 'Account created and email verified with Supabase!'
+        : 'Welcome back to VibeBazzar!',
+      token,
+      user: userPayload
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/auth/email-otp/callback (Handles Supabase Confirmation / Magic Link redirects)
+export const completeEmailLinkAuth = async (req, res) => {
+  try {
+    const { accessToken = '', tokenHash = '', type = 'email' } = req.body || {};
+    const linkRes = await verifySupabaseLinkToken({ accessToken, tokenHash, type });
+    if (!linkRes.ok) {
+      return res.status(linkRes.status || 401).json({
+        success: false,
+        code: linkRes.code,
+        message: linkRes.message,
+        error: linkRes.message
+      });
+    }
+
+    const cleanEmail = String(linkRes.supabaseUser?.email || '').trim().toLowerCase();
+    if (!cleanEmail || isAdminEmail(cleanEmail)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Admin accounts cannot authenticate via customer email link.'
+      });
+    }
+
+    const syncRes = await syncVerifiedCustomerProfile({
+      email: cleanEmail,
+      fullName: String(linkRes.supabaseUser?.user_metadata?.full_name || '').trim(),
+      supabaseUser: linkRes.supabaseUser
+    });
+
+    if (syncRes.blockedAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Admin accounts cannot authenticate via customer email link.'
+      });
+    }
+
+    const userPayload = syncRes.user;
+    const token = signAuthToken(userPayload);
+    setSessionCookie(res, token);
+
+    return res.status(200).json({
+      success: true,
+      isNewUser: syncRes.isNewUser,
+      message: syncRes.isNewUser
+        ? 'Account confirmed and signed in with Supabase!'
         : 'Welcome back to VibeBazzar!',
       token,
       user: userPayload

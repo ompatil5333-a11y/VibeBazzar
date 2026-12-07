@@ -7,6 +7,7 @@ import {
   updateProfile,
   sendEmailOtp,
   verifyEmailOtp,
+  completeEmailLinkAuth,
   logoutSession,
   getAddresses,
   addAddress,
@@ -19,6 +20,7 @@ const router = express.Router();
 // Supabase Email OTP Authentication Routes
 router.post('/email-otp/send', sendEmailOtp);
 router.post('/email-otp/verify', verifyEmailOtp);
+router.post('/email-otp/callback', completeEmailLinkAuth);
 router.post('/logout', logoutSession);
 
 // Preserved Password & Admin Authentication Routes

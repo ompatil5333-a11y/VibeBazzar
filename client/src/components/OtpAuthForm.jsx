@@ -452,7 +452,7 @@ export function OtpAuthForm({
           </div>
 
           <div className="vb-otp-meta-row">
-            <span className="vb-otp-expiry">Check spam/junk folder if needed</span>
+            <span className="vb-otp-expiry">Check spam/junk or confirmation link in email</span>
             {cooldown > 0 ? (
               <span className="vb-otp-cooldown">Resend OTP in {cooldown}s</span>
             ) : (

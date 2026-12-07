@@ -75,11 +75,54 @@ export const ShopProvider = ({ children }) => {
   const [activeProductId, setActiveProductId] = useState(initialRoute.productId);
   const [submittedSearchQuery, setSubmittedSearchQuery] = useState(initialRoute.query);
 
-  // Save initial protected deep-link redirect target cleanly if user landed as guest
+  // Save initial protected deep-link redirect target & process Supabase confirmation/magic link callbacks cleanly
   useEffect(() => {
     if (!user && !token && PROTECTED_PAGES.includes(initialRoute.page)) {
       setPendingAuthRedirect({ type: 'page', page: initialRoute.page });
       setAuthPromptMessage('Please login with your email to view your account.');
+    }
+
+    if (typeof window === 'undefined') return;
+    const rawHash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
+    const hashParams = new URLSearchParams(rawHash);
+    const searchParams = new URLSearchParams(window.location.search);
+
+    const accessToken = hashParams.get('access_token') || '';
+    const tokenHash = searchParams.get('token_hash') || hashParams.get('token_hash') || '';
+    const linkType = hashParams.get('type') || searchParams.get('type') || 'email';
+    const linkErr = hashParams.get('error_description') || searchParams.get('error_description') || '';
+
+    if (linkErr) {
+      window.history.replaceState(null, '', window.location.pathname || '/login');
+      setAuthPromptMessage(linkErr);
+      setActivePageState('login');
+      return;
+    }
+
+    if (accessToken || tokenHash) {
+      const cleanPath = window.location.pathname === '/login' ? '/login' : '/';
+      window.history.replaceState(null, '', cleanPath);
+      fetch('/api/auth/email-otp/callback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ accessToken, tokenHash, type: linkType })
+      })
+        .then(async (res) => ({ ok: res.ok, data: await res.json() }))
+        .then(({ ok, data }) => {
+          if (ok && data?.success && data?.user) {
+            loginUser(data.user, data.token);
+          } else {
+            setAuthPromptMessage(
+              data?.message || data?.error || 'Email verification link expired. Request a new OTP below.'
+            );
+            setActivePageState('login');
+          }
+        })
+        .catch(() => {
+          setAuthPromptMessage('Could not verify confirmation link. Please sign in with Email OTP.');
+          setActivePageState('login');
+        });
     }
   }, []);
 

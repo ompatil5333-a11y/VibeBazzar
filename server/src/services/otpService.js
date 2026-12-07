@@ -151,7 +151,8 @@ export const dispatchSupabaseEmailOtp = async ({
   email,
   mode = 'login',
   fullName = '',
-  allowCreateExistingUser = false
+  allowCreateExistingUser = false,
+  emailRedirectTo = ''
 }) => {
   const now = Date.now();
   const cooldownUntil = emailCooldowns.get(email) || 0;
@@ -201,6 +202,9 @@ export const dispatchSupabaseEmailOtp = async ({
     };
     if (shouldCreateUser && cleanFullName) {
       options.data = { full_name: cleanFullName };
+    }
+    if (emailRedirectTo && /^https?:\/\//i.test(emailRedirectTo)) {
+      options.emailRedirectTo = emailRedirectTo;
     }
 
     const { error } = await supabaseAuth.auth.signInWithOtp({
@@ -315,6 +319,81 @@ export const verifySupabaseEmailOtp = async ({ email, otp }) => {
       status: 503,
       code: 'NETWORK_ERROR',
       message: `Verification failed due to network error: ${networkErr.message}`
+    };
+  }
+};
+
+/**
+ * Verifies a Supabase confirmation / magic-link callback token (`accessToken` or `tokenHash`)
+ * directly against Supabase Auth so link-based signups/logins work securely without trusting client claims.
+ */
+export const verifySupabaseLinkToken = async ({ accessToken = '', tokenHash = '', type = 'email' }) => {
+  const cleanAccess = String(accessToken || '').trim();
+  const cleanHash = String(tokenHash || '').trim();
+  const cleanType = ['signup', 'magiclink', 'email', 'recovery', 'invite'].includes(String(type || '').toLowerCase())
+    ? String(type).toLowerCase()
+    : 'email';
+
+  if (!cleanAccess && !cleanHash) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'MISSING_CALLBACK_TOKEN',
+      message: 'Verification link token is missing or invalid.'
+    };
+  }
+
+  if (isTestRuntime() && testEmailOtpHandlers?.verifyLink) {
+    return testEmailOtpHandlers.verifyLink({
+      accessToken: cleanAccess,
+      tokenHash: cleanHash,
+      type: cleanType
+    });
+  }
+
+  const supabaseAuth = createSupabaseAuthClient();
+  if (!supabaseAuth) {
+    return {
+      ok: false,
+      status: 503,
+      code: 'SUPABASE_NOT_CONFIGURED',
+      message: 'Supabase URL and Anon Key environment variables are not configured on the server.'
+    };
+  }
+
+  try {
+    if (cleanAccess) {
+      const { data, error } = await supabaseAuth.auth.getUser(cleanAccess);
+      if (error || !data?.user?.email) {
+        return {
+          ok: false,
+          status: 401,
+          code: 'INVALID_LINK_SESSION',
+          message: error?.message || 'Verification link has expired or is invalid. Please request a fresh OTP.'
+        };
+      }
+      return { ok: true, supabaseUser: data.user, provider: 'supabase' };
+    }
+
+    const { data, error } = await supabaseAuth.auth.verifyOtp({
+      token_hash: cleanHash,
+      type: cleanType
+    });
+    if (error || !data?.user?.email) {
+      return {
+        ok: false,
+        status: 401,
+        code: 'INVALID_LINK_TOKEN',
+        message: error?.message || 'Verification link has expired or is invalid. Please request a fresh OTP.'
+      };
+    }
+    return { ok: true, supabaseUser: data.user, provider: 'supabase' };
+  } catch (networkErr) {
+    return {
+      ok: false,
+      status: 503,
+      code: 'NETWORK_ERROR',
+      message: `Could not verify link with Supabase Auth: ${networkErr.message}`
     };
   }
 };

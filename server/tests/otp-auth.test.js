@@ -60,6 +60,24 @@ before(async () => {
           user_metadata: { full_name: record.fullName }
         }
       };
+    },
+    verifyLink: async ({ accessToken, tokenHash }) => {
+      if (accessToken === 'valid_sb_access' || tokenHash === 'valid_sb_hash') {
+        return {
+          ok: true,
+          supabaseUser: {
+            id: crypto.randomUUID(),
+            email: testEmail,
+            user_metadata: { full_name: 'Riya Kulkarni' }
+          }
+        };
+      }
+      return {
+        ok: false,
+        status: 401,
+        code: 'INVALID_LINK_TOKEN',
+        message: 'Verification link has expired or is invalid.'
+      };
     }
   });
 
@@ -289,5 +307,33 @@ describe('VibeBazzar Supabase Email OTP Authentication & Session Suite', () => {
     });
     assert.equal(adminRes.status, 200);
     assert.equal((await adminRes.json()).user.role, 'admin');
+  });
+
+  test('6. Confirmation / Magic Link callback endpoint signs in verified user cleanly and rejects bad tokens', async () => {
+    const missing = await fetch(`${baseUrl}/api/auth/email-otp/callback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    assert.equal(missing.status, 400);
+
+    const invalid = await fetch(`${baseUrl}/api/auth/email-otp/callback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accessToken: 'bad_token' })
+    });
+    assert.equal(invalid.status, 401);
+
+    const valid = await fetch(`${baseUrl}/api/auth/email-otp/callback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accessToken: 'valid_sb_access', type: 'signup' })
+    });
+    assert.equal(valid.status, 200);
+    const validJson = await valid.json();
+    assert.equal(validJson.success, true);
+    assert.equal(validJson.user.email, testEmail);
+    assert.ok(validJson.token);
+    assert.ok(valid.headers.get('set-cookie')?.includes('vb_session='));
   });
 });
