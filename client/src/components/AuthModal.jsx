@@ -1,6 +1,6 @@
 import React from 'react';
 import { useShop } from '../context/ShopContext';
-import { OtpAuthForm } from './OtpAuthForm';
+import { AuthForm } from './AuthForm';
 import { X } from 'lucide-react';
 
 export const AuthModal = () => {
@@ -13,7 +13,7 @@ export const AuthModal = () => {
       className="vb-auth-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Customer Mobile OTP Authentication"
+      aria-label="Customer Login and Signup"
       onClick={() => setIsAuthModalOpen(false)}
     >
       <div className="vb-auth-modal-wrap" onClick={(e) => e.stopPropagation()}>
@@ -26,7 +26,7 @@ export const AuthModal = () => {
           <X size={18} />
         </button>
 
-        <OtpAuthForm
+        <AuthForm
           compact
           onSuccess={() => setIsAuthModalOpen(false)}
         />

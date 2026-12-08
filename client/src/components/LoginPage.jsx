@@ -1,6 +1,6 @@
 import React from 'react';
 import { useShop } from '../context/ShopContext';
-import { OtpAuthForm } from './OtpAuthForm';
+import { AuthForm } from './AuthForm';
 import { ArrowLeft } from 'lucide-react';
 
 export const LoginPage = () => {
@@ -17,7 +17,7 @@ export const LoginPage = () => {
           <ArrowLeft size={15} /> Back to VibeBazzar Storefront
         </button>
 
-        <OtpAuthForm />
+        <AuthForm />
       </div>
     </section>
   );

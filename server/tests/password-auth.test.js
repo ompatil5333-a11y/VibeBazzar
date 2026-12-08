@@ -1,0 +1,288 @@
+import test, { describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'crypto';
+import app from '../src/app.js';
+import { pool } from '../src/config/db.js';
+import {
+  setSupabaseAuthHandlersForTests,
+  resetAuthRateLimitsForTests
+} from '../src/services/supabaseAuthService.js';
+import { resetAuthFallbackForTests } from '../src/controllers/authController.js';
+
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret_for_password_auth_suite';
+process.env.ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'phase1admin';
+process.env.ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'phase1admin@vibebazzar.com';
+process.env.ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Phase1SecureAdmin#99';
+
+let server;
+let baseUrl;
+const testEmail = `neha.patil.${Date.now()}.${crypto.randomInt(100, 999)}@example.com`;
+const supabaseMockStore = new Map(); // email -> { id, fullName, password, confirmed }
+
+before(async () => {
+  setSupabaseAuthHandlersForTests({
+    signUp: async ({ fullName, email, password }) => {
+      if (supabaseMockStore.has(email)) {
+        return {
+          ok: false,
+          status: 409,
+          code: 'DUPLICATE_EMAIL',
+          message: 'An account with this email address already exists. Please log in instead.'
+        };
+      }
+      const id = crypto.randomUUID();
+      const userObj = { id, email, password, fullName, confirmed: true };
+      supabaseMockStore.set(email, userObj);
+      return {
+        ok: true,
+        requiresEmailConfirmation: false,
+        supabaseSession: { access_token: `sb_sess_${id}` },
+        supabaseUser: {
+          id,
+          email,
+          email_confirmed_at: new Date().toISOString(),
+          user_metadata: { full_name: fullName }
+        }
+      };
+    },
+    signIn: async ({ email, password }) => {
+      const record = supabaseMockStore.get(email);
+      if (!record || record.password !== password) {
+        return {
+          ok: false,
+          status: 401,
+          code: 'INVALID_CREDENTIALS',
+          message: 'Invalid email address or password. Please check your credentials and try again.'
+        };
+      }
+      return {
+        ok: true,
+        supabaseSession: { access_token: `sb_sess_${record.id}` },
+        supabaseUser: {
+          id: record.id,
+          email,
+          email_confirmed_at: new Date().toISOString(),
+          user_metadata: { full_name: record.fullName }
+        }
+      };
+    },
+    forgotPassword: async ({ email }) => ({ ok: true, email }),
+    resetPassword: async ({ accessToken, newPassword }) => {
+      if (accessToken !== 'valid_recovery_token') {
+        return { ok: false, status: 401, code: 'INVALID_LINK_SESSION', message: 'Recovery link expired.' };
+      }
+      const record = supabaseMockStore.get(testEmail);
+      if (record) record.password = newPassword;
+      return {
+        ok: true,
+        supabaseUser: { id: record?.id || crypto.randomUUID(), email: testEmail }
+      };
+    },
+    verifyCallback: async ({ accessToken }) => {
+      if (accessToken !== 'valid_signup_cb') {
+        return { ok: false, status: 401, code: 'INVALID_LINK_SESSION', message: 'Verification link expired.' };
+      }
+      const record = supabaseMockStore.get(testEmail);
+      return {
+        ok: true,
+        supabaseUser: {
+          id: record?.id || crypto.randomUUID(),
+          email: testEmail,
+          user_metadata: { full_name: record?.fullName || 'Neha Patil' }
+        }
+      };
+    }
+  });
+
+  resetAuthRateLimitsForTests();
+  resetAuthFallbackForTests();
+
+  await new Promise((resolve) => {
+    server = app.listen(0, () => {
+      baseUrl = `http://127.0.0.1:${server.address().port}`;
+      resolve();
+    });
+  });
+});
+
+after(async () => {
+  setSupabaseAuthHandlersForTests(null);
+  try {
+    await pool.query('DELETE FROM users WHERE LOWER(email) = LOWER($1)', [testEmail]);
+  } catch {}
+  await new Promise((resolve) => server.close(resolve));
+  await pool.end();
+});
+
+describe('VibeBazzar Supabase Email & Password Authentication Suite', () => {
+  let activeToken = '';
+  let createdUserId = null;
+
+  test('1. Legacy OTP endpoints are completely disabled & signup validates inputs cleanly', async () => {
+    const oldOtp1 = await fetch(`${baseUrl}/api/auth/email-otp/send`, { method: 'POST' });
+    const oldOtp2 = await fetch(`${baseUrl}/api/auth/otp/send`, { method: 'POST' });
+    assert.equal(oldOtp1.status, 404);
+    assert.equal(oldOtp2.status, 404);
+
+    const shortName = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fullName: 'A', email: testEmail, password: 'Password123', confirmPassword: 'Password123' })
+    });
+    assert.equal(shortName.status, 400);
+
+    const badEmail = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fullName: 'Neha Patil', email: 'not-email', password: 'Password123', confirmPassword: 'Password123' })
+    });
+    assert.equal(badEmail.status, 400);
+
+    const mismatchPwd = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fullName: 'Neha Patil', email: testEmail, password: 'Password123', confirmPassword: 'OtherPassword' })
+    });
+    assert.equal(mismatchPwd.status, 400);
+
+    const adminSignup = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fullName: 'Admin Try', email: process.env.ADMIN_EMAIL, password: 'Password123', confirmPassword: 'Password123' })
+    });
+    assert.equal(adminSignup.status, 403);
+  });
+
+  test('2. Signup creates user profile & prevents duplicate registration cleanly', async () => {
+    const res = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Neha Patil',
+        email: testEmail,
+        password: 'VibePassword#2026',
+        confirmPassword: 'VibePassword#2026'
+      })
+    });
+    assert.equal(res.status, 201);
+    const json = await res.json();
+    assert.equal(json.success, true);
+    assert.equal(json.user.email, testEmail);
+    assert.equal(json.user.fullName, 'Neha Patil');
+    assert.equal(json.user.role, 'customer');
+    assert.ok(json.token);
+    activeToken = json.token;
+    createdUserId = json.user.id;
+
+    // Duplicate registration rejected
+    const dup = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Duplicate User',
+        email: testEmail,
+        password: 'VibePassword#2026',
+        confirmPassword: 'VibePassword#2026'
+      })
+    });
+    assert.equal(dup.status, 409);
+  });
+
+  test('3. Sign in rejects wrong password, honors Remember Me cookie persistence & authenticates valid users', async () => {
+    const bad = await fetch(`${baseUrl}/api/auth/signin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: testEmail, password: 'WrongPassword!' })
+    });
+    assert.equal(bad.status, 401);
+
+    // Remember Me = false -> session cookie without Max-Age/Expires
+    const sessionLogin = await fetch(`${baseUrl}/api/auth/signin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: testEmail, password: 'VibePassword#2026', rememberMe: false })
+    });
+    assert.equal(sessionLogin.status, 200);
+    const sCookie = sessionLogin.headers.get('set-cookie') || '';
+    assert.ok(sCookie.includes('vb_session='));
+    assert.equal(/max-age=/i.test(sCookie), false, 'Session cookie should omit Max-Age when Remember Me is unchecked');
+
+    // Remember Me = true -> persistent 30d cookie
+    const persistLogin = await fetch(`${baseUrl}/api/auth/signin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: testEmail, password: 'VibePassword#2026', rememberMe: true })
+    });
+    assert.equal(persistLogin.status, 200);
+    const pJson = await persistLogin.json();
+    assert.equal(pJson.user.id, createdUserId);
+    const pCookie = persistLogin.headers.get('set-cookie') || '';
+    assert.match(pCookie, /max-age=/i);
+    activeToken = pJson.token;
+  });
+
+  test('4. Forgot password & Reset password flows work cleanly and reject mismatched/expired requests', async () => {
+    const forgot = await fetch(`${baseUrl}/api/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: testEmail })
+    });
+    assert.equal(forgot.status, 200);
+
+    const badReset = await fetch(`${baseUrl}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accessToken: 'expired', password: 'NewPassword#99', confirmPassword: 'NewPassword#99' })
+    });
+    assert.equal(badReset.status, 401);
+
+    const goodReset = await fetch(`${baseUrl}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accessToken: 'valid_recovery_token', password: 'NewPassword#99', confirmPassword: 'NewPassword#99' })
+    });
+    assert.equal(goodReset.status, 200);
+
+    const reloginNewPwd = await fetch(`${baseUrl}/api/auth/signin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: testEmail, password: 'NewPassword#99', rememberMe: true })
+    });
+    assert.equal(reloginNewPwd.status, 200);
+    activeToken = (await reloginNewPwd.json()).token;
+  });
+
+  test('5. Protected routes, Confirmation callback, Logout revocation & Admin login compatibility work', async () => {
+    assert.equal((await fetch(`${baseUrl}/api/auth/me`)).status, 401);
+    const me = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${activeToken}` }
+    });
+    assert.equal(me.status, 200);
+
+    const cb = await fetch(`${baseUrl}/api/auth/callback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accessToken: 'valid_signup_cb', type: 'signup' })
+    });
+    assert.equal(cb.status, 200);
+
+    const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${activeToken}` }
+    });
+    assert.equal(logoutRes.status, 200);
+
+    assert.equal(
+      (await fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${activeToken}` } })).status,
+      401
+    );
+
+    const adminRes = await fetch(`${baseUrl}/api/auth/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ loginId: process.env.ADMIN_USERNAME, password: process.env.ADMIN_PASSWORD })
+    });
+    assert.equal(adminRes.status, 200);
+    assert.equal((await adminRes.json()).user.role, 'admin');
+  });
+});

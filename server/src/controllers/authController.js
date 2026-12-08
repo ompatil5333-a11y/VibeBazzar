@@ -12,11 +12,14 @@ import {
 import { isDbConnectionError } from '../services/catalogService.js';
 import {
   validateAndNormalizeEmail,
-  checkOtpRateLimit,
-  dispatchSupabaseEmailOtp,
-  verifySupabaseEmailOtp,
-  verifySupabaseLinkToken
-} from '../services/otpService.js';
+  validatePasswordStrength,
+  checkAuthRateLimit,
+  supabaseSignUpWithEmail,
+  supabaseSignInWithPassword,
+  supabaseRequestPasswordReset,
+  supabaseVerifySessionCallback,
+  supabaseCompletePasswordReset
+} from '../services/supabaseAuthService.js';
 
 // In-memory fallback stores used ONLY when both PostgreSQL & Supabase REST are unreachable
 let fallbackUsers = [];
@@ -32,7 +35,7 @@ export const resetAuthFallbackForTests = () => {
   fallbackAddrSeq = 5000;
 };
 
-const signAuthToken = (user) => {
+const signAuthToken = (user, rememberMe = true) => {
   const role = (user.role || 'customer').toLowerCase();
   const jti = crypto.randomUUID();
   return jwt.sign(
@@ -45,19 +48,22 @@ const signAuthToken = (user) => {
       jti
     },
     getJwtSecret(),
-    { expiresIn: '7d' }
+    { expiresIn: rememberMe ? '30d' : '1d' }
   );
 };
 
-const setSessionCookie = (res, token) => {
+const setSessionCookie = (res, token, rememberMe = true) => {
   const isProd = process.env.NODE_ENV === 'production';
-  res.cookie(SESSION_COOKIE_NAME, token, {
+  const cookieOpts = {
     httpOnly: true,
     sameSite: 'lax',
     secure: isProd,
-    path: '/',
-    maxAge: 7 * 24 * 60 * 60 * 1000
-  });
+    path: '/'
+  };
+  if (rememberMe) {
+    cookieOpts.maxAge = 30 * 24 * 60 * 60 * 1000;
+  }
+  res.cookie(SESSION_COOKIE_NAME, token, cookieOpts);
 };
 
 const clearSessionCookie = (res) => {
@@ -171,7 +177,7 @@ const lookupUserByEmail = async (cleanEmail) => {
 
 /**
  * Automatically creates or updates customer user row in Supabase PostgreSQL (`public.users` + optional `public.profiles`)
- * after real Supabase Email OTP verification succeeds.
+ * after Supabase Email & Password authentication or confirmation succeeds.
  */
 const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser }) => {
   const cleanEmail = email.trim().toLowerCase();
@@ -354,168 +360,126 @@ const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser }) =>
   return { user: formatted, isNewUser };
 };
 
+const deriveRequestOrigin = (req) => {
+  const reqProto = String(req.headers?.['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  const reqHost = String(req.headers?.['x-forwarded-host'] || req.headers?.host || '').split(',')[0].trim();
+  const originHeader = String(req.headers?.origin || '').trim();
+  const derived = originHeader || (reqHost ? `${reqProto}://${reqHost}` : '');
+  return derived && /^https?:\/\//i.test(derived) ? `${derived.replace(/\/+$/, '')}/` : '';
+};
+
 // =========================================================================
-// SUPABASE EMAIL OTP AUTHENTICATION ENDPOINTS
+// SUPABASE EMAIL + PASSWORD AUTHENTICATION ENDPOINTS
 // =========================================================================
 
-// POST /api/auth/email-otp/send
-export const sendEmailOtp = async (req, res) => {
+// POST /api/auth/signup
+export const signUpCustomer = async (req, res) => {
   try {
-    const { email: rawEmail, mode = 'login', fullName = '' } = req.body || {};
-    const authFlow = mode === 'signup' ? 'signup' : 'login';
+    const { fullName = '', email: rawEmail, password = '', confirmPassword } = req.body || {};
 
     const ip = getClientIp(req);
-    const ipLimit = checkOtpRateLimit(`email_otp_ip:${ip}`, 15);
+    const ipLimit = checkAuthRateLimit(`signup_ip:${ip}`, 15);
     if (!ipLimit.allowed) {
       return res.status(429).json({
         success: false,
         retryAfter: ipLimit.retryAfter,
-        message: `Too many OTP requests. Please wait ${ipLimit.retryAfter} seconds.`
+        message: `Too many signup attempts. Please wait ${ipLimit.retryAfter} seconds.`
       });
     }
 
-    const emailCheck = validateAndNormalizeEmail(rawEmail);
-    if (!emailCheck.valid) {
-      return res.status(400).json({ success: false, message: emailCheck.message });
-    }
-
-    const cleanEmail = emailCheck.email;
-
-    if (isAdminEmail(cleanEmail)) {
-      return res.status(403).json({
-        success: false,
-        message: 'Staff/Admin accounts must sign in through the Admin Studio portal.'
-      });
-    }
-
-    if (authFlow === 'signup' && (!fullName || typeof fullName !== 'string' || fullName.trim().length < 2)) {
+    const cleanName = typeof fullName === 'string' ? fullName.trim() : '';
+    if (cleanName.length < 2) {
       return res.status(400).json({
         success: false,
         message: 'Please enter your Full Name (at least 2 characters).'
       });
     }
 
-    const existingLookup = await lookupUserByEmail(cleanEmail);
-    if (existingLookup.user && (existingLookup.user.role || '').toLowerCase() === 'admin') {
-      return res.status(403).json({
-        success: false,
-        message: 'Admin accounts cannot authenticate via customer OTP.'
-      });
-    }
-
-    if (authFlow === 'signup' && existingLookup.user) {
-      return res.status(409).json({
-        success: false,
-        code: 'DUPLICATE_EMAIL',
-        message: 'An account with this email already exists. Please use Login instead.'
-      });
-    }
-
-    const reqProto = String(req.headers?.['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
-    const reqHost = String(req.headers?.['x-forwarded-host'] || req.headers?.host || '').split(',')[0].trim();
-    const originHeader = String(req.headers?.origin || '').trim();
-    const derivedOrigin = originHeader || (reqHost ? `${reqProto}://${reqHost}` : '');
-    const emailRedirectTo =
-      derivedOrigin && /^https?:\/\//i.test(derivedOrigin)
-        ? `${derivedOrigin.replace(/\/+$/, '')}/`
-        : '';
-
-    const result = await dispatchSupabaseEmailOtp({
-      email: cleanEmail,
-      mode: authFlow,
-      fullName:
-        typeof fullName === 'string' && fullName.trim()
-          ? fullName.trim().slice(0, 120)
-          : String(existingLookup.user?.full_name || '').trim().slice(0, 120),
-      allowCreateExistingUser: Boolean(existingLookup.user),
-      emailRedirectTo
-    });
-
-    if (!result.ok) {
-      return res.status(result.status || 400).json({
-        success: false,
-        code: result.code,
-        retryAfter: result.retryAfter,
-        retryAfterSeconds: result.retryAfter,
-        message: result.message,
-        error: result.message
-      });
-    }
-
-    return res.json({
-      success: true,
-      message: `Verification OTP sent to ${emailCheck.maskedEmail}`,
-      email: cleanEmail,
-      maskedEmail: emailCheck.maskedEmail,
-      provider: result.provider,
-      resendCooldownSeconds: result.resendCooldownSeconds
-    });
-  } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
-  }
-};
-
-// POST /api/auth/email-otp/verify
-export const verifyEmailOtp = async (req, res) => {
-  try {
-    const { email: rawEmail, otp, mode = 'login', fullName = '' } = req.body || {};
-
-    const ip = getClientIp(req);
-    const ipLimit = checkOtpRateLimit(`email_verify_ip:${ip}`, 25);
-    if (!ipLimit.allowed) {
-      return res.status(429).json({
-        success: false,
-        retryAfter: ipLimit.retryAfter,
-        message: `Too many verification attempts. Wait ${ipLimit.retryAfter} seconds.`
-      });
-    }
-
     const emailCheck = validateAndNormalizeEmail(rawEmail);
     if (!emailCheck.valid) {
       return res.status(400).json({ success: false, message: emailCheck.message });
     }
-
     const cleanEmail = emailCheck.email;
+
     if (isAdminEmail(cleanEmail)) {
       return res.status(403).json({
         success: false,
-        message: 'Admin accounts cannot authenticate via customer OTP.'
+        message: 'Staff/Admin accounts cannot be registered via customer signup.'
       });
     }
 
-    const verifyRes = await verifySupabaseEmailOtp({ email: cleanEmail, otp });
-    if (!verifyRes.ok) {
-      return res.status(verifyRes.status || 401).json({
+    const pwdCheck = validatePasswordStrength(password);
+    if (!pwdCheck.valid) {
+      return res.status(400).json({ success: false, message: pwdCheck.message });
+    }
+
+    if (confirmPassword !== undefined && password !== confirmPassword) {
+      return res.status(400).json({
         success: false,
-        code: verifyRes.code,
-        message: verifyRes.message,
-        error: verifyRes.message
+        message: 'Password and Confirm Password do not match.'
+      });
+    }
+
+    const existingLookup = await lookupUserByEmail(cleanEmail);
+    if (existingLookup.user) {
+      return res.status(409).json({
+        success: false,
+        code: 'DUPLICATE_EMAIL',
+        message: 'An account with this email address already exists. Please log in instead.'
+      });
+    }
+
+    const emailRedirectTo = deriveRequestOrigin(req);
+    const signupRes = await supabaseSignUpWithEmail({
+      fullName: cleanName.slice(0, 120),
+      email: cleanEmail,
+      password,
+      emailRedirectTo
+    });
+
+    if (!signupRes.ok) {
+      return res.status(signupRes.status || 400).json({
+        success: false,
+        code: signupRes.code,
+        retryAfter: signupRes.retryAfter,
+        message: signupRes.message
       });
     }
 
     const syncRes = await syncVerifiedCustomerProfile({
       email: cleanEmail,
-      fullName: typeof fullName === 'string' ? fullName.trim().slice(0, 255) : '',
-      supabaseUser: verifyRes.supabaseUser
+      fullName: cleanName.slice(0, 255),
+      supabaseUser: signupRes.supabaseUser
     });
 
     if (syncRes.blockedAdmin) {
       return res.status(403).json({
         success: false,
-        message: 'Admin accounts cannot authenticate via customer OTP.'
+        message: 'Admin accounts cannot authenticate via customer portal.'
       });
     }
 
-    const userPayload = syncRes.user;
-    const token = signAuthToken(userPayload);
-    setSessionCookie(res, token);
+    const userPayload = {
+      ...syncRes.user,
+      emailVerified: Boolean(signupRes.supabaseSession || signupRes.supabaseUser?.email_confirmed_at)
+    };
 
-    return res.status(syncRes.isNewUser && mode === 'signup' ? 201 : 200).json({
+    if (signupRes.requiresEmailConfirmation) {
+      return res.status(201).json({
+        success: true,
+        requiresEmailConfirmation: true,
+        message: `Account created! Please check ${cleanEmail} and click the verification link to activate your account, then log in.`,
+        user: userPayload
+      });
+    }
+
+    const token = signAuthToken(userPayload, true);
+    setSessionCookie(res, token, true);
+
+    return res.status(201).json({
       success: true,
-      isNewUser: syncRes.isNewUser,
-      message: syncRes.isNewUser
-        ? 'Account created and email verified with Supabase!'
-        : 'Welcome back to VibeBazzar!',
+      requiresEmailConfirmation: false,
+      message: 'Account created successfully! Welcome to VibeBazzar.',
       token,
       user: userPayload
     });
@@ -524,51 +488,215 @@ export const verifyEmailOtp = async (req, res) => {
   }
 };
 
-// POST /api/auth/email-otp/callback (Handles Supabase Confirmation / Magic Link redirects)
-export const completeEmailLinkAuth = async (req, res) => {
+// POST /api/auth/signin
+export const signInCustomer = async (req, res) => {
   try {
-    const { accessToken = '', tokenHash = '', type = 'email' } = req.body || {};
-    const linkRes = await verifySupabaseLinkToken({ accessToken, tokenHash, type });
-    if (!linkRes.ok) {
-      return res.status(linkRes.status || 401).json({
+    const { email: rawEmail, password = '', rememberMe = true } = req.body || {};
+
+    const ip = getClientIp(req);
+    const ipLimit = checkAuthRateLimit(`signin_ip:${ip}`, 25);
+    if (!ipLimit.allowed) {
+      return res.status(429).json({
         success: false,
-        code: linkRes.code,
-        message: linkRes.message,
-        error: linkRes.message
+        retryAfter: ipLimit.retryAfter,
+        message: `Too many login attempts. Please wait ${ipLimit.retryAfter} seconds.`
       });
     }
 
-    const cleanEmail = String(linkRes.supabaseUser?.email || '').trim().toLowerCase();
-    if (!cleanEmail || isAdminEmail(cleanEmail)) {
+    const emailCheck = validateAndNormalizeEmail(rawEmail);
+    if (!emailCheck.valid) {
+      return res.status(400).json({ success: false, message: emailCheck.message });
+    }
+    const cleanEmail = emailCheck.email;
+
+    if (!password || typeof password !== 'string') {
+      return res.status(400).json({ success: false, message: 'Password is required.' });
+    }
+
+    if (isAdminEmail(cleanEmail)) {
       return res.status(403).json({
         success: false,
-        message: 'Admin accounts cannot authenticate via customer email link.'
+        message: 'Staff/Admin accounts must sign in through the Admin Studio portal.'
+      });
+    }
+
+    const authRes = await supabaseSignInWithPassword({ email: cleanEmail, password });
+    if (!authRes.ok) {
+      return res.status(authRes.status || 401).json({
+        success: false,
+        code: authRes.code,
+        retryAfter: authRes.retryAfter,
+        message: authRes.message
       });
     }
 
     const syncRes = await syncVerifiedCustomerProfile({
       email: cleanEmail,
-      fullName: String(linkRes.supabaseUser?.user_metadata?.full_name || '').trim(),
-      supabaseUser: linkRes.supabaseUser
+      fullName: String(authRes.supabaseUser?.user_metadata?.full_name || '').trim(),
+      supabaseUser: authRes.supabaseUser
     });
 
     if (syncRes.blockedAdmin) {
       return res.status(403).json({
         success: false,
-        message: 'Admin accounts cannot authenticate via customer email link.'
+        message: 'Admin accounts cannot authenticate via customer login.'
+      });
+    }
+
+    const persistSession = Boolean(rememberMe);
+    const userPayload = syncRes.user;
+    const token = signAuthToken(userPayload, persistSession);
+    setSessionCookie(res, token, persistSession);
+
+    return res.status(200).json({
+      success: true,
+      rememberMe: persistSession,
+      message: 'Logged in successfully! Welcome back to VibeBazzar.',
+      token,
+      user: userPayload
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/auth/forgot-password
+export const forgotPassword = async (req, res) => {
+  try {
+    const { email: rawEmail } = req.body || {};
+
+    const ip = getClientIp(req);
+    const ipLimit = checkAuthRateLimit(`forgot_ip:${ip}`, 10);
+    if (!ipLimit.allowed) {
+      return res.status(429).json({
+        success: false,
+        retryAfter: ipLimit.retryAfter,
+        message: `Too many password reset requests. Please wait ${ipLimit.retryAfter} seconds.`
+      });
+    }
+
+    const emailCheck = validateAndNormalizeEmail(rawEmail);
+    if (!emailCheck.valid) {
+      return res.status(400).json({ success: false, message: emailCheck.message });
+    }
+    const cleanEmail = emailCheck.email;
+
+    if (isAdminEmail(cleanEmail)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Admin passwords are managed separately via server credentials.'
+      });
+    }
+
+    const redirectTo = deriveRequestOrigin(req);
+    const resetRes = await supabaseRequestPasswordReset({ email: cleanEmail, redirectTo });
+    if (!resetRes.ok) {
+      return res.status(resetRes.status || 400).json({
+        success: false,
+        code: resetRes.code,
+        retryAfter: resetRes.retryAfter,
+        message: resetRes.message
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Password reset instructions have been sent to ${cleanEmail} if an account exists.`
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/auth/reset-password
+export const resetPassword = async (req, res) => {
+  try {
+    const { accessToken = '', tokenHash = '', password = '', confirmPassword } = req.body || {};
+
+    const pwdCheck = validatePasswordStrength(password);
+    if (!pwdCheck.valid) {
+      return res.status(400).json({ success: false, message: pwdCheck.message });
+    }
+    if (confirmPassword !== undefined && password !== confirmPassword) {
+      return res.status(400).json({ success: false, message: 'Passwords do not match.' });
+    }
+
+    const updateRes = await supabaseCompletePasswordReset({
+      accessToken,
+      tokenHash,
+      newPassword: password
+    });
+
+    if (!updateRes.ok) {
+      return res.status(updateRes.status || 401).json({
+        success: false,
+        code: updateRes.code,
+        message: updateRes.message
+      });
+    }
+
+    // Keep public.users password_hash in sync if DB is reachable
+    const cleanEmail = String(updateRes.supabaseUser?.email || '').trim().toLowerCase();
+    if (cleanEmail) {
+      try {
+        const nextHash = await bcrypt.hash(password, 10);
+        await pool.query('UPDATE users SET password_hash = $1 WHERE LOWER(email) = $2', [nextHash, cleanEmail]);
+      } catch {
+        // Ignore if PG unreachable
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Your password has been reset successfully. Please log in with your new password.'
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/auth/callback (Handles email confirmation links cleanly)
+export const completeSessionCallback = async (req, res) => {
+  try {
+    const { accessToken = '', tokenHash = '', type = 'signup' } = req.body || {};
+    const cbRes = await supabaseVerifySessionCallback({ accessToken, tokenHash, type });
+    if (!cbRes.ok) {
+      return res.status(cbRes.status || 401).json({
+        success: false,
+        code: cbRes.code,
+        message: cbRes.message
+      });
+    }
+
+    const cleanEmail = String(cbRes.supabaseUser?.email || '').trim().toLowerCase();
+    if (!cleanEmail || isAdminEmail(cleanEmail)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Admin accounts cannot authenticate via customer email links.'
+      });
+    }
+
+    const syncRes = await syncVerifiedCustomerProfile({
+      email: cleanEmail,
+      fullName: String(cbRes.supabaseUser?.user_metadata?.full_name || '').trim(),
+      supabaseUser: cbRes.supabaseUser
+    });
+
+    if (syncRes.blockedAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Admin accounts cannot authenticate via customer email links.'
       });
     }
 
     const userPayload = syncRes.user;
-    const token = signAuthToken(userPayload);
-    setSessionCookie(res, token);
+    const token = signAuthToken(userPayload, true);
+    setSessionCookie(res, token, true);
 
     return res.status(200).json({
       success: true,
       isNewUser: syncRes.isNewUser,
-      message: syncRes.isNewUser
-        ? 'Account confirmed and signed in with Supabase!'
-        : 'Welcome back to VibeBazzar!',
+      message: 'Email confirmed and signed in cleanly!',
       token,
       user: userPayload
     });

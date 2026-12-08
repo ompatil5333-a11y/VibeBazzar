@@ -41,7 +41,7 @@ export const isSupabaseConnected = () => isConfigured;
 
 /**
  * Stateless public-key Supabase Auth client created strictly with SUPABASE_URL + SUPABASE_ANON_KEY
- * for per-request user Email OTP send/verify without leaking Service Role privileges.
+ * for per-request user signUp / signInWithPassword / resetPasswordForEmail without exposing Service Role privileges.
  */
 export const createSupabaseAuthClient = () => {
   const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
@@ -54,7 +54,7 @@ export const createSupabaseAuthClient = () => {
   });
 };
 
-export const isSupabaseEmailAuthConfigured = () => {
+export const isSupabasePasswordAuthConfigured = () => {
   const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
   const anonKey = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '').trim();
   return Boolean(url && anonKey && !url.includes('your-project-id'));

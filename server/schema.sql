@@ -38,7 +38,7 @@ END $$;
 DROP INDEX IF EXISTS idx_users_phone_unique;
 CREATE INDEX IF NOT EXISTS idx_users_phone ON users (phone);
 
--- 1a. Supabase Profiles Table (Synced automatically on Email OTP signup/login & profile updates)
+-- 1a. Supabase Profiles Table (Synced automatically on signup/login & profile updates)
 CREATE TABLE IF NOT EXISTS profiles (
   id UUID PRIMARY KEY,
   user_id INT REFERENCES users(id) ON DELETE CASCADE,

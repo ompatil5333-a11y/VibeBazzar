@@ -1,13 +1,15 @@
 import express from 'express';
 import {
+  signUpCustomer,
+  signInCustomer,
+  forgotPassword,
+  resetPassword,
+  completeSessionCallback,
   register,
   login,
   adminLogin,
   getMe,
   updateProfile,
-  sendEmailOtp,
-  verifyEmailOtp,
-  completeEmailLinkAuth,
   logoutSession,
   getAddresses,
   addAddress,
@@ -17,13 +19,15 @@ import { verifyToken } from '../middlewares/authMiddleware.js';
 
 const router = express.Router();
 
-// Supabase Email OTP Authentication Routes
-router.post('/email-otp/send', sendEmailOtp);
-router.post('/email-otp/verify', verifyEmailOtp);
-router.post('/email-otp/callback', completeEmailLinkAuth);
+// Supabase Email + Password Authentication Routes
+router.post('/signup', signUpCustomer);
+router.post('/signin', signInCustomer);
+router.post('/forgot-password', forgotPassword);
+router.post('/reset-password', resetPassword);
+router.post('/callback', completeSessionCallback);
 router.post('/logout', logoutSession);
 
-// Preserved Password & Admin Authentication Routes
+// Compatibility Auth & Admin Routes
 router.post('/register', register);
 router.post('/login', login);
 router.post('/admin/login', adminLogin);

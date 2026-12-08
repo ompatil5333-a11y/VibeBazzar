@@ -4538,7 +4538,7 @@
 
 
 /* ==========================================================================
-   12. MOBILE NUMBER OTP AUTHENTICATION & CUSTOMER ACCOUNT HUB
+   12. SUPABASE EMAIL & PASSWORD AUTHENTICATION & CUSTOMER ACCOUNT HUB
    ========================================================================== */
 
 .vb-login-page-shell {
@@ -4739,8 +4739,7 @@
   pointer-events: none;
 }
 
-.vb-auth-input-wrap input,
-.vb-auth-phone-input-wrap input {
+.vb-auth-input-wrap input {
   width: 100%;
   height: 44px;
   padding: 0 14px 0 36px;
@@ -4754,30 +4753,78 @@
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.vb-auth-input-wrap input:focus,
-.vb-auth-phone-input-wrap input:focus {
+.vb-auth-password-wrap input {
+  padding-right: 42px;
+}
+
+.vb-auth-eye-btn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+.vb-auth-eye-btn:hover {
+  color: #0f172a;
+}
+
+.vb-auth-input-wrap input:focus {
   border-color: #f97316;
   box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.18);
 }
 
-.vb-auth-phone-group {
+.vb-auth-options-row {
   display: flex;
-  align-items: stretch;
-  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 2px 0 4px;
 }
 
-.vb-auth-country-prefix {
+.vb-remember-label {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  padding: 0 12px;
-  border-radius: 12px;
-  border: 1.5px solid #cbd5e1;
-  background: #f8fafc;
-  color: #0f172a;
-  font-size: 14px;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--vb-navy-dark);
+  cursor: pointer;
+}
+
+[data-theme="dark"] .vb-remember-label {
+  color: #e2e8f0;
+}
+
+.vb-remember-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #f97316;
+  cursor: pointer;
+}
+
+.vb-forgot-btn {
+  width: auto;
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 13px;
   font-weight: 700;
-  white-space: nowrap;
+  color: #ea580c;
+  cursor: pointer;
+}
+
+.vb-forgot-btn:hover {
+  text-decoration: underline;
 }
 
 .vb-auth-primary-btn {
@@ -4828,90 +4875,6 @@
   font-weight: 800;
   cursor: pointer;
   text-decoration: underline;
-}
-
-.vb-otp-target-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 12px;
-  border-radius: 10px;
-  background: #f1f5f9;
-  font-size: 12.5px;
-  color: #1e293b;
-}
-
-.vb-otp-change-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: none;
-  border: none;
-  color: #ea580c;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.vb-otp-boxes-label {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--vb-navy-dark);
-}
-
-.vb-otp-boxes {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.vb-otp-box {
-  height: 50px;
-  border-radius: 12px;
-  border: 1.5px solid #cbd5e1;
-  background: #ffffff;
-  color: #131921;
-  text-align: center;
-  font-size: 20px;
-  font-weight: 800;
-  outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.vb-otp-box:focus,
-.vb-otp-box.has-value {
-  border-color: #f97316;
-  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.16);
-}
-
-.vb-otp-meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-}
-
-.vb-otp-expiry {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--vb-text-muted);
-}
-
-.vb-otp-cooldown {
-  color: #64748b;
-  font-weight: 600;
-}
-
-.vb-otp-resend-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  background: none;
-  border: none;
-  color: #ea580c;
-  font-weight: 800;
-  cursor: pointer;
 }
 
 .vb-auth-footer-note {
@@ -5306,9 +5269,5 @@
 @media (max-width: 480px) {
   .vb-auth-card {
     padding: 22px 16px;
-  }
-  .vb-otp-box {
-    height: 44px;
-    font-size: 18px;
   }
 }

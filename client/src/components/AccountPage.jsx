@@ -495,8 +495,8 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                   <div className="vb-notif-row">
                     <ShieldCheck size={18} color="#16a34a" />
                     <div>
-                      <strong>Email OTP Security Active</strong>
-                      <p>Your account {user.email || user.username} is protected with Supabase Email OTP authentication.</p>
+                      <strong>Supabase Account Security Active</strong>
+                      <p>Your account {user.email || user.username} is protected with Supabase Email &amp; Password authentication.</p>
                     </div>
                   </div>
                   <div className="vb-notif-row">

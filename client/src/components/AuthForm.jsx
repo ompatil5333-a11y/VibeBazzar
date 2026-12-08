@@ -1,0 +1,654 @@
+import React, { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  Mail,
+  ShieldCheck,
+  User,
+} from 'lucide-react';
+import { useShop } from '../context/ShopContext';
+
+const API_URL = import.meta.env.VITE_API_URL || '';
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+export function AuthForm({
+  embedded = false,
+  compact = false,
+  promptMessage,
+  onSuccess,
+  onAdminRedirect,
+}) {
+  const {
+    authMode,
+    setAuthMode,
+    recoverySession,
+    setRecoverySession,
+    loginUser,
+    authPromptMessage,
+    setActivePage,
+  } = useShop();
+
+  const effectivePromptMessage =
+    promptMessage !== undefined ? promptMessage : authPromptMessage;
+  const handleAdminRedirect = onAdminRedirect || (() => setActivePage('admin'));
+
+  const mode = ['login', 'register', 'forgot', 'reset'].includes(authMode)
+    ? authMode
+    : 'login';
+
+  const [fullName, setFullName] = useState('');
+  const [emailInput, setEmailInput] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
+
+  useEffect(() => {
+    setShowPassword(false);
+    setShowConfirmPassword(false);
+  }, [mode]);
+
+  const switchMode = (nextMode, { preserveInfo = false } = {}) => {
+    setAuthMode(nextMode);
+    setError('');
+    if (!preserveInfo) {
+      setInfoMessage('');
+    }
+    setPassword('');
+    setConfirmPassword('');
+  };
+
+  const normalizeEmail = (val) => String(val || '').trim().toLowerCase();
+
+  const handleLoginSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setInfoMessage('');
+
+    const email = normalizeEmail(emailInput);
+    if (!EMAIL_REGEX.test(email)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (!password) {
+      setError('Please enter your password.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_URL}/api/auth/signin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ email, password, rememberMe }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        setError(data.message || data.error || 'Login failed. Please check your credentials.');
+        return;
+      }
+
+      await loginUser(data.user, data.token, rememberMe);
+      if (onSuccess) onSuccess(data.user);
+    } catch {
+      setError('Unable to reach server. Please check your internet connection.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSignupSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setInfoMessage('');
+
+    const trimmedName = fullName.trim();
+    const email = normalizeEmail(emailInput);
+
+    if (trimmedName.length < 2) {
+      setError('Please enter your Full Name (at least 2 characters).');
+      return;
+    }
+    if (!EMAIL_REGEX.test(email)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters long.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Password and Confirm Password do not match.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_URL}/api/auth/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          fullName: trimmedName,
+          email,
+          password,
+          confirmPassword,
+        }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        setError(data.message || data.error || 'Could not create account. Please try again.');
+        return;
+      }
+
+      if (data.requiresEmailConfirmation || !data.token) {
+        setInfoMessage(
+          data.message ||
+            `Account created! Please check ${email} and click the verification link before logging in.`
+        );
+        switchMode('login', { preserveInfo: true });
+        return;
+      }
+
+      await loginUser(data.user, data.token, true);
+      if (onSuccess) onSuccess(data.user);
+    } catch {
+      setError('Network error while creating your account. Please retry.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleForgotSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setInfoMessage('');
+
+    const email = normalizeEmail(emailInput);
+    if (!EMAIL_REGEX.test(email)) {
+      setError('Please enter the email address associated with your account.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_URL}/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ email }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        setError(data.message || data.error || 'Unable to send password reset email.');
+        return;
+      }
+
+      setInfoMessage(
+        data.message ||
+          `If an account exists for ${email}, a password reset link has been sent to your inbox.`
+      );
+    } catch {
+      setError('Network error while sending reset link. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResetSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setInfoMessage('');
+
+    if (password.length < 6) {
+      setError('New password must be at least 6 characters long.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('New password and Confirm Password do not match.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_URL}/api/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          accessToken: recoverySession?.accessToken || '',
+          tokenHash: recoverySession?.tokenHash || '',
+          password,
+          confirmPassword,
+        }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        setError(data.message || data.error || 'Password reset failed or link expired.');
+        return;
+      }
+
+      setRecoverySession(null);
+      setInfoMessage(
+        data.message || 'Password updated successfully! Please login with your new password.'
+      );
+      switchMode('login', { preserveInfo: true });
+    } catch {
+      setError('Network error while resetting password. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const titleByMode = {
+    login: 'Welcome Back!',
+    register: 'Create Your Account',
+    forgot: 'Forgot Password',
+    reset: 'Set New Password',
+  };
+
+  const subtitleByMode = {
+    login: 'Login with your email and password to shop on VibeBazzar.',
+    register: 'Sign up for fast checkout, saved addresses, and order tracking.',
+    forgot: "Enter your email address and we'll send you a reset link.",
+    reset: 'Enter your new password below to regain access to your account.',
+  };
+
+  return (
+    <div
+      className={`vb-auth-card ${embedded ? 'vb-auth-card--embedded' : ''} ${
+        compact ? 'vb-auth-card--compact' : ''
+      }`}
+    >
+      <div className="vb-auth-header">
+        <img
+          src="/assets/images/logo/vibe-3d-logo.jpg"
+          alt="VibeBazzar"
+          className="vb-auth-logo"
+        />
+        <div className="vb-auth-kicker">
+          <ShieldCheck size={14} />
+          <span>VibeBazzar Secure Account</span>
+        </div>
+        <h2 className="vb-auth-title">{titleByMode[mode]}</h2>
+        <p className="vb-auth-subtitle">{subtitleByMode[mode]}</p>
+      </div>
+
+      {effectivePromptMessage && mode === 'login' && (
+        <div className="vb-auth-alert vb-auth-alert--info" role="status">
+          <ShieldCheck size={16} />
+          <span>{effectivePromptMessage}</span>
+        </div>
+      )}
+
+      {error && (
+        <div className="vb-auth-alert vb-auth-alert--error" role="alert">
+          <AlertCircle size={16} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {infoMessage && !error && (
+        <div className="vb-auth-alert vb-auth-alert--success" role="status">
+          <CheckCircle2 size={16} />
+          <span>{infoMessage}</span>
+        </div>
+      )}
+
+      {mode === 'login' && (
+        <form onSubmit={handleLoginSubmit} className="vb-auth-form" noValidate>
+          <div className="vb-auth-field">
+            <label htmlFor="vb-auth-email">Email Address</label>
+            <div className="vb-auth-input-wrap">
+              <Mail size={16} className="vb-auth-input-icon" />
+              <input
+                id="vb-auth-email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="vb-auth-field">
+            <label htmlFor="vb-auth-password">Password</label>
+            <div className="vb-auth-input-wrap vb-auth-password-wrap">
+              <Lock size={16} className="vb-auth-input-icon" />
+              <input
+                id="vb-auth-password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+              <button
+                type="button"
+                className="vb-auth-eye-btn"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+          </div>
+
+          <div className="vb-auth-options-row">
+            <label className="vb-remember-label" htmlFor="vb-auth-remember">
+              <input
+                id="vb-auth-remember"
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+              />
+              <span>Remember Me</span>
+            </label>
+
+            <button
+              type="button"
+              className="vb-forgot-btn"
+              onClick={() => switchMode('forgot')}
+            >
+              Forgot Password?
+            </button>
+          </div>
+
+          <button type="submit" className="vb-auth-primary-btn" disabled={loading}>
+            {loading ? (
+              <>
+                <Loader2 size={17} className="animate-spin" />
+                <span>Logging in...</span>
+              </>
+            ) : (
+              <>
+                <span>Login</span>
+                <ArrowRight size={17} />
+              </>
+            )}
+          </button>
+
+          <div className="vb-auth-switch-row">
+            <p>
+              New to VibeBazzar?{' '}
+              <button type="button" onClick={() => switchMode('register')}>
+                Create New Account
+              </button>
+            </p>
+          </div>
+        </form>
+      )}
+
+      {mode === 'register' && (
+        <form onSubmit={handleSignupSubmit} className="vb-auth-form" noValidate>
+          <div className="vb-auth-field">
+            <label htmlFor="vb-auth-fullname">Full Name</label>
+            <div className="vb-auth-input-wrap">
+              <User size={16} className="vb-auth-input-icon" />
+              <input
+                id="vb-auth-fullname"
+                type="text"
+                autoComplete="name"
+                placeholder="Enter your full name"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="vb-auth-field">
+            <label htmlFor="vb-auth-email">Email Address</label>
+            <div className="vb-auth-input-wrap">
+              <Mail size={16} className="vb-auth-input-icon" />
+              <input
+                id="vb-auth-email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="vb-auth-field">
+            <label htmlFor="vb-auth-password">Password</label>
+            <div className="vb-auth-input-wrap vb-auth-password-wrap">
+              <Lock size={16} className="vb-auth-input-icon" />
+              <input
+                id="vb-auth-password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                placeholder="Minimum 6 characters"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+              <button
+                type="button"
+                className="vb-auth-eye-btn"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+          </div>
+
+          <div className="vb-auth-field">
+            <label htmlFor="vb-auth-confirm-password">Confirm Password</label>
+            <div className="vb-auth-input-wrap vb-auth-password-wrap">
+              <Lock size={16} className="vb-auth-input-icon" />
+              <input
+                id="vb-auth-confirm-password"
+                type={showConfirmPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                placeholder="Re-enter your password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                required
+              />
+              <button
+                type="button"
+                className="vb-auth-eye-btn"
+                onClick={() => setShowConfirmPassword((prev) => !prev)}
+                aria-label={
+                  showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'
+                }
+              >
+                {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" className="vb-auth-primary-btn" disabled={loading}>
+            {loading ? (
+              <>
+                <Loader2 size={17} className="animate-spin" />
+                <span>Creating Account...</span>
+              </>
+            ) : (
+              <>
+                <span>Create Account</span>
+                <ArrowRight size={17} />
+              </>
+            )}
+          </button>
+
+          <div className="vb-auth-switch-row">
+            <p>
+              Already have an account?{' '}
+              <button type="button" onClick={() => switchMode('login')}>
+                Login
+              </button>
+            </p>
+          </div>
+        </form>
+      )}
+
+      {mode === 'forgot' && (
+        <form onSubmit={handleForgotSubmit} className="vb-auth-form" noValidate>
+          <div className="vb-auth-field">
+            <label htmlFor="vb-auth-email">Email Address</label>
+            <div className="vb-auth-input-wrap">
+              <Mail size={16} className="vb-auth-input-icon" />
+              <input
+                id="vb-auth-email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <button type="submit" className="vb-auth-primary-btn" disabled={loading}>
+            {loading ? (
+              <>
+                <Loader2 size={17} className="animate-spin" />
+                <span>Sending Reset Link...</span>
+              </>
+            ) : (
+              <>
+                <span>Send Reset Link</span>
+                <ArrowRight size={17} />
+              </>
+            )}
+          </button>
+
+          <div className="vb-auth-switch-row">
+            <p>
+              <button type="button" onClick={() => switchMode('login')}>
+                <ArrowLeft size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                Back to Login
+              </button>
+            </p>
+          </div>
+        </form>
+      )}
+
+      {mode === 'reset' && (
+        <form onSubmit={handleResetSubmit} className="vb-auth-form" noValidate>
+          <div className="vb-auth-field">
+            <label htmlFor="vb-auth-password">New Password</label>
+            <div className="vb-auth-input-wrap vb-auth-password-wrap">
+              <Lock size={16} className="vb-auth-input-icon" />
+              <input
+                id="vb-auth-password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                placeholder="Minimum 6 characters"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+              <button
+                type="button"
+                className="vb-auth-eye-btn"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+          </div>
+
+          <div className="vb-auth-field">
+            <label htmlFor="vb-auth-confirm-password">Confirm New Password</label>
+            <div className="vb-auth-input-wrap vb-auth-password-wrap">
+              <Lock size={16} className="vb-auth-input-icon" />
+              <input
+                id="vb-auth-confirm-password"
+                type={showConfirmPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                placeholder="Re-enter new password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                required
+              />
+              <button
+                type="button"
+                className="vb-auth-eye-btn"
+                onClick={() => setShowConfirmPassword((prev) => !prev)}
+                aria-label={
+                  showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'
+                }
+              >
+                {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" className="vb-auth-primary-btn" disabled={loading}>
+            {loading ? (
+              <>
+                <Loader2 size={17} className="animate-spin" />
+                <span>Updating Password...</span>
+              </>
+            ) : (
+              <>
+                <span>Update Password</span>
+                <ArrowRight size={17} />
+              </>
+            )}
+          </button>
+
+          <div className="vb-auth-switch-row">
+            <p>
+              <button
+                type="button"
+                onClick={() => {
+                  setRecoverySession(null);
+                  switchMode('login');
+                }}
+              >
+                Back to Login
+              </button>
+            </p>
+          </div>
+        </form>
+      )}
+
+      <div className="vb-auth-footer-note">
+        <span>Secured by Supabase Authentication</span>
+        {handleAdminRedirect && (
+          <button
+            type="button"
+            className="vb-auth-admin-link"
+            onClick={handleAdminRedirect}
+          >
+            Store Admin Login →
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default AuthForm;

@@ -2,27 +2,30 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 
 const ShopContext = createContext();
 
+const readStoredItem = (key) => {
+  try {
+    return localStorage.getItem(key) || sessionStorage.getItem(key) || null;
+  } catch {
+    return null;
+  }
+};
+
 export const ShopProvider = ({ children }) => {
   // 1. Auth & JWT State
   const [user, setUser] = useState(() => {
     try {
-      const saved = localStorage.getItem('vibe_user');
+      const saved = readStoredItem('vibe_user');
       return saved ? JSON.parse(saved) : null;
     } catch {
       return null;
     }
   });
 
-  const [token, setToken] = useState(() => {
-    try {
-      return localStorage.getItem('vibe_token') || null;
-    } catch {
-      return null;
-    }
-  });
+  const [token, setToken] = useState(() => readStoredItem('vibe_token'));
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
+  const [authMode, setAuthMode] = useState('login'); // 'login' | 'register' | 'forgot' | 'reset'
+  const [recoverySession, setRecoverySession] = useState(null);
   const [pendingAuthRedirect, setPendingAuthRedirect] = useState(null);
   const [authPromptMessage, setAuthPromptMessage] = useState('');
 
@@ -75,11 +78,11 @@ export const ShopProvider = ({ children }) => {
   const [activeProductId, setActiveProductId] = useState(initialRoute.productId);
   const [submittedSearchQuery, setSubmittedSearchQuery] = useState(initialRoute.query);
 
-  // Save initial protected deep-link redirect target & process Supabase confirmation/magic link callbacks cleanly
+  // Save initial protected deep-link redirect target & handle Supabase email confirmation / password recovery callbacks
   useEffect(() => {
     if (!user && !token && PROTECTED_PAGES.includes(initialRoute.page)) {
       setPendingAuthRedirect({ type: 'page', page: initialRoute.page });
-      setAuthPromptMessage('Please login with your email to view your account.');
+      setAuthPromptMessage('Please login with your email and password to view your account.');
     }
 
     if (typeof window === 'undefined') return;
@@ -89,20 +92,28 @@ export const ShopProvider = ({ children }) => {
 
     const accessToken = hashParams.get('access_token') || '';
     const tokenHash = searchParams.get('token_hash') || hashParams.get('token_hash') || '';
-    const linkType = hashParams.get('type') || searchParams.get('type') || 'email';
+    const linkType = String(hashParams.get('type') || searchParams.get('type') || 'signup').toLowerCase();
     const linkErr = hashParams.get('error_description') || searchParams.get('error_description') || '';
 
     if (linkErr) {
-      window.history.replaceState(null, '', window.location.pathname || '/login');
+      window.history.replaceState(null, '', '/login');
       setAuthPromptMessage(linkErr);
       setActivePageState('login');
       return;
     }
 
     if (accessToken || tokenHash) {
-      const cleanPath = window.location.pathname === '/login' ? '/login' : '/';
-      window.history.replaceState(null, '', cleanPath);
-      fetch('/api/auth/email-otp/callback', {
+      window.history.replaceState(null, '', '/login');
+
+      if (linkType === 'recovery') {
+        setRecoverySession({ accessToken, tokenHash, type: 'recovery' });
+        setAuthMode('reset');
+        setAuthPromptMessage('');
+        setActivePageState('login');
+        return;
+      }
+
+      fetch('/api/auth/callback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -111,16 +122,16 @@ export const ShopProvider = ({ children }) => {
         .then(async (res) => ({ ok: res.ok, data: await res.json() }))
         .then(({ ok, data }) => {
           if (ok && data?.success && data?.user) {
-            loginUser(data.user, data.token);
+            loginUser(data.user, data.token, true);
           } else {
             setAuthPromptMessage(
-              data?.message || data?.error || 'Email verification link expired. Request a new OTP below.'
+              data?.message || data?.error || 'Email verification link has expired. Please login or sign up again.'
             );
             setActivePageState('login');
           }
         })
         .catch(() => {
-          setAuthPromptMessage('Could not verify confirmation link. Please sign in with Email OTP.');
+          setAuthPromptMessage('Could not verify confirmation link. Please sign in below.');
           setActivePageState('login');
         });
     }
@@ -255,19 +266,31 @@ export const ShopProvider = ({ children }) => {
   const updateCurrentUser = (nextUser) => {
     setUser(nextUser);
     try {
-      localStorage.setItem('vibe_user', JSON.stringify(nextUser));
+      if (sessionStorage.getItem('vibe_user') && !localStorage.getItem('vibe_user')) {
+        sessionStorage.setItem('vibe_user', JSON.stringify(nextUser));
+      } else {
+        localStorage.setItem('vibe_user', JSON.stringify(nextUser));
+      }
     } catch {}
   };
 
-  const loginUser = async (userData, userToken) => {
+  const loginUser = async (userData, userToken, rememberMe = true) => {
     setUser(userData);
     setToken(userToken);
-    localStorage.setItem('vibe_user', JSON.stringify(userData));
-    if (userToken) {
-      localStorage.setItem('vibe_token', userToken);
-    }
+    try {
+      localStorage.removeItem('vibe_user');
+      localStorage.removeItem('vibe_token');
+      sessionStorage.removeItem('vibe_user');
+      sessionStorage.removeItem('vibe_token');
+      const targetStorage = rememberMe ? localStorage : sessionStorage;
+      targetStorage.setItem('vibe_user', JSON.stringify(userData));
+      if (userToken) {
+        targetStorage.setItem('vibe_token', userToken);
+      }
+    } catch {}
     setIsAuthModalOpen(false);
     setAuthPromptMessage('');
+    setRecoverySession(null);
 
     const guestCartSnapshot = [...cart];
 
@@ -348,6 +371,10 @@ export const ShopProvider = ({ children }) => {
     setIsCheckoutOpen(false);
     localStorage.removeItem('vibe_user');
     localStorage.removeItem('vibe_token');
+    try {
+      sessionStorage.removeItem('vibe_user');
+      sessionStorage.removeItem('vibe_token');
+    } catch {}
 
     if (redirectHome && PROTECTED_PAGES.includes(activePage)) {
       setActivePageState('home');
@@ -659,6 +686,8 @@ export const ShopProvider = ({ children }) => {
         setIsAuthModalOpen,
         authMode,
         setAuthMode,
+        recoverySession,
+        setRecoverySession,
         theme,
         toggleTheme,
         currency,
