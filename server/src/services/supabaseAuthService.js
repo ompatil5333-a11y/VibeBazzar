@@ -81,7 +81,7 @@ const mapSupabaseError = (error, fallbackMessage) => {
     return {
       status: 409,
       code: 'DUPLICATE_EMAIL',
-      message: 'An account with this email address already exists. Please log in instead.'
+      message: 'Email already registered. Please log in instead.'
     };
   }
 
@@ -97,7 +97,16 @@ const mapSupabaseError = (error, fallbackMessage) => {
     return {
       status: 403,
       code: 'EMAIL_NOT_CONFIRMED',
-      message: 'Please verify your email address using the confirmation link sent to your inbox before logging in.'
+      message:
+        'Email not confirmed yet. Click the verification link sent to your inbox, or turn OFF "Confirm email" under Supabase Dashboard -> Authentication -> Providers -> Email.'
+    };
+  }
+
+  if (msg.includes('unable to validate email') || msg.includes('invalid format') || code === 'validation_failed') {
+    return {
+      status: 400,
+      code: 'INVALID_EMAIL',
+      message: 'Please enter a valid email address.'
     };
   }
 
@@ -105,7 +114,7 @@ const mapSupabaseError = (error, fallbackMessage) => {
     return {
       status: 400,
       code: 'WEAK_PASSWORD',
-      message: error?.message || 'Password does not meet minimum security requirements (at least 6 characters).'
+      message: error?.message || 'Invalid password: must be at least 6 characters long.'
     };
   }
 
@@ -275,16 +284,16 @@ export const supabaseRequestPasswordReset = async ({ email, redirectTo = '' }) =
 };
 
 /**
- * Verifies a Supabase callback token (`accessToken` or `tokenHash`) for signup confirmation or recovery links.
+ * Verifies a Supabase callback token (`accessToken` or PKCE `code`) for signup confirmation or recovery links.
  */
-export const supabaseVerifySessionCallback = async ({ accessToken = '', tokenHash = '', type = 'signup' }) => {
+export const supabaseVerifySessionCallback = async ({ accessToken = '', code = '', type = 'signup' }) => {
   const cleanAccess = String(accessToken || '').trim();
-  const cleanHash = String(tokenHash || '').trim();
+  const cleanCode = String(code || '').trim();
   const cleanType = ['signup', 'recovery', 'email', 'magiclink', 'invite'].includes(String(type || '').toLowerCase())
     ? String(type).toLowerCase()
     : 'signup';
 
-  if (!cleanAccess && !cleanHash) {
+  if (!cleanAccess && !cleanCode) {
     return {
       ok: false,
       status: 400,
@@ -296,7 +305,7 @@ export const supabaseVerifySessionCallback = async ({ accessToken = '', tokenHas
   if (isTestRuntime() && testHandlers?.verifyCallback) {
     return testHandlers.verifyCallback({
       accessToken: cleanAccess,
-      tokenHash: cleanHash,
+      code: cleanCode,
       type: cleanType
     });
   }
@@ -325,15 +334,12 @@ export const supabaseVerifySessionCallback = async ({ accessToken = '', tokenHas
       return { ok: true, supabaseUser: data.user, linkType: cleanType };
     }
 
-    const { data, error } = await supabaseAuth.auth.verifyOtp({
-      token_hash: cleanHash,
-      type: cleanType
-    });
+    const { data, error } = await supabaseAuth.auth.exchangeCodeForSession(cleanCode);
     if (error || !data?.user?.email) {
       return {
         ok: false,
         status: 401,
-        code: 'INVALID_LINK_TOKEN',
+        code: 'INVALID_LINK_CODE',
         message: error?.message || 'Verification link has expired or is invalid.'
       };
     }
@@ -354,11 +360,11 @@ export const supabaseVerifySessionCallback = async ({ accessToken = '', tokenHas
 };
 
 /**
- * Completes a Supabase password reset flow using the verified recovery token (`accessToken` or `tokenHash`).
+ * Completes a Supabase password reset flow using the verified recovery token (`accessToken` or PKCE `code`).
  */
 export const supabaseCompletePasswordReset = async ({
   accessToken = '',
-  tokenHash = '',
+  code = '',
   newPassword
 }) => {
   const pwdCheck = validatePasswordStrength(newPassword);
@@ -367,12 +373,12 @@ export const supabaseCompletePasswordReset = async ({
   }
 
   if (isTestRuntime() && testHandlers?.resetPassword) {
-    return testHandlers.resetPassword({ accessToken, tokenHash, newPassword });
+    return testHandlers.resetPassword({ accessToken, code, newPassword });
   }
 
   const verified = await supabaseVerifySessionCallback({
     accessToken,
-    tokenHash,
+    code,
     type: 'recovery'
   });
   if (!verified.ok) {

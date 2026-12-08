@@ -446,6 +446,20 @@ export const signUpCustomer = async (req, res) => {
       });
     }
 
+    if (signupRes.requiresEmailConfirmation) {
+      return res.status(201).json({
+        success: true,
+        requiresEmailConfirmation: true,
+        message: `Account created for ${cleanEmail}! Because 'Confirm email' is enabled in your Supabase Auth settings, click the verification link in your inbox (or disable Confirm email in Supabase Dashboard -> Authentication -> Providers -> Email) before logging in.`,
+        user: {
+          email: cleanEmail,
+          fullName: cleanName.slice(0, 255),
+          emailVerified: false,
+          role: 'customer'
+        }
+      });
+    }
+
     const syncRes = await syncVerifiedCustomerProfile({
       email: cleanEmail,
       fullName: cleanName.slice(0, 255),
@@ -461,17 +475,8 @@ export const signUpCustomer = async (req, res) => {
 
     const userPayload = {
       ...syncRes.user,
-      emailVerified: Boolean(signupRes.supabaseSession || signupRes.supabaseUser?.email_confirmed_at)
+      emailVerified: true
     };
-
-    if (signupRes.requiresEmailConfirmation) {
-      return res.status(201).json({
-        success: true,
-        requiresEmailConfirmation: true,
-        message: `Account created! Please check ${cleanEmail} and click the verification link to activate your account, then log in.`,
-        user: userPayload
-      });
-    }
 
     const token = signAuthToken(userPayload, true);
     setSessionCookie(res, token, true);
@@ -611,7 +616,7 @@ export const forgotPassword = async (req, res) => {
 // POST /api/auth/reset-password
 export const resetPassword = async (req, res) => {
   try {
-    const { accessToken = '', tokenHash = '', password = '', confirmPassword } = req.body || {};
+    const { accessToken = '', code = '', password = '', confirmPassword } = req.body || {};
 
     const pwdCheck = validatePasswordStrength(password);
     if (!pwdCheck.valid) {
@@ -623,7 +628,7 @@ export const resetPassword = async (req, res) => {
 
     const updateRes = await supabaseCompletePasswordReset({
       accessToken,
-      tokenHash,
+      code,
       newPassword: password
     });
 
@@ -658,8 +663,8 @@ export const resetPassword = async (req, res) => {
 // POST /api/auth/callback (Handles email confirmation links cleanly)
 export const completeSessionCallback = async (req, res) => {
   try {
-    const { accessToken = '', tokenHash = '', type = 'signup' } = req.body || {};
-    const cbRes = await supabaseVerifySessionCallback({ accessToken, tokenHash, type });
+    const { accessToken = '', code = '', type = 'signup' } = req.body || {};
+    const cbRes = await supabaseVerifySessionCallback({ accessToken, code, type });
     if (!cbRes.ok) {
       return res.status(cbRes.status || 401).json({
         success: false,

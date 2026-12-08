@@ -232,7 +232,7 @@ export function AuthForm({
         credentials: 'include',
         body: JSON.stringify({
           accessToken: recoverySession?.accessToken || '',
-          tokenHash: recoverySession?.tokenHash || '',
+          code: recoverySession?.code || '',
           password,
           confirmPassword,
         }),

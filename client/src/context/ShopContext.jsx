@@ -91,7 +91,7 @@ export const ShopProvider = ({ children }) => {
     const searchParams = new URLSearchParams(window.location.search);
 
     const accessToken = hashParams.get('access_token') || '';
-    const tokenHash = searchParams.get('token_hash') || hashParams.get('token_hash') || '';
+    const authCode = searchParams.get('code') || '';
     const linkType = String(hashParams.get('type') || searchParams.get('type') || 'signup').toLowerCase();
     const linkErr = hashParams.get('error_description') || searchParams.get('error_description') || '';
 
@@ -102,11 +102,11 @@ export const ShopProvider = ({ children }) => {
       return;
     }
 
-    if (accessToken || tokenHash) {
+    if (accessToken || authCode) {
       window.history.replaceState(null, '', '/login');
 
       if (linkType === 'recovery') {
-        setRecoverySession({ accessToken, tokenHash, type: 'recovery' });
+        setRecoverySession({ accessToken, code: authCode, type: 'recovery' });
         setAuthMode('reset');
         setAuthPromptMessage('');
         setActivePageState('login');
@@ -117,7 +117,7 @@ export const ShopProvider = ({ children }) => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ accessToken, tokenHash, type: linkType })
+        body: JSON.stringify({ accessToken, code: authCode, type: linkType })
       })
         .then(async (res) => ({ ok: res.ok, data: await res.json() }))
         .then(({ ok, data }) => {
