@@ -21,15 +21,15 @@ import {
 } from 'lucide-react';
 
 const SECOND_NAV_ITEMS = [
-  { label: 'Mobiles', slug: 'mobiles' },
+  { label: 'Kids Wear', slug: 'kids-wear' },
   { label: 'Electronics', slug: 'electronics' },
-  { label: 'Fashion', slug: 'fashion' },
+  { label: "Women's Fashion", slug: 'womens-fashion' },
+  { label: "Men's Fashion", slug: 'mens-fashion' },
+  { label: 'Footwear', slug: 'footwear' },
   { label: 'Home & Kitchen', slug: 'home-kitchen' },
-  { label: 'Beauty', slug: 'beauty' },
-  { label: 'Grocery', slug: 'grocery' },
-  { label: 'Appliances', slug: 'appliances' },
-  { label: 'Sports', slug: 'sports' },
-  { label: 'Accessories', slug: 'accessories' }
+  { label: 'Beauty & Personal Care', slug: 'beauty-personal-care' },
+  { label: 'Grocery & Gourmet', slug: 'grocery-gourmet' },
+  { label: 'Bags & Accessories', slug: 'bags-accessories' }
 ];
 
 export const Header = () => {

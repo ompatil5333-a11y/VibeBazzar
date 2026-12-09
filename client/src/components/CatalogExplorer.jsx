@@ -22,7 +22,7 @@ const SORT_OPTIONS = [
   { value: 'discount', label: 'Discount' }
 ];
 
-const SUGGESTED_SEARCHES = ['iPhone', 'Samsung', 'Nike', 'Laptop', 'Headphones', 'Smartwatch', 'Prestige', 'LG'];
+const SUGGESTED_SEARCHES = ['Sony', 'Puma', 'Prestige', 'Shirt', 'Cooker', 'Serum', 'Watch', 'Coffee'];
 
 export const CatalogExplorer = ({
   mode = 'category', // 'category' | 'search'
@@ -77,7 +77,7 @@ export const CatalogExplorer = ({
     if (inStockOnly) params.set('availability', 'in_stock');
     params.set('sort', sortBy);
     params.set('page', String(page));
-    params.set('limit', '12');
+    params.set('limit', '24');
 
     setLoading(true);
     fetch(`/api/products?${params.toString()}`)
@@ -475,19 +475,36 @@ export const CatalogExplorer = ({
                     </button>
 
                     <div className="vb-page-numbers">
-                      {[...Array(totalPages)].map((_, idx) => {
-                        const pageNum = idx + 1;
-                        return (
-                          <button
-                            key={pageNum}
-                            type="button"
-                            className={`vb-page-num ${page === pageNum ? 'active' : ''}`}
-                            onClick={() => setPage(pageNum)}
-                          >
-                            {pageNum}
-                          </button>
+                      {(() => {
+                        const pages = [];
+                        if (totalPages <= 7) {
+                          for (let i = 1; i <= totalPages; i++) pages.push(i);
+                        } else {
+                          pages.push(1);
+                          if (page > 3) pages.push('ellipsis-left');
+                          for (let i = Math.max(2, page - 1); i <= Math.min(totalPages - 1, page + 1); i++) {
+                            pages.push(i);
+                          }
+                          if (page < totalPages - 2) pages.push('ellipsis-right');
+                          pages.push(totalPages);
+                        }
+                        return pages.map((item) =>
+                          typeof item === 'number' ? (
+                            <button
+                              key={item}
+                              type="button"
+                              className={`vb-page-num ${page === item ? 'active' : ''}`}
+                              onClick={() => setPage(item)}
+                            >
+                              {item}
+                            </button>
+                          ) : (
+                            <span key={item} className="vb-page-ellipsis" aria-hidden="true" style={{ padding: '0 6px', color: 'var(--vb-text-muted)' }}>
+                              ...
+                            </span>
+                          )
                         );
-                      })}
+                      })()}
                     </div>
 
                     <button

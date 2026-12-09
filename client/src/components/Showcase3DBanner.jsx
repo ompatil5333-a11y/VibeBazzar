@@ -12,24 +12,12 @@ import {
   Play
 } from 'lucide-react';
 
-// Preferred featured database product IDs across Lifestyle, Footwear, Audio, Mobiles & Wearables
-const PREFERRED_SHOWCASE_IDS = [1, 8, 21, 16, 58, 24];
-
-// Clean transparent-background studio cutouts mapped strictly by existing product ID
-const TRANSPARENT_CUTOUT_MAP = {
-  1: '/assets/images/showcase-jacket.webp',
-  8: '/assets/images/showcase-running-shoe.webp',
-  16: '/assets/images/hero-tech-phone.webp',
-  21: '/assets/images/hero-tech-headphones.webp',
-  22: '/assets/images/hero-tech-speaker.webp',
-  24: '/assets/images/hero-tech-laptop.webp',
-  34: '/assets/images/showcase-sneakers.webp',
-  58: '/assets/images/hero-tech-watch.webp'
-};
+// Preferred featured catalog IDs from products_1000.json
+const PREFERRED_SHOWCASE_IDS = [4, 5, 12, 13, 19, 25];
 
 const getVariantConfig = (product) => {
   const cat = String(product?.category || '').toLowerCase();
-  if (cat === 'mens-clothing' || cat === 'womens-clothing' || cat === 'fashion') {
+  if (cat.includes('fashion') || cat.includes('kids wear')) {
     return { label: 'Select Size', options: ['S', 'M', 'L', 'XL'] };
   }
   if (cat === 'footwear') {
@@ -40,7 +28,7 @@ const getVariantConfig = (product) => {
   if (specCap) {
     return { label: 'Configuration', options: [String(specCap), specColor ? String(specColor) : 'Standard Edition'] };
   }
-  if (cat === 'mobiles' || cat === 'electronics' || cat === 'accessories') {
+  if (cat === 'electronics' || cat.includes('accessories')) {
     return { label: 'Finish', options: ['Midnight', 'Silver', 'Obsidian'] };
   }
   return null;
@@ -92,9 +80,8 @@ export const Showcase3DBanner = ({ products = [] }) => {
   const isLowStock = stockNum > 0 && stockNum < 15;
 
   const variantConfig = getVariantConfig(activeProduct);
-  const activeCutoutSrc =
-    TRANSPARENT_CUTOUT_MAP[activeProduct.id] || activeProduct.imageDefault;
-  const hasTransparentCutout = Boolean(TRANSPARENT_CUTOUT_MAP[activeProduct.id]);
+  const activeCutoutSrc = activeProduct.imageDefault || '/images/placeholder-product.svg';
+  const hasTransparentCutout = false;
 
   const handleSelectProduct = (idx) => {
     setActiveIndex(idx);
@@ -235,7 +222,7 @@ export const Showcase3DBanner = ({ products = [] }) => {
                     onError={(e) => {
                       if (!e.target.dataset.fallbackApplied) {
                         e.target.dataset.fallbackApplied = '1';
-                        e.target.src = activeProduct.imageDefault;
+                        e.target.src = '/images/placeholder-product.svg';
                       }
                     }}
                   />

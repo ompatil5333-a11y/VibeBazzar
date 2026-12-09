@@ -23,7 +23,7 @@ export const MarketplaceProductCard = ({
   if (!product) return null;
 
   const inWishlist = isInWishlist(product.id);
-  const imgSrc = hovered && product.imageHover ? product.imageHover : (product.imageDefault || '/images/products/fashion/mens-winter-bomber-jacket.webp');
+  const imgSrc = hovered && product.imageHover ? product.imageHover : (product.imageDefault || '/images/placeholder-product.svg');
 
   const hasDiscount = product.originalPrice && Number(product.originalPrice) > Number(product.price);
   const discountPct = product.discountPercent && product.discountPercent > 0
@@ -46,12 +46,12 @@ export const MarketplaceProductCard = ({
         <img
           src={imgSrc}
           alt={product.title}
-          loading={variant === 'deal' ? 'eager' : 'lazy'}
+          loading="lazy"
           decoding="async"
           onError={(e) => {
             if (!e.target.dataset.fallbackApplied) {
               e.target.dataset.fallbackApplied = '1';
-              e.target.src = '/images/products/fashion/mens-winter-bomber-jacket.webp';
+              e.target.src = '/images/placeholder-product.svg';
             }
           }}
         />
@@ -140,7 +140,7 @@ export const MarketplaceProductCard = ({
 
         <p className="vb-delivery-hint">
           {isOutOfStock ? (
-            <span style={{ color: '#dc2626', fontWeight: 600 }}>Out of stock</span>
+            <span style={{ color: '#dc2626', fontWeight: 600 }}>Out of Stock</span>
           ) : product.stock !== undefined && product.stock < 15 ? (
             <span style={{ color: '#d97706', fontWeight: 600 }}>Only {product.stock} left in stock</span>
           ) : (

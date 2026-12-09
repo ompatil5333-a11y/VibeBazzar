@@ -30,7 +30,14 @@ export const QuickViewModal = () => {
             <img
               src={quickViewProduct.imageDefault}
               alt={quickViewProduct.title}
+              loading="lazy"
               className="quickview-img"
+              onError={(e) => {
+                if (!e.target.dataset.fallbackApplied) {
+                  e.target.dataset.fallbackApplied = '1';
+                  e.target.src = '/images/placeholder-product.svg';
+                }
+              }}
             />
           </div>
 

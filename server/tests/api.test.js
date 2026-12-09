@@ -571,9 +571,9 @@ describe('Vibe Bazzar Phase 1 Security, Auth, Integrity & Payment Suite', () => 
     });
     assert.equal(delAgain.status, 404);
 
-    // Invalid product ID param
-    const invalidId = await fetch(`${baseUrl}/api/products/not-a-number`);
-    assert.equal(invalidId.status, 400);
+    // Unknown product slug returns 404 cleanly
+    const unknownSlug = await fetch(`${baseUrl}/api/products/not-a-number`);
+    assert.equal(unknownSlug.status, 404);
 
     // Non-existent product
     const notFound = await fetch(`${baseUrl}/api/products/9999999`);

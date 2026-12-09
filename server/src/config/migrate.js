@@ -17,7 +17,10 @@ export const seedCatalogData = async (dbClient = pool) => {
     `SELECT setval(pg_get_serial_sequence('categories', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM categories), 1), 1))`
   );
 
-  // 1. Upsert all 12 marketplace categories cleanly without PK conflicts
+  // 1. Replace stale categories and upsert all catalog categories cleanly
+  const validSlugs = categoriesData.map((c) => c.slug);
+  await dbClient.query('DELETE FROM categories WHERE NOT (slug = ANY($1::text[]))', [validSlugs]);
+
   for (const cat of categoriesData) {
     await dbClient.query(
       `INSERT INTO categories (name, slug, icon, item_count)
@@ -27,47 +30,16 @@ export const seedCatalogData = async (dbClient = pool) => {
     );
   }
 
-  // 2. Seed / enrich products 1..60 without deleting existing orders or custom admin products
-  for (const p of productsData) {
-    const costPrice = p.costPrice || Number((p.price * 0.6).toFixed(2));
-    await dbClient.query(
-      `INSERT INTO products (
-        id, title, brand, category, subcategory, badge, price, original_price,
-        discount_percent, cost_price, rating, rating_count, stock, sold, sku,
-        availability, image_default, image_hover, images, specifications, keywords,
-        is_new, is_trending, is_top_rated, is_deal_of_day, description
-      ) VALUES (
-        $1, $2, $3, $4, $5, $6, $7, $8,
-        $9, $10, $11, $12, $13, $14, $15,
-        $16, $17, $18, $19::jsonb, $20::jsonb, $21,
-        $22, $23, $24, $25, $26
-      )
-      ON CONFLICT (id) DO UPDATE SET
-        brand = COALESCE(NULLIF(products.brand, 'VibeBazzar'), EXCLUDED.brand),
-        category = CASE WHEN products.id <= 15 THEN EXCLUDED.category ELSE products.category END,
-        subcategory = COALESCE(NULLIF(products.subcategory, ''), EXCLUDED.subcategory),
-        discount_percent = CASE WHEN products.discount_percent = 0 THEN EXCLUDED.discount_percent ELSE products.discount_percent END,
-        sku = COALESCE(products.sku, EXCLUDED.sku),
-        availability = COALESCE(products.availability, EXCLUDED.availability),
-        image_default = CASE
-          WHEN products.image_default IS NULL OR products.image_default = '' OR products.image_default LIKE '/assets/images/%'
-          THEN EXCLUDED.image_default
-          ELSE products.image_default
-        END,
-        image_hover = CASE
-          WHEN products.image_hover IS NULL OR products.image_hover = '' OR products.image_hover LIKE '/assets/images/%'
-          THEN EXCLUDED.image_hover
-          ELSE products.image_hover
-        END,
-        images = CASE
-          WHEN products.images IS NULL OR products.images = '[]'::jsonb OR products.images::text LIKE '%/assets/images/%'
-          THEN EXCLUDED.images
-          ELSE products.images
-        END,
-        specifications = CASE WHEN products.specifications IS NULL OR products.specifications = '{}'::jsonb THEN EXCLUDED.specifications ELSE products.specifications END,
-        keywords = COALESCE(NULLIF(products.keywords, ''), EXCLUDED.keywords)`,
-      [
-        p.id, p.title, p.brand, p.category, p.subcategory || '', p.badge || '',
+  // 2. Batch upsert products 1..1000 from products_1000.json while preserving custom admin products (id > 1000)
+  const chunkSize = 100;
+  for (let i = 0; i < productsData.length; i += chunkSize) {
+    const chunk = productsData.slice(i, i + chunkSize);
+    const values = [];
+    const placeholders = chunk.map((p, idx) => {
+      const base = idx * 27;
+      const costPrice = p.costPrice || Number((p.price * 0.6).toFixed(2));
+      values.push(
+        p.id, p.title, p.slug || `product-${p.id}`, p.brand, p.category, p.subcategory || '', p.badge || '',
         p.price, p.originalPrice || p.price, p.discountPercent || 0, costPrice,
         p.rating, p.ratingCount, p.stock, p.sold || 0, p.sku,
         p.availability || 'in_stock', p.imageDefault, p.imageHover || p.imageDefault,
@@ -76,16 +48,54 @@ export const seedCatalogData = async (dbClient = pool) => {
         p.keywords || '',
         Boolean(p.isNew), Boolean(p.isTrending), Boolean(p.isTopRated),
         Boolean(p.isDealOfDay), p.description || ''
-      ]
+      );
+      return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9}, $${base + 10}, $${base + 11}, $${base + 12}, $${base + 13}, $${base + 14}, $${base + 15}, $${base + 16}, $${base + 17}, $${base + 18}, $${base + 19}, $${base + 20}::jsonb, $${base + 21}::jsonb, $${base + 22}, $${base + 23}, $${base + 24}, $${base + 25}, $${base + 26}, $${base + 27})`;
+    });
+
+    await dbClient.query(
+      `INSERT INTO products (
+        id, title, slug, brand, category, subcategory, badge, price, original_price,
+        discount_percent, cost_price, rating, rating_count, stock, sold, sku,
+        availability, image_default, image_hover, images, specifications, keywords,
+        is_new, is_trending, is_top_rated, is_deal_of_day, description
+      ) VALUES ${placeholders.join(',\n')}
+      ON CONFLICT (id) DO UPDATE SET
+        title = EXCLUDED.title,
+        slug = EXCLUDED.slug,
+        brand = EXCLUDED.brand,
+        category = EXCLUDED.category,
+        subcategory = EXCLUDED.subcategory,
+        badge = EXCLUDED.badge,
+        price = EXCLUDED.price,
+        original_price = EXCLUDED.original_price,
+        discount_percent = EXCLUDED.discount_percent,
+        cost_price = EXCLUDED.cost_price,
+        rating = EXCLUDED.rating,
+        rating_count = EXCLUDED.rating_count,
+        stock = EXCLUDED.stock,
+        sold = EXCLUDED.sold,
+        sku = EXCLUDED.sku,
+        availability = EXCLUDED.availability,
+        image_default = EXCLUDED.image_default,
+        image_hover = EXCLUDED.image_hover,
+        images = EXCLUDED.images,
+        specifications = EXCLUDED.specifications,
+        keywords = EXCLUDED.keywords,
+        is_new = EXCLUDED.is_new,
+        is_trending = EXCLUDED.is_trending,
+        is_top_rated = EXCLUDED.is_top_rated,
+        is_deal_of_day = EXCLUDED.is_deal_of_day,
+        description = EXCLUDED.description`,
+      values
     );
   }
 
   // Advance sequence past seeded IDs so future Admin inserts never collide
   await dbClient.query(
-    `SELECT setval(pg_get_serial_sequence('products', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM products), 60))`
+    `SELECT setval(pg_get_serial_sequence('products', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM products), ${productsData.length}))`
   );
   await dbClient.query(
-    `SELECT setval(pg_get_serial_sequence('categories', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM categories), 12))`
+    `SELECT setval(pg_get_serial_sequence('categories', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM categories), ${categoriesData.length}))`
   );
 
   // 3. Seed sample verified reviews if empty

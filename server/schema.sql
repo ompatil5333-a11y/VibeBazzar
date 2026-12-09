@@ -114,6 +114,7 @@ CREATE TABLE IF NOT EXISTS categories (
 CREATE TABLE IF NOT EXISTS products (
   id SERIAL PRIMARY KEY,
   title VARCHAR(255) NOT NULL,
+  slug VARCHAR(255) DEFAULT '',
   brand VARCHAR(100) DEFAULT 'VibeBazzar',
   category VARCHAR(100) NOT NULL,
   subcategory VARCHAR(100) DEFAULT '',
@@ -145,6 +146,9 @@ CREATE TABLE IF NOT EXISTS products (
 -- If products table already exists in Supabase, safely add any missing Phase 2 columns:
 DO $$ 
 BEGIN 
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'slug') THEN 
+    ALTER TABLE products ADD COLUMN slug VARCHAR(255) DEFAULT ''; 
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'cost_price') THEN 
     ALTER TABLE products ADD COLUMN cost_price DECIMAL(10, 2) DEFAULT 0.00; 
   END IF;

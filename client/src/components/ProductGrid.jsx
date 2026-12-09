@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useShop } from '../context/ShopContext';
 import { MarketplaceProductCard } from './MarketplaceProductCard';
 import { matchesCategoryFilter, getCategoryLabel } from '../utils/categoryMap';
@@ -12,7 +12,13 @@ export const ProductGrid = ({ products = [], loading = false }) => {
     setSelectedCategory
   } = useShop();
 
+  const PAGE_SIZE = 24;
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const isFiltered = Boolean(searchQuery.trim()) || (selectedCategory && selectedCategory !== 'all');
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [searchQuery, selectedCategory]);
 
   const filtered = products.filter((p) => {
     const matchesCategory = matchesCategoryFilter(p, selectedCategory);
@@ -20,16 +26,19 @@ export const ProductGrid = ({ products = [], loading = false }) => {
     const matchesSearch =
       !term ||
       p.title.toLowerCase().includes(term) ||
+      (p.brand && p.brand.toLowerCase().includes(term)) ||
       (p.category && p.category.toLowerCase().includes(term)) ||
       (p.description && p.description.toLowerCase().includes(term));
 
     return matchesCategory && matchesSearch;
   });
 
-  // When unfiltered, showcase Best Sellers ordered by sold count / trending / rating
-  const displayProducts = isFiltered
+  // When unfiltered, showcase Best Sellers ordered by sold count / trending / rating; never render all 1000 at once
+  const allMatched = isFiltered
     ? filtered
     : [...products].sort((a, b) => (b.sold || 0) - (a.sold || 0) || (b.rating || 0) - (a.rating || 0)).slice(0, 8);
+  const displayProducts = isFiltered ? allMatched.slice(0, visibleCount) : allMatched;
+  const hasMore = isFiltered && visibleCount < allMatched.length;
 
   const sectionHeading = searchQuery.trim()
     ? `Results for "${searchQuery.trim()}"`
@@ -50,7 +59,7 @@ export const ProductGrid = ({ products = [], loading = false }) => {
                 <h2 className="vb-section-title">{sectionHeading}</h2>
                 <p className="vb-section-subtitle">
                   {isFiltered
-                    ? `Showing ${displayProducts.length} matching products from VibeBazzar catalog`
+                    ? `Showing ${displayProducts.length} of ${allMatched.length} matching products from VibeBazzar catalog`
                     : 'Most popular customer favorites across India'}
                 </p>
               </div>
@@ -97,16 +106,29 @@ export const ProductGrid = ({ products = [], loading = false }) => {
               </button>
             </div>
           ) : (
-            <div className="vb-product-grid" id="products-section">
-              {displayProducts.map((product) => (
-                <MarketplaceProductCard
-                  key={product.id}
-                  product={product}
-                  variant="grid"
-                  showBuyNow
-                />
-              ))}
-            </div>
+            <>
+              <div className="vb-product-grid" id="products-section">
+                {displayProducts.map((product) => (
+                  <MarketplaceProductCard
+                    key={product.id}
+                    product={product}
+                    variant="grid"
+                    showBuyNow
+                  />
+                ))}
+              </div>
+              {hasMore && (
+                <div style={{ display: 'flex', justifyContent: 'center', marginTop: 20 }}>
+                  <button
+                    type="button"
+                    className="vb-clear-filter-btn"
+                    onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+                  >
+                    Load More ({allMatched.length - displayProducts.length} remaining)
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>

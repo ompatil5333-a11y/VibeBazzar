@@ -5,6 +5,7 @@ import { Flame, Clock, Zap, Star, ShoppingBag, Eye } from 'lucide-react';
 export const DealsPage = ({ products }) => {
   const { formatPrice, addToCart, openQuickView } = useShop();
   const [filterDiscount, setFilterDiscount] = useState('all');
+  const [visibleCount, setVisibleCount] = useState(24);
 
   // Countdown clock for flash sale
   const [timeLeft, setTimeLeft] = useState({ hours: 7, minutes: 28, seconds: 45 });
@@ -61,10 +62,10 @@ export const DealsPage = ({ products }) => {
           </div>
 
           <div style={{ display: 'flex', gap: 8 }}>
-            {['all', 'jackets', 'watches', 'footwear'].map((type) => (
+            {['all', 'electronics', 'footwear', "women's fashion", "men's fashion"].map((type) => (
               <button
                 key={type}
-                onClick={() => setFilterDiscount(type)}
+                onClick={() => { setFilterDiscount(type); setVisibleCount(24); }}
                 style={{
                   padding: '6px 14px',
                   borderRadius: 20,
@@ -84,10 +85,14 @@ export const DealsPage = ({ products }) => {
         </div>
 
         {/* Deals Product Grid */}
-        <div className="product-grid">
-          {dealProducts
-            .filter((p) => filterDiscount === 'all' || p.category.toLowerCase().includes(filterDiscount))
-            .map((item) => {
+        {(() => {
+          const matchingDeals = dealProducts.filter(
+            (p) => filterDiscount === 'all' || p.category.toLowerCase().includes(filterDiscount)
+          );
+          return (
+            <>
+              <div className="product-grid">
+                {matchingDeals.slice(0, visibleCount).map((item) => {
               const discountPercent = Math.round(
                 ((item.originalPrice - item.price) / item.originalPrice) * 100
               );
@@ -99,7 +104,14 @@ export const DealsPage = ({ products }) => {
                       src={item.imageDefault}
                       alt={item.title}
                       width="300"
+                      loading="lazy"
                       className="product-img default"
+                      onError={(e) => {
+                        if (!e.target.dataset.fallbackApplied) {
+                          e.target.dataset.fallbackApplied = '1';
+                          e.target.src = '/images/placeholder-product.svg';
+                        }
+                      }}
                     />
 
                     <p className="showcase-badge angle pink" style={{ background: '#ff4757', color: '#fff' }}>
@@ -162,7 +174,21 @@ export const DealsPage = ({ products }) => {
                 </div>
               );
             })}
-        </div>
+              </div>
+              {visibleCount < matchingDeals.length && (
+                <div style={{ display: 'flex', justifyContent: 'center', marginTop: 24 }}>
+                  <button
+                    type="button"
+                    className="vb-clear-filter-btn"
+                    onClick={() => setVisibleCount((c) => c + 24)}
+                  >
+                    Load More ({matchingDeals.length - visibleCount} remaining)
+                  </button>
+                </div>
+              )}
+            </>
+          );
+        })()}
       </div>
     </div>
   );

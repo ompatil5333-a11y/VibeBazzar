@@ -4,17 +4,17 @@ import { ALL_CATEGORIES_META, matchesCategoryFilter } from '../utils/categoryMap
 import { ArrowRight, Sparkles, MoveHorizontal } from 'lucide-react';
 
 const MARQUEE_CATEGORY_SLUGS = [
-  'mobiles',
-  'electronics',
-  'fashion',
-  'footwear',
-  'beauty',
+  'kids-wear',
   'home-kitchen',
-  'appliances',
-  'accessories'
+  'footwear',
+  'electronics',
+  'womens-fashion',
+  'beauty-personal-care',
+  'mens-fashion',
+  'bags-accessories'
 ];
 
-export const CategoryMarquee = ({ products = [] }) => {
+export const CategoryMarquee = ({ products = [], categoryCounts = {} }) => {
   const { openCategoryPage, selectedCategory } = useShop();
   const viewportRef = useRef(null);
 
@@ -28,7 +28,7 @@ export const CategoryMarquee = ({ products = [] }) => {
       aria-hidden={isDuplicate ? 'true' : undefined}
     >
       {featuredCats.map((cat) => {
-        const count = products.filter((p) => matchesCategoryFilter(p, cat.slug)).length;
+        const count = categoryCounts[cat.slug] ?? products.filter((p) => matchesCategoryFilter(p, cat.slug)).length;
         const isActive = selectedCategory === cat.slug;
 
         return (
@@ -50,7 +50,7 @@ export const CategoryMarquee = ({ products = [] }) => {
                 onError={(e) => {
                   if (!e.target.dataset.fallbackApplied) {
                     e.target.dataset.fallbackApplied = '1';
-                    e.target.src = '/images/products/fashion/mens-winter-bomber-jacket.webp';
+                    e.target.src = '/images/placeholder-product.svg';
                   }
                 }}
               />

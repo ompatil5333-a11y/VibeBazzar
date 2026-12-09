@@ -43,8 +43,9 @@ export const ShopProvider = ({ children }) => {
         return { page: 'category', categorySlug: slug, productId: null, query: '' };
       }
       if (lower.startsWith('/product/')) {
-        const pid = parseInt(lower.slice('/product/'.length), 10);
-        return { page: pid > 0 ? 'product' : 'home', categorySlug: 'all', productId: pid > 0 ? pid : null, query: '' };
+        const rawKey = decodeURIComponent(rawPath.slice('/product/'.length)).split('/')[0];
+        const pid = /^\d+$/.test(rawKey) ? parseInt(rawKey, 10) : rawKey;
+        return { page: pid ? 'product' : 'home', categorySlug: 'all', productId: pid || null, query: '' };
       }
       if (lower === '/search') {
         return {
@@ -683,17 +684,18 @@ export const ShopProvider = ({ children }) => {
   const closeQuickView = () => setQuickViewProduct(null);
 
   const openProductPage = (productOrId) => {
-    const id = typeof productOrId === 'object' ? productOrId?.id : Number(productOrId);
-    if (!id) return;
-    if (typeof productOrId === 'object' && productOrId?.title) {
+    const isObj = typeof productOrId === 'object' && productOrId !== null;
+    const routeKey = isObj ? (productOrId.slug || productOrId.id) : productOrId;
+    if (!routeKey) return;
+    if (isObj && productOrId?.title) {
       trackRecentlyViewed(productOrId);
     }
-    setActiveProductId(id);
+    setActiveProductId(routeKey);
     setActivePageState('product');
     if (typeof window !== 'undefined') {
-      const url = `/product/${id}`;
+      const url = `/product/${encodeURIComponent(String(routeKey))}`;
       if (window.location.pathname !== url) {
-        window.history.pushState({ page: 'product', id }, '', url);
+        window.history.pushState({ page: 'product', id: routeKey }, '', url);
       }
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });

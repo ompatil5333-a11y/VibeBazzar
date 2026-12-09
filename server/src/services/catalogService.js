@@ -9,24 +9,44 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 export const CATEGORY_GROUPS = {
-  mobiles: ['mobiles'],
+  'kids-wear': ['kids wear', 'kids-wear'],
+  'kids wear': ['kids wear', 'kids-wear'],
+  'home-kitchen': ['home & kitchen', 'home-kitchen'],
+  'home & kitchen': ['home & kitchen', 'home-kitchen'],
+  'toys-games': ['toys & games', 'toys-games'],
+  'toys & games': ['toys & games', 'toys-games'],
+  footwear: ['footwear'],
   electronics: ['electronics'],
-  fashion: ['fashion', 'mens-clothing', 'womens-clothing', 'footwear', 'clothes', 'shirt', 'jacket', 'shorts', 'party-wear'],
-  'mens-clothing': ['mens-clothing', 'shirt', 'jacket', 'shorts'],
-  'womens-clothing': ['womens-clothing', 'clothes'],
-  footwear: ['footwear', 'party-wear'],
-  'home-kitchen': ['home-kitchen'],
-  beauty: ['beauty', 'cosmetics', 'perfume'],
-  appliances: ['appliances'],
-  grocery: ['grocery'],
-  sports: ['sports'],
-  accessories: ['accessories', 'watches', 'jewellery', 'glasses-lens']
+  'womens-fashion': ["women's fashion", 'womens-fashion'],
+  "women's fashion": ["women's fashion", 'womens-fashion'],
+  'beauty-personal-care': ['beauty & personal care', 'beauty-personal-care', 'beauty'],
+  'beauty & personal care': ['beauty & personal care', 'beauty-personal-care', 'beauty'],
+  beauty: ['beauty & personal care', 'beauty-personal-care', 'beauty'],
+  'grocery-gourmet': ['grocery & gourmet', 'grocery-gourmet', 'grocery'],
+  'grocery & gourmet': ['grocery & gourmet', 'grocery-gourmet', 'grocery'],
+  grocery: ['grocery & gourmet', 'grocery-gourmet', 'grocery'],
+  'mens-fashion': ["men's fashion", 'mens-fashion'],
+  "men's fashion": ["men's fashion", 'mens-fashion'],
+  'bags-accessories': ['bags & accessories', 'bags-accessories', 'accessories'],
+  'bags & accessories': ['bags & accessories', 'bags-accessories', 'accessories'],
+  accessories: ['bags & accessories', 'bags-accessories', 'accessories'],
+  'books-stationery': ['books & stationery', 'books-stationery'],
+  'books & stationery': ['books & stationery', 'books-stationery'],
+  'sports-fitness': ['sports & fitness', 'sports-fitness', 'sports'],
+  'sports & fitness': ['sports & fitness', 'sports-fitness', 'sports'],
+  sports: ['sports & fitness', 'sports-fitness', 'sports'],
+  fashion: ["women's fashion", "men's fashion", 'kids wear', 'footwear', 'womens-fashion', 'mens-fashion', 'kids-wear', 'fashion'],
+  'mens-clothing': ["men's fashion", 'mens-fashion'],
+  'womens-clothing': ["women's fashion", 'womens-fashion'],
+  mobiles: ['electronics'],
+  appliances: ['home & kitchen', 'electronics', 'home-kitchen']
 };
 
 export const expandCategorySlugs = (slug) => {
   if (!slug || slug === 'all') return [];
   const clean = String(slug).trim().toLowerCase();
-  return CATEGORY_GROUPS[clean] || [clean];
+  if (CATEGORY_GROUPS[clean]) return CATEGORY_GROUPS[clean];
+  return [clean, clean.replace(/-/g, ' ')];
 };
 
 export const matchesCategorySlug = (productCategory, targetSlug) => {
@@ -61,7 +81,7 @@ export const ensureCatalogReady = async () => {
         await pool.query(sql);
         const countRes = await pool.query('SELECT COUNT(*) FROM products');
         const legacyRes = await pool.query(
-          "SELECT COUNT(*) FROM products WHERE image_default LIKE '/assets/images/%'"
+          "SELECT COUNT(*) FROM products WHERE slug IS NULL OR slug = '' OR image_default LIKE '/assets/images/%' OR image_default LIKE '/images/products/%'"
         );
         const count = parseInt(countRes.rows[0].count, 10);
         const legacyCount = parseInt(legacyRes.rows[0].count, 10);
@@ -110,6 +130,7 @@ export const formatProductRow = (r) => {
 
   return {
     id: r.id,
+    slug: r.slug || `product-${r.id}`,
     title: r.title,
     brand: r.brand || 'VibeBazzar',
     category: r.category,
@@ -122,6 +143,7 @@ export const formatProductRow = (r) => {
         : parseFloat((price * 0.6).toFixed(2)),
     originalPrice,
     discountPercent,
+    currency: r.currency || 'INR',
     rating: parseFloat(r.rating || 5),
     ratingCount: r.rating_count || 0,
     stock,
@@ -204,8 +226,9 @@ export const applyCatalogFiltersAndSort = (items, query = {}) => {
         const catL = (p.category || '').toLowerCase();
         const subL = (p.subcategory || '').toLowerCase();
         const descL = (p.description || '').toLowerCase();
+        const slugL = (p.slug || '').toLowerCase();
         const kwL = (p.keywords || '').toLowerCase();
-        const haystack = `${titleL} ${brandL} ${catL} ${subL} ${descL} ${kwL}`;
+        const haystack = `${titleL} ${brandL} ${catL} ${subL} ${descL} ${slugL} ${kwL}`;
 
         const allTokensMatch = tokens.every((t) => haystack.includes(t));
         if (!allTokensMatch) return null;
@@ -281,7 +304,7 @@ export const applyCatalogFiltersAndSort = (items, query = {}) => {
   // 4. Paginate
   const total = filtered.length;
   const page = parsePositiveInt(query.page) || 1;
-  const limit = parsePositiveInt(query.limit) || (query.page ? 12 : Math.max(total, 12));
+  const limit = parsePositiveInt(query.limit) || (query.page ? 24 : Math.max(total, 24));
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const safePage = Math.min(page, totalPages);
   const start = (safePage - 1) * limit;
@@ -451,20 +474,27 @@ export const validateProductPayload = (body = {}, isUpdate = false) => {
   };
 };
 
-export const fetchAuthoritativeProduct = async (productId, dbClient = pool) => {
-  const id = parsePositiveInt(productId);
-  if (!id) return null;
+export const fetchAuthoritativeProduct = async (productIdOrSlug, dbClient = pool) => {
+  const id = parsePositiveInt(productIdOrSlug);
+  const slugKey = !id && productIdOrSlug ? String(productIdOrSlug).trim() : '';
+  if (!id && !slugKey) return null;
 
   try {
     await ensureCatalogReady();
-    const res = await dbClient.query('SELECT * FROM products WHERE id = $1', [id]);
+    const res = id
+      ? await dbClient.query('SELECT * FROM products WHERE id = $1', [id])
+      : await dbClient.query('SELECT * FROM products WHERE LOWER(slug) = LOWER($1) LIMIT 1', [slugKey]);
     if (res.rows.length > 0) {
       return formatProductRow(res.rows[0]);
     }
     return null;
   } catch (err) {
     if (isDbConnectionError(err)) {
-      return memoryProducts.find((p) => p.id === id) || null;
+      if (id) {
+        return memoryProducts.find((p) => p.id === id) || null;
+      }
+      const lowerSlug = slugKey.toLowerCase();
+      return memoryProducts.find((p) => (p.slug || '').toLowerCase() === lowerSlug) || null;
     }
     throw err;
   }

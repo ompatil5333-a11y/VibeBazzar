@@ -39,7 +39,6 @@ import { AdminPanel } from './components/AdminPanel';
 import {
   TrendingUp,
   Clock,
-  Smartphone,
   Laptop,
   Shirt,
   UtensilsCrossed,
@@ -49,14 +48,24 @@ import {
 export function App() {
   const { activePage } = useShop();
   const [products, setProducts] = useState([]);
+  const [categoryCounts, setCategoryCounts] = useState({});
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch('/api/products?limit=100')
-      .then((res) => res.json())
-      .then((json) => {
-        if (json.success && json.data) {
-          setProducts(json.data);
+    Promise.all([
+      fetch('/api/products?limit=240').then((res) => res.json()),
+      fetch('/api/products/categories').then((res) => res.json()).catch(() => null)
+    ])
+      .then(([prodJson, catJson]) => {
+        if (prodJson?.success && prodJson.data) {
+          setProducts(prodJson.data);
+        }
+        if (catJson?.success && Array.isArray(catJson.data)) {
+          const counts = {};
+          for (const c of catJson.data) {
+            if (c.slug) counts[c.slug] = c.count;
+          }
+          setCategoryCounts(counts);
         }
       })
       .catch((err) => {
@@ -69,11 +78,11 @@ export function App() {
   const recentlyAddedProducts = [...products]
     .sort((a, b) => (b.isNew ? 1 : 0) - (a.isNew ? 1 : 0) || b.id - a.id)
     .slice(0, 10);
-  const mobileProducts = products.filter((p) => matchesCategoryFilter(p, 'mobiles'));
-  const electronicsProducts = products.filter((p) => matchesCategoryFilter(p, 'electronics'));
-  const fashionProducts = products.filter((p) => matchesCategoryFilter(p, 'fashion')).slice(0, 10);
-  const kitchenProducts = products.filter((p) => matchesCategoryFilter(p, 'home-kitchen'));
-  const beautyProducts = products.filter((p) => matchesCategoryFilter(p, 'beauty'));
+  const mensFashionProducts = products.filter((p) => matchesCategoryFilter(p, 'mens-fashion')).slice(0, 10);
+  const electronicsProducts = products.filter((p) => matchesCategoryFilter(p, 'electronics')).slice(0, 10);
+  const womensFashionProducts = products.filter((p) => matchesCategoryFilter(p, 'womens-fashion')).slice(0, 10);
+  const kitchenProducts = products.filter((p) => matchesCategoryFilter(p, 'home-kitchen')).slice(0, 10);
+  const beautyProducts = products.filter((p) => matchesCategoryFilter(p, 'beauty-personal-care')).slice(0, 10);
 
   return (
     <div className="anon-app-root vb-marketplace-root">
@@ -110,10 +119,10 @@ export function App() {
             <BrandMarquee />
 
             {/* Category Infinite Marquee Strip */}
-            <CategoryMarquee products={products} />
+            <CategoryMarquee products={products} categoryCounts={categoryCounts} />
 
             {/* Shop by Category */}
-            <Category products={products} />
+            <Category products={products} categoryCounts={categoryCounts} />
 
             {/* 1. Today's Deals */}
             <TodaysDeals products={products} />
@@ -134,22 +143,22 @@ export function App() {
             {/* 3D Animated Product Showcase Campaign */}
             <Showcase3DBanner products={products} />
 
-            {/* 4. Popular Mobiles */}
+            {/* 4. Men's Fashion Picks */}
             <ProductCarouselSection
-              id="mobiles-section"
-              title="Popular Mobiles"
-              subtitle="5G Smartphones from Apple, Samsung, OnePlus, Redmi & Motorola"
-              icon={<Smartphone size={18} />}
-              products={mobileProducts}
-              viewAllCategory="mobiles"
-              viewAllLabel="See all Mobiles"
+              id="mens-fashion-section"
+              title="Men's Fashion"
+              subtitle="Shirts, Tees, Chinos & Casual Wear from Peter England, Allen Solly & Roadster"
+              icon={<Shirt size={18} />}
+              products={mensFashionProducts}
+              viewAllCategory="mens-fashion"
+              viewAllLabel="See all Men's Fashion"
             />
 
             {/* 5. Electronics Collection */}
             <ProductCarouselSection
               id="electronics-section"
               title="Electronics Collection"
-              subtitle="Laptops, Noise-Cancelling Headphones & Speakers from Sony, JBL, HP, Dell, Lenovo"
+              subtitle="Headphones, Watches & Audio Gear from Sony, Logitech, realme & Portronics"
               icon={<Laptop size={18} />}
               products={electronicsProducts}
               viewAllCategory="electronics"
@@ -159,22 +168,22 @@ export function App() {
             {/* Promotional Banners */}
             <PromoBanners />
 
-            {/* 6. Fashion Collection */}
+            {/* 6. Women's Fashion Collection */}
             <ProductCarouselSection
               id="fashion-section"
-              title="Fashion Collection"
-              subtitle="Men's & Women's Clothing, Jackets, Kurtas & Footwear"
+              title="Women's Fashion Collection"
+              subtitle="Kurtas, Dresses, Leggings & Styles from Aurelia, Biba & Anouk"
               icon={<Shirt size={18} />}
-              products={fashionProducts}
-              viewAllCategory="fashion"
-              viewAllLabel="Explore Fashion"
+              products={womensFashionProducts}
+              viewAllCategory="womens-fashion"
+              viewAllLabel="Explore Women's Fashion"
             />
 
             {/* 7. Home & Kitchen */}
             <ProductCarouselSection
               id="kitchen-section"
               title="Home & Kitchen"
-              subtitle="Prestige Cookware, Milton Flasks, Borosil & Philips Essentials"
+              subtitle="Prestige Cookware, Solimo, Butterfly & Bajaj Home Essentials"
               icon={<UtensilsCrossed size={18} />}
               products={kitchenProducts}
               viewAllCategory="home-kitchen"
@@ -185,10 +194,10 @@ export function App() {
             <ProductCarouselSection
               id="beauty-section"
               title="Beauty & Personal Care"
-              subtitle="Skincare Serums, Hair Spa Combos, Perfumes & Grooming"
+              subtitle="Minimalist, Maybelline, Nivea & Mamaearth Everyday Essentials"
               icon={<Sparkles size={18} />}
               products={beautyProducts}
-              viewAllCategory="beauty"
+              viewAllCategory="beauty-personal-care"
               viewAllLabel="See Beauty Products"
             />
 

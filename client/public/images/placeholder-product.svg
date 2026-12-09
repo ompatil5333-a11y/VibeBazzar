@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600" role="img" aria-label="Product image unavailable">
+  <rect width="600" height="600" fill="#f8fafc"/>
+  <rect x="36" y="36" width="528" height="528" rx="24" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="2"/>
+  <g transform="translate(220,210)" fill="none" stroke="#94a3b8" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="8" y="24" width="144" height="108" rx="14" fill="#ffffff" stroke="#cbd5e1"/>
+    <circle cx="54" cy="64" r="14" fill="#e2e8f0" stroke="#94a3b8"/>
+    <path d="M16 116 L58 78 L92 108 L118 88 L144 116"/>
+  </g>
+  <text x="300" y="395" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="22" font-weight="600" fill="#64748b">VibeBazzar Product</text>
+  <text x="300" y="426" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="16" fill="#94a3b8">Image unavailable</text>
+</svg>

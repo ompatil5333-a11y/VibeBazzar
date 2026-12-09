@@ -58,7 +58,7 @@ export const getAllProducts = async (req, res) => {
       if (searchTerm) {
         const tokens = searchTerm.toLowerCase().split(/\s+/).filter(Boolean);
         for (const tok of tokens) {
-          baseWhere += ` AND CONCAT_WS(' ', title, brand, category, subcategory, description, keywords, sku) ILIKE $${pIdx++}`;
+          baseWhere += ` AND CONCAT_WS(' ', title, slug, brand, category, subcategory, description, keywords, sku) ILIKE $${pIdx++}`;
           baseParams.push(`%${tok}%`);
         }
       }
@@ -144,7 +144,7 @@ export const getAllProducts = async (req, res) => {
       const countRes = await pool.query(`SELECT COUNT(*)::int AS total FROM products ${fullWhere}`, fullParams);
       const total = countRes.rows[0]?.total || 0;
 
-      const limit = requestedLimit || (query.page ? 12 : Math.max(total, 12));
+      const limit = requestedLimit || (query.page ? 24 : Math.max(total, 24));
       const totalPages = Math.max(1, Math.ceil(total / limit));
       const safePage = Math.min(page, totalPages);
       const offset = (safePage - 1) * limit;
@@ -254,7 +254,7 @@ export const getSearchSuggestions = async (req, res) => {
       let sql = 'SELECT * FROM products WHERE 1=1';
       const params = [];
       tokens.forEach((tok, idx) => {
-        sql += ` AND CONCAT_WS(' ', title, brand, category, subcategory, keywords, description) ILIKE $${idx + 1}`;
+        sql += ` AND CONCAT_WS(' ', title, slug, brand, category, subcategory, keywords, description) ILIKE $${idx + 1}`;
         params.push(`%${tok}%`);
       });
       sql += ' ORDER BY sold DESC, rating DESC LIMIT 20';
@@ -288,6 +288,7 @@ export const getSearchSuggestions = async (req, res) => {
 
     const suggestedProducts = sourceProducts.slice(0, 6).map((p) => ({
       id: p.id,
+      slug: p.slug,
       title: p.title,
       brand: p.brand,
       category: p.category,
@@ -309,17 +310,21 @@ export const getSearchSuggestions = async (req, res) => {
   }
 };
 
-// GET /api/products/:id — Full Product Details + Reviews + Related Products
+// GET /api/products/:id — Full Product Details (by numeric ID or slug) + Reviews + Related Products
 export const getProductById = async (req, res) => {
   try {
-    const id = parsePositiveInt(req.params.id);
-    if (!id) {
-      return res.status(400).json({ success: false, message: 'Invalid product ID.' });
+    const rawParam = String(req.params.id || '').trim();
+    const id = parsePositiveInt(rawParam);
+    const slugKey = !id && rawParam ? rawParam : '';
+    if (!id && !slugKey) {
+      return res.status(400).json({ success: false, message: 'Invalid product ID or slug.' });
     }
 
     try {
       await ensureCatalogReady();
-      const dbRes = await pool.query('SELECT * FROM products WHERE id = $1', [id]);
+      const dbRes = id
+        ? await pool.query('SELECT * FROM products WHERE id = $1', [id])
+        : await pool.query('SELECT * FROM products WHERE LOWER(slug) = LOWER($1) LIMIT 1', [slugKey]);
       if (dbRes.rows.length === 0) {
         return res.status(404).json({ success: false, message: 'Product not found' });
       }
@@ -330,7 +335,7 @@ export const getProductById = async (req, res) => {
       try {
         const revRes = await pool.query(
           'SELECT id, product_id, author_name, rating, title, comment, is_verified, created_at FROM product_reviews WHERE product_id = $1 ORDER BY created_at DESC',
-          [id]
+          [product.id]
         );
         reviews = revRes.rows.map((r) => ({
           id: r.id,
@@ -347,7 +352,7 @@ export const getProductById = async (req, res) => {
       const slugs = expandCategorySlugs(product.category);
       const relRes = await pool.query(
         'SELECT * FROM products WHERE id <> $1 AND LOWER(category) = ANY($2::text[]) ORDER BY sold DESC, rating DESC LIMIT 4',
-        [id, slugs]
+        [product.id, slugs]
       );
       const relatedProducts = relRes.rows.map(formatProductRow);
 
@@ -367,14 +372,16 @@ export const getProductById = async (req, res) => {
     }
 
     const allMem = getMemoryProducts();
-    const product = allMem.find((p) => p.id === id);
+    const product = id
+      ? allMem.find((p) => p.id === id)
+      : allMem.find((p) => (p.slug || '').toLowerCase() === slugKey.toLowerCase());
     if (!product) {
       return res.status(404).json({ success: false, message: 'Product not found' });
     }
 
-    const reviews = getMemoryReviews().filter((r) => r.productId === id);
+    const reviews = getMemoryReviews().filter((r) => r.productId === product.id);
     const relatedProducts = allMem
-      .filter((p) => p.id !== id && matchesCategorySlug(p.category, product.category))
+      .filter((p) => p.id !== product.id && matchesCategorySlug(p.category, product.category))
       .slice(0, 4);
 
     return res.json({

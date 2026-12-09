@@ -198,7 +198,7 @@ export const ProductDetailsPage = () => {
                     onError={(e) => {
                       if (!e.target.dataset.fallbackApplied) {
                         e.target.dataset.fallbackApplied = '1';
-                        e.target.src = '/images/products/fashion/mens-winter-bomber-jacket.webp';
+                        e.target.src = '/images/placeholder-product.svg';
                       }
                     }}
                   />
@@ -214,7 +214,7 @@ export const ProductDetailsPage = () => {
                 onError={(e) => {
                   if (!e.target.dataset.fallbackApplied) {
                     e.target.dataset.fallbackApplied = '1';
-                    e.target.src = '/images/products/fashion/mens-winter-bomber-jacket.webp';
+                    e.target.src = '/images/placeholder-product.svg';
                   }
                 }}
               />
