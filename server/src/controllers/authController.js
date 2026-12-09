@@ -1180,6 +1180,13 @@ export const updateProfile = async (req, res) => {
   }
 };
 
+const normalizeAddressLabel = (rawLabel) => {
+  const clean = String(rawLabel || 'Home').trim().toLowerCase();
+  if (clean === 'office' || clean === 'work') return 'Office';
+  if (clean === 'other') return 'Other';
+  return 'Home';
+};
+
 const formatAddressRow = (a) => ({
   id: a.id,
   userId: a.user_id ?? a.userId,
@@ -1188,9 +1195,13 @@ const formatAddressRow = (a) => ({
   phone: a.phone || '',
   addressLine1: a.address_line1 ?? a.addressLine1,
   addressLine2: a.address_line2 ?? a.addressLine2 ?? '',
+  area: a.area || '',
   city: a.city,
   state: a.state || 'Maharashtra',
   pincode: a.pincode,
+  formattedAddress: a.formatted_address ?? a.formattedAddress ?? '',
+  latitude: a.latitude !== undefined && a.latitude !== null ? Number(a.latitude) : null,
+  longitude: a.longitude !== undefined && a.longitude !== null ? Number(a.longitude) : null,
   isDefault: Boolean(a.is_default ?? a.isDefault),
   createdAt: a.created_at || a.createdAt || null
 });
@@ -1206,9 +1217,23 @@ export const getAddresses = async (req, res) => {
       return res.json({ success: true, data: dbRes.rows.map(formatAddressRow) });
     } catch (dbErr) {
       if (!isDbConnectionError(dbErr)) throw dbErr;
-      const list = (fallbackAddresses[userId] || []).slice().sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
-      return res.json({ success: true, data: list.map(formatAddressRow) });
     }
+
+    const supabase = getSupabaseClient();
+    if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+      const { data, error } = await supabase
+        .from('user_addresses')
+        .select('*')
+        .eq('user_id', userId)
+        .order('is_default', { ascending: false })
+        .order('id', { ascending: false });
+      if (!error && Array.isArray(data)) {
+        return res.json({ success: true, data: data.map(formatAddressRow) });
+      }
+    }
+
+    const list = (fallbackAddresses[userId] || []).slice().sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
+    return res.json({ success: true, data: list.map(formatAddressRow) });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
@@ -1217,23 +1242,44 @@ export const getAddresses = async (req, res) => {
 export const addAddress = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { label = 'Home', fullName, phone = '', addressLine1, addressLine2 = '', city, state = 'Maharashtra', pincode, isDefault = false } = req.body || {};
+    const {
+      label = 'Home',
+      fullName = '',
+      phone = '',
+      addressLine1 = '',
+      addressLine2 = '',
+      area = '',
+      city = '',
+      state = 'Maharashtra',
+      pincode = '',
+      formattedAddress = '',
+      latitude = null,
+      longitude = null,
+      isDefault = false
+    } = req.body || {};
 
-    if (!fullName || !String(fullName).trim() || !addressLine1 || !String(addressLine1).trim() || !city || !String(city).trim() || !pincode || !/^\d{6}$/.test(String(pincode).trim())) {
+    const resolvedName = String(fullName || req.user.fullName || req.user.username || 'VibeBazzar Customer').trim();
+    const resolvedLine1 = String(addressLine1 || formattedAddress || '').trim();
+    const cleanCity = String(city || '').trim();
+    const cleanPin = String(pincode || '').trim();
+
+    if (!resolvedName || !resolvedLine1 || !cleanCity || !/^[1-9][0-9]{5}$/.test(cleanPin)) {
       return res.status(400).json({
         success: false,
-        message: 'Full name, street address, city, and valid 6-digit PIN code are required.'
+        message: 'Complete address, city, and valid 6-digit PIN code are required.'
       });
     }
 
     const cleanPhone = String(phone).trim().slice(0, 20);
-    const cleanLabel = String(label).trim().slice(0, 40) || 'Home';
-    const cleanName = String(fullName).trim().slice(0, 255);
-    const cleanL1 = String(addressLine1).trim().slice(0, 500);
+    const cleanLabel = normalizeAddressLabel(label);
+    const cleanName = resolvedName.slice(0, 255);
+    const cleanL1 = resolvedLine1.slice(0, 500);
     const cleanL2 = String(addressLine2).trim().slice(0, 500);
-    const cleanCity = String(city).trim().slice(0, 100);
-    const cleanState = String(state).trim().slice(0, 100);
-    const cleanPin = String(pincode).trim();
+    const cleanArea = String(area).trim().slice(0, 255);
+    const cleanState = String(state || 'Maharashtra').trim().slice(0, 100);
+    const cleanFormatted = String(formattedAddress || `${cleanL1}, ${cleanCity}, ${cleanState} - ${cleanPin}`).trim().slice(0, 800);
+    const numLat = latitude !== null && latitude !== '' && Number.isFinite(Number(latitude)) ? Number(latitude) : null;
+    const numLng = longitude !== null && longitude !== '' && Number.isFinite(Number(longitude)) ? Number(longitude) : null;
 
     try {
       if (isDefault) {
@@ -1243,36 +1289,147 @@ export const addAddress = async (req, res) => {
       const makeDefault = Boolean(isDefault) || parseInt(existingCount.rows[0].count, 10) === 0;
 
       const ins = await pool.query(
-        `INSERT INTO user_addresses (user_id, label, full_name, phone, address_line1, address_line2, city, state, pincode, is_default)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        `INSERT INTO user_addresses (
+          user_id, label, full_name, phone, address_line1, address_line2,
+          area, city, state, pincode, formatted_address, latitude, longitude, is_default
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
          RETURNING *`,
-        [userId, cleanLabel, cleanName, cleanPhone, cleanL1, cleanL2, cleanCity, cleanState, cleanPin, makeDefault]
+        [
+          userId, cleanLabel, cleanName, cleanPhone, cleanL1, cleanL2,
+          cleanArea, cleanCity.slice(0, 100), cleanState, cleanPin, cleanFormatted, numLat, numLng, makeDefault
+        ]
       );
       return res.status(201).json({ success: true, data: formatAddressRow(ins.rows[0]) });
     } catch (dbErr) {
       if (!isDbConnectionError(dbErr)) throw dbErr;
-      if (!fallbackAddresses[userId]) fallbackAddresses[userId] = [];
-      const makeDefault = Boolean(isDefault) || fallbackAddresses[userId].length === 0;
-      if (makeDefault) {
-        fallbackAddresses[userId].forEach((a) => { a.isDefault = false; });
-      }
-      const row = {
-        id: fallbackAddrSeq++,
-        userId,
-        label: cleanLabel,
-        fullName: cleanName,
-        phone: cleanPhone,
-        addressLine1: cleanL1,
-        addressLine2: cleanL2,
-        city: cleanCity,
-        state: cleanState,
-        pincode: cleanPin,
-        isDefault: makeDefault,
-        createdAt: new Date().toISOString()
-      };
-      fallbackAddresses[userId].unshift(row);
-      return res.status(201).json({ success: true, data: formatAddressRow(row) });
     }
+
+    const supabase = getSupabaseClient();
+    if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+      if (isDefault) {
+        await supabase.from('user_addresses').update({ is_default: false }).eq('user_id', userId);
+      }
+      const { count } = await supabase
+        .from('user_addresses')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', userId);
+      const makeDefault = Boolean(isDefault) || (count || 0) === 0;
+
+      let { data: sbRow, error: sbErr } = await supabase
+        .from('user_addresses')
+        .insert({
+          user_id: userId,
+          label: cleanLabel,
+          full_name: cleanName,
+          phone: cleanPhone,
+          address_line1: cleanL1,
+          address_line2: cleanL2,
+          area: cleanArea,
+          city: cleanCity.slice(0, 100),
+          state: cleanState,
+          pincode: cleanPin,
+          formatted_address: cleanFormatted,
+          latitude: numLat,
+          longitude: numLng,
+          is_default: makeDefault
+        })
+        .select('*')
+        .single();
+
+      // Compatibility retry with core columns if schema.sql extended columns haven't been run on Supabase REST cache yet
+      if (sbErr) {
+        const retry = await supabase
+          .from('user_addresses')
+          .insert({
+            user_id: userId,
+            label: cleanLabel,
+            full_name: cleanName,
+            phone: cleanPhone,
+            address_line1: cleanL1,
+            address_line2: cleanArea && !cleanL2 ? cleanArea : cleanL2,
+            city: cleanCity.slice(0, 100),
+            state: cleanState,
+            pincode: cleanPin,
+            is_default: makeDefault
+          })
+          .select('*')
+          .single();
+        sbRow = retry.data;
+        sbErr = retry.error;
+      }
+
+      if (!sbErr && sbRow) {
+        return res.status(201).json({
+          success: true,
+          data: formatAddressRow({
+            ...sbRow,
+            area: sbRow.area || cleanArea,
+            formatted_address: sbRow.formatted_address || cleanFormatted,
+            latitude: sbRow.latitude ?? numLat,
+            longitude: sbRow.longitude ?? numLng
+          })
+        });
+      }
+    }
+
+    if (!fallbackAddresses[userId]) fallbackAddresses[userId] = [];
+    const makeDefault = Boolean(isDefault) || fallbackAddresses[userId].length === 0;
+    if (makeDefault) {
+      fallbackAddresses[userId].forEach((a) => { a.isDefault = false; });
+    }
+    const row = {
+      id: fallbackAddrSeq++,
+      userId,
+      label: cleanLabel,
+      fullName: cleanName,
+      phone: cleanPhone,
+      addressLine1: cleanL1,
+      addressLine2: cleanL2,
+      area: cleanArea,
+      city: cleanCity.slice(0, 100),
+      state: cleanState,
+      pincode: cleanPin,
+      formattedAddress: cleanFormatted,
+      latitude: numLat,
+      longitude: numLng,
+      isDefault: makeDefault,
+      createdAt: new Date().toISOString()
+    };
+    fallbackAddresses[userId].unshift(row);
+    return res.status(201).json({ success: true, data: formatAddressRow(row) });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const setDefaultAddress = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const addrId = parseInt(req.params.id, 10);
+    if (!Number.isInteger(addrId) || addrId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid address ID.' });
+    }
+
+    try {
+      const own = await pool.query('SELECT id FROM user_addresses WHERE id = $1 AND user_id = $2', [addrId, userId]);
+      if (own.rows.length === 0) {
+        return res.status(404).json({ success: false, message: 'Address not found.' });
+      }
+      await pool.query('UPDATE user_addresses SET is_default = FALSE WHERE user_id = $1', [userId]);
+      const upd = await pool.query('UPDATE user_addresses SET is_default = TRUE WHERE id = $1 AND user_id = $2 RETURNING *', [addrId, userId]);
+      return res.json({ success: true, data: formatAddressRow(upd.rows[0]) });
+    } catch (dbErr) {
+      if (!isDbConnectionError(dbErr)) throw dbErr;
+    }
+
+    const list = fallbackAddresses[userId] || [];
+    const target = list.find((a) => a.id === addrId);
+    if (!target) {
+      return res.status(404).json({ success: false, message: 'Address not found.' });
+    }
+    list.forEach((a) => { a.isDefault = a.id === addrId; });
+    return res.json({ success: true, data: formatAddressRow(target) });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
@@ -1297,14 +1454,27 @@ export const deleteAddress = async (req, res) => {
       return res.json({ success: true, message: 'Address removed.' });
     } catch (dbErr) {
       if (!isDbConnectionError(dbErr)) throw dbErr;
-      const list = fallbackAddresses[userId] || [];
-      const before = list.length;
-      fallbackAddresses[userId] = list.filter((a) => a.id !== addrId);
-      if (fallbackAddresses[userId].length === before) {
-        return res.status(404).json({ success: false, message: 'Address not found.' });
-      }
-      return res.json({ success: true, message: 'Address removed.' });
     }
+
+    const supabase = getSupabaseClient();
+    if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+      const { error } = await supabase
+        .from('user_addresses')
+        .delete()
+        .eq('id', addrId)
+        .eq('user_id', userId);
+      if (!error) {
+        return res.json({ success: true, message: 'Address removed.' });
+      }
+    }
+
+    const list = fallbackAddresses[userId] || [];
+    const before = list.length;
+    fallbackAddresses[userId] = list.filter((a) => a.id !== addrId);
+    if (fallbackAddresses[userId].length === before) {
+      return res.status(404).json({ success: false, message: 'Address not found.' });
+    }
+    return res.json({ success: true, message: 'Address removed.' });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }

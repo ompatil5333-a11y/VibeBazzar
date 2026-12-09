@@ -51,22 +51,37 @@ CREATE TABLE IF NOT EXISTS profiles (
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- 1b. Customer Saved Addresses Table
+-- 1b. Customer Saved Addresses Table (Supports Google Maps coordinates, Area & Complete Address)
 CREATE TABLE IF NOT EXISTS user_addresses (
   id SERIAL PRIMARY KEY,
   user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   label VARCHAR(50) DEFAULT 'Home',
   full_name VARCHAR(255) NOT NULL,
-  phone VARCHAR(20) NOT NULL,
+  phone VARCHAR(20) DEFAULT '',
   address_line1 VARCHAR(500) NOT NULL,
   address_line2 VARCHAR(500) DEFAULT '',
+  area VARCHAR(255) DEFAULT '',
   city VARCHAR(100) NOT NULL,
   state VARCHAR(100) DEFAULT 'Maharashtra',
   pincode VARCHAR(10) NOT NULL,
+  formatted_address TEXT DEFAULT '',
+  latitude DOUBLE PRECISION,
+  longitude DOUBLE PRECISION,
   is_default BOOLEAN DEFAULT FALSE,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+DO $$
+BEGIN
+  ALTER TABLE public.user_addresses ADD COLUMN IF NOT EXISTS area VARCHAR(255) DEFAULT '';
+  ALTER TABLE public.user_addresses ADD COLUMN IF NOT EXISTS formatted_address TEXT DEFAULT '';
+  ALTER TABLE public.user_addresses ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION;
+  ALTER TABLE public.user_addresses ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'user_addresses' AND column_name = 'phone' AND is_nullable = 'NO') THEN
+    ALTER TABLE public.user_addresses ALTER COLUMN phone DROP NOT NULL;
+  END IF;
+END $$;
 
 -- 1d. Server-side Revoked Session JTIs Table (Enforces real Logout invalidation)
 CREATE TABLE IF NOT EXISTS revoked_tokens (

@@ -469,12 +469,41 @@ export const ShopProvider = ({ children }) => {
     }
   });
 
-  const [deliveryLocation, setDeliveryLocation] = useState({
-    city: 'Jalgaon',
-    pincode: '425001'
+  const [deliveryLocation, setDeliveryLocationState] = useState(() => {
+    const fallback = {
+      formattedAddress: 'Navi Peth, Jalgaon, Maharashtra 425001',
+      addressLine1: 'Navi Peth',
+      area: 'Navi Peth',
+      city: 'Jalgaon',
+      state: 'Maharashtra',
+      pincode: '425001',
+      latitude: 21.0077,
+      longitude: 75.5626,
+      label: 'Home',
+      deliveryAvailable: true,
+      estimatedDelivery: 'Express Delivery by Tomorrow',
+      codAvailable: true
+    };
+    try {
+      const saved = localStorage.getItem('vibe_delivery_location');
+      return saved ? { ...fallback, ...JSON.parse(saved) } : fallback;
+    } catch {
+      return fallback;
+    }
   });
 
+  const setDeliveryLocation = (nextLocation) => {
+    setDeliveryLocationState((prev) => {
+      const updated = typeof nextLocation === 'function' ? nextLocation(prev) : { ...prev, ...nextLocation };
+      try {
+        localStorage.setItem('vibe_delivery_location', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
   // 7. Global Modals & Controls
+  const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
@@ -718,6 +747,8 @@ export const ShopProvider = ({ children }) => {
         trackRecentlyViewed,
         deliveryLocation,
         setDeliveryLocation,
+        isLocationModalOpen,
+        setIsLocationModalOpen,
         isCartOpen,
         setIsCartOpen,
         isCheckoutOpen,

@@ -41,9 +41,12 @@ export const CheckoutModal = () => {
     clearCart,
     formatPrice,
     user,
-    token
+    token,
+    deliveryLocation,
+    setIsLocationModalOpen
   } = useShop();
 
+  const [savedAddresses, setSavedAddresses] = useState([]);
   const [form, setForm] = useState({
     name: '',
     email: '',
@@ -60,7 +63,7 @@ export const CheckoutModal = () => {
   const [error, setError] = useState(null);
   const [copiedId, setCopiedId] = useState(false);
 
-  // Auto-fill logged in user & default saved address information
+  // Auto-fill logged in user, selected Google Map delivery location, and saved addresses
   useEffect(() => {
     if (!user || !isCheckoutOpen) return;
     setForm((prev) => ({
@@ -68,7 +71,13 @@ export const CheckoutModal = () => {
       name: user.fullName || user.username || prev.name,
       email: user.email || prev.email,
       phone: user.phone || prev.phone,
-      address: user.address || prev.address
+      address:
+        deliveryLocation?.addressLine1 ||
+        deliveryLocation?.formattedAddress ||
+        user.address ||
+        prev.address,
+      city: deliveryLocation?.city || prev.city,
+      zip: deliveryLocation?.pincode || prev.zip
     }));
     fetch('/api/auth/addresses', {
       credentials: 'include',
@@ -76,20 +85,37 @@ export const CheckoutModal = () => {
     })
       .then((r) => r.json())
       .then((d) => {
-        if (d.success && Array.isArray(d.data) && d.data.length > 0) {
-          const def = d.data.find((a) => a.isDefault) || d.data[0];
-          setForm((prev) => ({
-            ...prev,
-            name: def.fullName || prev.name,
-            phone: def.phone || prev.phone,
-            address: [def.addressLine1, def.addressLine2].filter(Boolean).join(', '),
-            city: def.city || prev.city,
-            zip: def.pincode || prev.zip
-          }));
+        if (d.success && Array.isArray(d.data)) {
+          setSavedAddresses(d.data);
+          if (d.data.length > 0) {
+            const def = d.data.find((a) => a.isDefault) || d.data[0];
+            const hasExplicitMapSelection = Boolean(deliveryLocation?.latitude && deliveryLocation?.formattedAddress);
+            setForm((prev) => ({
+              ...prev,
+              name: def.fullName || prev.name,
+              phone: def.phone || prev.phone,
+              address: hasExplicitMapSelection
+                ? deliveryLocation.addressLine1 || deliveryLocation.formattedAddress
+                : [def.addressLine1, def.addressLine2].filter(Boolean).join(', '),
+              city: hasExplicitMapSelection ? deliveryLocation.city : def.city || prev.city,
+              zip: hasExplicitMapSelection ? deliveryLocation.pincode : def.pincode || prev.zip
+            }));
+          }
         }
       })
       .catch(() => {});
   }, [user, isCheckoutOpen, token]);
+
+  // Live sync whenever user updates delivery location from Google Maps modal while Checkout is open
+  useEffect(() => {
+    if (!isCheckoutOpen || !deliveryLocation) return;
+    setForm((prev) => ({
+      ...prev,
+      address: deliveryLocation.addressLine1 || deliveryLocation.formattedAddress || prev.address,
+      city: deliveryLocation.city || prev.city,
+      zip: deliveryLocation.pincode || prev.zip
+    }));
+  }, [deliveryLocation, isCheckoutOpen]);
 
   if (!isCheckoutOpen || !user) return null;
 
@@ -670,7 +696,54 @@ export const CheckoutModal = () => {
                   </div>
                 </div>
 
-                {/* 3. Street Address */}
+                {/* 3. Selected Location Quick Switcher & Street Address */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, background: 'var(--bg-pill)', padding: '8px 10px', borderRadius: 10, border: '1px solid var(--border-subtle)', fontSize: 12 }}>
+                  <span style={{ color: 'var(--text-main)' }}>
+                    <strong>Delivery:</strong> {deliveryLocation?.area ? `${deliveryLocation.area}, ` : ''}{deliveryLocation?.city || 'Jalgaon'} ({deliveryLocation?.pincode || '425001'})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsLocationModalOpen(true)}
+                    style={{ background: 'none', border: 'none', color: '#ea580c', fontWeight: 700, cursor: 'pointer', padding: 0, width: 'auto', fontSize: 12 }}
+                  >
+                    Change on Map
+                  </button>
+                </div>
+
+                {savedAddresses.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {savedAddresses.slice(0, 3).map((sa) => (
+                      <button
+                        key={sa.id}
+                        type="button"
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            name: sa.fullName || prev.name,
+                            phone: sa.phone || prev.phone,
+                            address: sa.formattedAddress || [sa.addressLine1, sa.addressLine2].filter(Boolean).join(', '),
+                            city: sa.city || prev.city,
+                            zip: sa.pincode || prev.zip
+                          }))
+                        }
+                        style={{
+                          width: 'auto',
+                          padding: '4px 10px',
+                          borderRadius: 999,
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          border: '1px solid var(--border-subtle)',
+                          background: form.zip === sa.pincode ? '#fff7ed' : 'var(--bg-pill)',
+                          color: form.zip === sa.pincode ? '#c2410c' : 'var(--text-main)',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {sa.label}: {sa.city} ({sa.pincode})
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 <div>
                   <label style={{ display: 'block', fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>
                     Street Address / Flat / Building *

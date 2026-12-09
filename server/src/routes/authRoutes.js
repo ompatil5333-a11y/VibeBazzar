@@ -13,6 +13,7 @@ import {
   logoutSession,
   getAddresses,
   addAddress,
+  setDefaultAddress,
   deleteAddress
 } from '../controllers/authController.js';
 import { verifyToken } from '../middlewares/authMiddleware.js';
@@ -37,6 +38,7 @@ router.get('/me', verifyToken, getMe);
 router.put('/profile', verifyToken, updateProfile);
 router.get('/addresses', verifyToken, getAddresses);
 router.post('/addresses', verifyToken, addAddress);
+router.patch('/addresses/:id/default', verifyToken, setDefaultAddress);
 router.delete('/addresses/:id', verifyToken, deleteAddress);
 
 export default router;

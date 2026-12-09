@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useShop } from '../context/ShopContext';
 import { ALL_CATEGORIES_META } from '../utils/categoryMap';
 import { SearchBar } from './SearchBar';
+import { LocationPickerModal } from './LocationPickerModal';
 import {
   MapPin,
   ShoppingCart,
@@ -50,29 +51,16 @@ export const Header = () => {
     requireAuthForPage,
     openCategoryPage,
     deliveryLocation,
-    setDeliveryLocation
+    isLocationModalOpen,
+    setIsLocationModalOpen
   } = useShop();
 
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [allCategoriesDrawerOpen, setAllCategoriesDrawerOpen] = useState(false);
-  const [locationModalOpen, setLocationModalOpen] = useState(false);
-  const [pinInput, setPinInput] = useState(deliveryLocation?.pincode || '425001');
-  const [cityInput, setCityInput] = useState(deliveryLocation?.city || 'Jalgaon');
 
   const navigateToCategory = (slug) => {
     setAllCategoriesDrawerOpen(false);
     openCategoryPage(slug);
-  };
-
-  const handleLocationSave = (e) => {
-    e.preventDefault();
-    if (pinInput.trim()) {
-      setDeliveryLocation({
-        city: cityInput.trim() || 'Jalgaon',
-        pincode: pinInput.trim()
-      });
-    }
-    setLocationModalOpen(false);
   };
 
   return (
@@ -106,13 +94,18 @@ export const Header = () => {
             <button
               type="button"
               className="vb-deliver-btn"
-              onClick={() => setLocationModalOpen(true)}
-              title="Change delivery location"
+              onClick={() => setIsLocationModalOpen(true)}
+              title="Choose delivery location on Google Maps"
             >
               <MapPin size={17} className="vb-deliver-icon" />
               <div className="vb-deliver-text">
-                <span className="vb-deliver-top">Deliver to</span>
+                <span className="vb-deliver-top">
+                  Deliver to {user?.fullName ? user.fullName.split(' ')[0] : ''}
+                </span>
                 <span className="vb-deliver-bottom">
+                  {deliveryLocation?.area && deliveryLocation.area !== deliveryLocation?.city
+                    ? `${deliveryLocation.area}, `
+                    : ''}
                   {deliveryLocation?.city || 'Jalgaon'} {deliveryLocation?.pincode || '425001'}
                 </span>
               </div>
@@ -296,11 +289,17 @@ export const Header = () => {
         <button
           type="button"
           className="vb-mobile-location-bar"
-          onClick={() => setLocationModalOpen(true)}
+          onClick={() => setIsLocationModalOpen(true)}
         >
           <MapPin size={14} />
           <span>
-            Deliver to <b>{deliveryLocation?.city || 'Jalgaon'} {deliveryLocation?.pincode || '425001'}</b>
+            Deliver to{' '}
+            <b>
+              {deliveryLocation?.area && deliveryLocation.area !== deliveryLocation?.city
+                ? `${deliveryLocation.area}, `
+                : ''}
+              {deliveryLocation?.city || 'Jalgaon'} {deliveryLocation?.pincode || '425001'}
+            </b>
           </span>
         </button>
       </div>
@@ -404,44 +403,11 @@ export const Header = () => {
         </div>
       )}
 
-      {/* Delivery Location Pincode Modal */}
-      {locationModalOpen && (
-        <div className="vb-drawer-backdrop" onClick={() => setLocationModalOpen(false)}>
-          <div className="vb-location-dialog" onClick={(e) => e.stopPropagation()}>
-            <div className="vb-location-header">
-              <h3>Choose your location</h3>
-              <button type="button" onClick={() => setLocationModalOpen(false)} aria-label="Close">
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleLocationSave} className="vb-location-body">
-              <p>Select a delivery location to see product availability and express delivery options.</p>
-              <label>
-                City
-                <input
-                  type="text"
-                  value={cityInput}
-                  onChange={(e) => setCityInput(e.target.value)}
-                  placeholder="Jalgaon"
-                />
-              </label>
-              <label>
-                PIN Code
-                <input
-                  type="text"
-                  maxLength={6}
-                  value={pinInput}
-                  onChange={(e) => setPinInput(e.target.value)}
-                  placeholder="425001"
-                />
-              </label>
-              <button type="submit" className="vb-btn-cart" style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
-                Apply Location
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Google Maps Interactive Delivery Location Modal */}
+      <LocationPickerModal
+        isOpen={isLocationModalOpen}
+        onClose={() => setIsLocationModalOpen(false)}
+      />
     </header>
   );
 };

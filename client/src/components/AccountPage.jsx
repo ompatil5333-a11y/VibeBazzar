@@ -36,7 +36,9 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
     openProductPage,
     formatPrice,
     wishlistCount,
-    deliveryLocation
+    deliveryLocation,
+    setDeliveryLocation,
+    setIsLocationModalOpen
   } = useShop();
 
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -320,14 +322,23 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                     <h2>Saved Addresses</h2>
                     <p>Manage delivery addresses for 1-click checkout.</p>
                   </div>
-                  <button
-                    type="button"
-                    className="vb-auth-primary-btn"
-                    style={{ width: 'auto', padding: '9px 16px' }}
-                    onClick={() => setShowAddAddress((v) => !v)}
-                  >
-                    <Plus size={15} /> Add Address
-                  </button>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="vb-btn-secondary-outline"
+                      onClick={() => setIsLocationModalOpen(true)}
+                    >
+                      <MapPin size={15} /> Pick on Google Map
+                    </button>
+                    <button
+                      type="button"
+                      className="vb-auth-primary-btn"
+                      style={{ width: 'auto', padding: '9px 16px' }}
+                      onClick={() => setShowAddAddress((v) => !v)}
+                    >
+                      <Plus size={15} /> Add Address
+                    </button>
+                  </div>
                 </div>
 
                 {showAddAddress && (
@@ -346,7 +357,7 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                           onChange={(e) => setAddrForm((a) => ({ ...a, label: e.target.value }))}
                         >
                           <option value="Home">Home</option>
-                          <option value="Work">Work</option>
+                          <option value="Office">Office</option>
                           <option value="Other">Other</option>
                         </select>
                       </label>
@@ -444,9 +455,32 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                           </button>
                         </div>
                         <strong>{addr.fullName}</strong>
-                        <p>{addr.addressLine1}{addr.addressLine2 ? `, ${addr.addressLine2}` : ''}</p>
-                        <p>{addr.city}, {addr.state} — {addr.pincode}</p>
-                        <span className="vb-address-phone">Mobile: {addr.phone}</span>
+                        <p>{addr.formattedAddress || `${addr.addressLine1}${addr.addressLine2 ? `, ${addr.addressLine2}` : ''}`}</p>
+                        <p>{addr.area ? `${addr.area}, ` : ''}{addr.city}, {addr.state} — {addr.pincode}</p>
+                        {addr.phone && <span className="vb-address-phone">Mobile: {addr.phone}</span>}
+                        <div style={{ marginTop: 8 }}>
+                          <button
+                            type="button"
+                            className="vb-btn-secondary-outline"
+                            style={{ padding: '5px 10px', fontSize: 12 }}
+                            onClick={() =>
+                              setDeliveryLocation({
+                                formattedAddress: addr.formattedAddress || `${addr.addressLine1}, ${addr.city}, ${addr.state} ${addr.pincode}`,
+                                addressLine1: addr.addressLine1,
+                                area: addr.area || '',
+                                city: addr.city,
+                                state: addr.state,
+                                pincode: addr.pincode,
+                                latitude: addr.latitude,
+                                longitude: addr.longitude,
+                                label: addr.label || 'Home',
+                                deliveryAvailable: true
+                              })
+                            }
+                          >
+                            Deliver to This Address
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
