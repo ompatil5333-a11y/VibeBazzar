@@ -98,7 +98,7 @@ const mapSupabaseError = (error, fallbackMessage) => {
       status: 403,
       code: 'EMAIL_NOT_CONFIRMED',
       message:
-        'Email not confirmed yet. Click the verification link sent to your inbox, or turn OFF "Confirm email" under Supabase Dashboard -> Authentication -> Providers -> Email.'
+        'Your email address is not confirmed yet. Click the verification link sent to your inbox, or click "Resend Verification Email" below.'
     };
   }
 
@@ -269,6 +269,52 @@ export const supabaseRequestPasswordReset = async ({ email, redirectTo = '' }) =
       return {
         ok: false,
         ...mapSupabaseError(error, 'Unable to send password reset email right now.')
+      };
+    }
+
+    return { ok: true };
+  } catch (networkErr) {
+    return {
+      ok: false,
+      status: 503,
+      code: 'NETWORK_ERROR',
+      message: `Unable to reach Supabase Authentication service: ${networkErr.message}`
+    };
+  }
+};
+
+/**
+ * Resends the Supabase signup confirmation email via `supabase.auth.resend({ type: 'signup', email })`.
+ */
+export const supabaseResendConfirmationEmail = async ({ email, emailRedirectTo = '' }) => {
+  if (isTestRuntime() && testHandlers?.resendConfirmation) {
+    return testHandlers.resendConfirmation({ email, emailRedirectTo });
+  }
+
+  const supabaseAuth = createSupabaseAuthClient();
+  if (!supabaseAuth) {
+    return {
+      ok: false,
+      status: 503,
+      code: 'SUPABASE_NOT_CONFIGURED',
+      message: 'Supabase URL and Anon Key environment variables are not configured on the server.'
+    };
+  }
+
+  try {
+    const payload = {
+      type: 'signup',
+      email
+    };
+    if (emailRedirectTo && /^https?:\/\//i.test(emailRedirectTo)) {
+      payload.options = { emailRedirectTo };
+    }
+
+    const { error } = await supabaseAuth.auth.resend(payload);
+    if (error) {
+      return {
+        ok: false,
+        ...mapSupabaseError(error, 'Unable to resend verification email right now.')
       };
     }
 

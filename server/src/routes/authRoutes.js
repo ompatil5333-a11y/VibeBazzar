@@ -2,6 +2,7 @@ import express from 'express';
 import {
   signUpCustomer,
   signInCustomer,
+  resendConfirmation,
   forgotPassword,
   resetPassword,
   completeSessionCallback,
@@ -23,6 +24,7 @@ const router = express.Router();
 // Supabase Email + Password Authentication Routes
 router.post('/signup', signUpCustomer);
 router.post('/signin', signInCustomer);
+router.post('/resend-confirmation', resendConfirmation);
 router.post('/forgot-password', forgotPassword);
 router.post('/reset-password', resetPassword);
 router.post('/callback', completeSessionCallback);

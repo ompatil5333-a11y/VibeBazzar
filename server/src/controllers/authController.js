@@ -17,6 +17,7 @@ import {
   supabaseSignUpWithEmail,
   supabaseSignInWithPassword,
   supabaseRequestPasswordReset,
+  supabaseResendConfirmationEmail,
   supabaseVerifySessionCallback,
   supabaseCompletePasswordReset
 } from '../services/supabaseAuthService.js';
@@ -559,6 +560,60 @@ export const signInCustomer = async (req, res) => {
       message: 'Logged in successfully! Welcome back to VibeBazzar.',
       token,
       user: userPayload
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/auth/resend-confirmation
+export const resendConfirmation = async (req, res) => {
+  try {
+    const { email: rawEmail } = req.body || {};
+
+    const ip = getClientIp(req);
+    const ipLimit = checkAuthRateLimit(`resend_ip:${ip}`, 8);
+    if (!ipLimit.allowed) {
+      return res.status(429).json({
+        success: false,
+        retryAfter: ipLimit.retryAfter,
+        message: `Too many verification requests. Please wait ${ipLimit.retryAfter} seconds.`
+      });
+    }
+
+    const emailCheck = validateAndNormalizeEmail(rawEmail);
+    if (!emailCheck.valid) {
+      return res.status(400).json({ success: false, message: emailCheck.message });
+    }
+    const cleanEmail = emailCheck.email;
+
+    const emailLimit = checkAuthRateLimit(`resend_email:${cleanEmail}`, 4, 5 * 60 * 1000);
+    if (!emailLimit.allowed) {
+      return res.status(429).json({
+        success: false,
+        retryAfter: emailLimit.retryAfter,
+        message: `Verification email already sent recently. Please wait ${emailLimit.retryAfter} seconds before trying again.`
+      });
+    }
+
+    const emailRedirectTo = deriveRequestOrigin(req);
+    const resendRes = await supabaseResendConfirmationEmail({
+      email: cleanEmail,
+      emailRedirectTo
+    });
+
+    if (!resendRes.ok) {
+      return res.status(resendRes.status || 400).json({
+        success: false,
+        code: resendRes.code,
+        retryAfter: resendRes.retryAfter,
+        message: resendRes.message
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Verification link sent to ${cleanEmail}. Please check your inbox and spam folder.`
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });

@@ -55,6 +55,15 @@ before(async () => {
           message: 'Invalid email address or password. Please check your credentials and try again.'
         };
       }
+      if (record.confirmed === false) {
+        return {
+          ok: false,
+          status: 403,
+          code: 'EMAIL_NOT_CONFIRMED',
+          message:
+            'Your email address is not confirmed yet. Click the verification link sent to your inbox, or click "Resend Verification Email" below.'
+        };
+      }
       return {
         ok: true,
         supabaseSession: { access_token: `sb_sess_${record.id}` },
@@ -66,6 +75,7 @@ before(async () => {
         }
       };
     },
+    resendConfirmation: async ({ email }) => ({ ok: true, email }),
     forgotPassword: async ({ email }) => ({ ok: true, email }),
     resetPassword: async ({ accessToken, newPassword }) => {
       if (accessToken !== 'valid_recovery_token') {
@@ -284,5 +294,41 @@ describe('VibeBazzar Supabase Email & Password Authentication Suite', () => {
     });
     assert.equal(adminRes.status, 200);
     assert.equal((await adminRes.json()).user.role, 'admin');
+  });
+
+  test('6. Unconfirmed user returns 403 EMAIL_NOT_CONFIRMED and resend-confirmation succeeds', async () => {
+    const unconfirmedEmail = 'unconfirmed.shopper@example.com';
+    supabaseMockStore.set(unconfirmedEmail, {
+      id: crypto.randomUUID(),
+      email: unconfirmedEmail,
+      password: 'VibePassword#2026',
+      fullName: 'Unconfirmed Shopper',
+      confirmed: false
+    });
+
+    const denied = await fetch(`${baseUrl}/api/auth/signin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: unconfirmedEmail, password: 'VibePassword#2026' })
+    });
+    assert.equal(denied.status, 403);
+    const deniedJson = await denied.json();
+    assert.equal(deniedJson.code, 'EMAIL_NOT_CONFIRMED');
+
+    const badResend = await fetch(`${baseUrl}/api/auth/resend-confirmation`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'not-an-email' })
+    });
+    assert.equal(badResend.status, 400);
+
+    const resendOk = await fetch(`${baseUrl}/api/auth/resend-confirmation`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: unconfirmedEmail })
+    });
+    assert.equal(resendOk.status, 200);
+    const resendJson = await resendOk.json();
+    assert.equal(resendJson.success, true);
   });
 });

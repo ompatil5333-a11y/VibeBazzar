@@ -4992,12 +4992,13 @@
    ========================================================================== */
 
 .vb-login-page-shell {
-  min-height: calc(100vh - 160px);
+  min-height: calc(100vh - 150px);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 32px 16px 48px;
+  padding: 24px 16px 40px;
   background: linear-gradient(145deg, #fffaf0 0%, #f8ede0 50%, #eef2f6 100%);
+  overflow-x: clip;
 }
 
 [data-theme="dark"] .vb-login-page-shell {
@@ -5006,7 +5007,7 @@
 
 .vb-login-page-inner {
   width: 100%;
-  max-width: 450px;
+  max-width: 440px;
 }
 
 .vb-login-back-btn {
@@ -5028,24 +5029,26 @@
   position: fixed;
   inset: 0;
   z-index: 100000;
-  background: rgba(19, 25, 33, 0.62);
+  background: rgba(19, 25, 33, 0.65);
   backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
+  overflow-y: auto;
 }
 
 .vb-auth-modal-wrap {
   position: relative;
   width: 100%;
   max-width: 440px;
+  margin: auto;
 }
 
 .vb-auth-modal-close {
   position: absolute;
-  top: 14px;
-  right: 14px;
+  top: 12px;
+  right: 12px;
   z-index: 5;
   width: 32px;
   height: 32px;
@@ -5059,31 +5062,40 @@
   cursor: pointer;
 }
 
+[data-theme="dark"] .vb-auth-modal-close {
+  border-color: rgba(148, 163, 184, 0.35);
+  background: #1e293b;
+  color: #f8fafc;
+}
+
 .vb-auth-card {
+  width: 100%;
   background: linear-gradient(180deg, #ffffff 0%, #fffaf2 100%);
   border: 1.5px solid #eadcc6;
   border-radius: 22px;
-  padding: 28px 26px 22px;
+  padding: 24px 24px 20px;
   box-shadow: 0 24px 55px rgba(19, 25, 33, 0.14);
   color: var(--vb-text);
+  box-sizing: border-box;
 }
 
 [data-theme="dark"] .vb-auth-card {
   background: #141d2f;
   border-color: rgba(254, 189, 105, 0.25);
+  color: #f1f5f9;
 }
 
 .vb-auth-header {
   text-align: center;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .vb-auth-logo {
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
   object-fit: cover;
-  margin: 0 auto 10px;
+  margin: 0 auto 8px;
   display: block;
   box-shadow: 0 8px 20px rgba(249, 115, 22, 0.2);
 }
@@ -5099,12 +5111,12 @@
   font-size: 10.5px;
   font-weight: 800;
   letter-spacing: 0.6px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .vb-auth-title {
   margin: 0 0 6px;
-  font-size: 24px;
+  font-size: 23px;
   font-weight: 800;
   color: var(--vb-navy-dark);
   letter-spacing: -0.4px;
@@ -5121,6 +5133,10 @@
   line-height: 1.45;
 }
 
+[data-theme="dark"] .vb-auth-subtitle {
+  color: #cbd5e1;
+}
+
 .vb-auth-alert {
   display: flex;
   align-items: flex-start;
@@ -5130,7 +5146,41 @@
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1.4;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
+  word-break: break-word;
+}
+
+.vb-auth-alert-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1;
+}
+
+.vb-resend-confirm-btn {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #f97316;
+  background: #ffffff;
+  color: #c2410c;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.vb-resend-confirm-btn:hover:not(:disabled) {
+  background: #fff7ed;
+}
+
+.vb-resend-confirm-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .vb-auth-alert svg {
@@ -5237,7 +5287,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   margin: 2px 0 4px;
 }
 
@@ -5311,6 +5362,10 @@
   color: var(--vb-text-muted);
 }
 
+[data-theme="dark"] .vb-auth-switch-row {
+  color: #cbd5e1;
+}
+
 .vb-auth-switch-row p {
   margin: 4px 0 0;
 }
@@ -5328,8 +5383,8 @@
 }
 
 .vb-auth-footer-note {
-  margin-top: 18px;
-  padding-top: 14px;
+  margin-top: 16px;
+  padding-top: 12px;
   border-top: 1px solid #e2e8f0;
   display: flex;
   flex-direction: column;
@@ -5340,6 +5395,11 @@
   text-align: center;
 }
 
+[data-theme="dark"] .vb-auth-footer-note {
+  border-top-color: rgba(148, 163, 184, 0.25);
+  color: #94a3b8;
+}
+
 .vb-auth-admin-link {
   background: none;
   border: none;
@@ -5348,6 +5408,10 @@
   font-weight: 700;
   cursor: pointer;
   text-decoration: underline;
+}
+
+[data-theme="dark"] .vb-auth-admin-link {
+  color: #cbd5e1;
 }
 
 /* --- Customer Account Hub (/account) --- */
@@ -5716,8 +5780,37 @@
   }
 }
 
+@media (max-width: 600px) {
+  .vb-login-page-shell {
+    min-height: auto;
+    align-items: flex-start;
+    padding: 16px 12px 32px;
+  }
+  .vb-auth-modal-backdrop {
+    align-items: flex-start;
+    padding: 12px;
+  }
+  .vb-auth-card {
+    border-radius: 18px;
+    padding: 20px 16px 18px;
+  }
+  .vb-auth-title {
+    font-size: 21px;
+  }
+}
+
 @media (max-width: 480px) {
   .vb-auth-card {
-    padding: 22px 16px;
+    padding: 18px 14px 16px;
+  }
+  .vb-auth-logo {
+    width: 42px;
+    height: 42px;
+  }
+  .vb-auth-options-row {
+    font-size: 12.5px;
+  }
+  .vb-auth-input-wrap input {
+    font-size: 16px;
   }
 }
