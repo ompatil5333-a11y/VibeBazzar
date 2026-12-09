@@ -1,6 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useShop } from '../context/ShopContext';
-import { ChevronLeft, ChevronRight, Sparkles, ArrowRight, ShieldCheck, Truck, Cpu } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Sparkles,
+  ArrowRight,
+  ShieldCheck,
+  Truck,
+  Cpu,
+  Snowflake,
+  Flame
+} from 'lucide-react';
 
 const HERO_SLIDES = [
   {
@@ -26,6 +36,20 @@ const HERO_SLIDES = [
     targetCategory: 'electronics',
     image: '/assets/images/banner-upgrade-world.webp',
     highlights: ['Up to 45% Off Tech', 'No-Cost EMI', 'Free Express Delivery']
+  },
+  {
+    id: 3,
+    type: 'winter-sale',
+    tag: 'WINTER MEGA SALE • UP TO 70% OFF',
+    title: 'Big Winter Blast',
+    subheadline: 'Cozy Layers, Winter Boots, Heaters & Warm Brews — Biggest Drops of the Season.',
+    subtitle: 'Flat savings across puffer jackets, knitwear, leather boots, insulated flasks & room heaters with express delivery.',
+    cta: 'Shop Winter Blast',
+    secondaryCta: 'Explore Appliances',
+    targetPage: 'deals',
+    secondaryCategory: 'appliances',
+    image: '/assets/images/banner-winter-blast.webp',
+    highlights: ['Up to 70% Off Winterwear', 'Extra 10% Bank Offer', 'Free Express Delivery']
   }
 ];
 
@@ -90,6 +114,10 @@ export const Banner = () => {
   };
 
   const handleSecondaryCta = (slide) => {
+    if (slide.secondaryCategory) {
+      openCategoryPage(slide.secondaryCategory);
+      return;
+    }
     if (slide.type === 'tech-upgrade') {
       const trendingEl = document.getElementById('trending-section');
       if (trendingEl) {
@@ -172,13 +200,86 @@ export const Banner = () => {
     >
       <div
         ref={sliderRef}
-        className={`vb-hero-slider ${activeSlideObj?.type === 'tech-upgrade' ? 'is-tech-active' : ''}`}
+        className={`vb-hero-slider ${
+          activeSlideObj?.type === 'tech-upgrade'
+            ? 'is-tech-active'
+            : activeSlideObj?.type === 'winter-sale'
+            ? 'is-winter-active'
+            : ''
+        }`}
         onMouseMove={handleMouseMove}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
         {HERO_SLIDES.map((slide, index) => {
           const isActive = index === currentSlide;
+
+          if (slide.type === 'winter-sale') {
+            return (
+              <div
+                key={slide.id}
+                className={`vb-hero-slide vb-hero-slide--winter ${isActive ? 'is-active' : ''}`}
+                aria-hidden={!isActive}
+              >
+                <img
+                  src={slide.image}
+                  alt={slide.title}
+                  className="vb-hero-img vb-hero-img--winter"
+                />
+                <div className="vb-hero-scrim vb-hero-scrim--winter" />
+
+                <div className="vb-winter-frost-layer" aria-hidden="true">
+                  <span className="vb-frost-orb vb-frost-orb--ice" />
+                  <span className="vb-frost-orb vb-frost-orb--amber" />
+                  <span className="vb-snow-flake vb-snow-flake--1" />
+                  <span className="vb-snow-flake vb-snow-flake--2" />
+                  <span className="vb-snow-flake vb-snow-flake--3" />
+                  <span className="vb-snow-flake vb-snow-flake--4" />
+                  <span className="vb-snow-flake vb-snow-flake--5" />
+                </div>
+
+                <div className="vb-hero-content vb-hero-content--winter">
+                  <span className="vb-hero-badge vb-hero-badge--winter">
+                    <Snowflake size={13} />
+                    {slide.tag}
+                  </span>
+
+                  <h1 className="vb-hero-title vb-hero-title--winter">
+                    Big <span className="vb-winter-accent">Winter Blast</span>
+                  </h1>
+
+                  <p className="vb-hero-subheadline--winter">{slide.subheadline}</p>
+                  <p className="vb-hero-subtitle vb-hero-subtitle--winter">{slide.subtitle}</p>
+
+                  <div className="vb-hero-cta-row">
+                    <button
+                      type="button"
+                      className="vb-hero-cta vb-hero-cta--winter"
+                      tabIndex={isActive ? 0 : -1}
+                      onClick={() => handleSlideCta(slide)}
+                    >
+                      <span>{slide.cta}</span>
+                      <ArrowRight size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="vb-hero-cta-secondary vb-hero-cta-secondary--winter"
+                      tabIndex={isActive ? 0 : -1}
+                      onClick={() => handleSecondaryCta(slide)}
+                    >
+                      {slide.secondaryCta}
+                    </button>
+                  </div>
+
+                  <div className="vb-winter-highlights">
+                    <span><Flame size={12} /> {slide.highlights[0]}</span>
+                    <span><ShieldCheck size={12} /> {slide.highlights[1]}</span>
+                    <span><Truck size={12} /> {slide.highlights[2]}</span>
+                  </div>
+                </div>
+              </div>
+            );
+          }
 
           if (slide.type === 'tech-upgrade') {
             return (

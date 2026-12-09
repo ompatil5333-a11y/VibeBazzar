@@ -4269,9 +4269,225 @@
   }
 }
 
+/* ==========================================================================
+   BANNER 3 ("BIG WINTER BLAST") SEASONAL SALE HERO & FROST ACCENTS
+   ========================================================================== */
+
+@keyframes vbSnowDrift {
+  0% {
+    transform: translate3d(0, -10px, 0) scale(0.9);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.75;
+  }
+  80% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(18px, 380px, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
+.vb-hero-section:has(.is-winter-active) {
+  background: linear-gradient(135deg, #071324 0%, #0e203b 100%);
+  transition: background 0.55s ease;
+}
+
+.vb-hero-slide--winter {
+  background: #081528;
+  overflow: hidden;
+}
+
+.vb-hero-img--winter {
+  object-position: right center;
+}
+
+.vb-hero-scrim--winter {
+  background:
+    linear-gradient(
+      90deg,
+      rgba(7, 19, 36, 0.94) 0%,
+      rgba(12, 27, 50, 0.76) 46%,
+      rgba(12, 27, 50, 0.14) 100%
+    ),
+    linear-gradient(180deg, transparent 74%, var(--vb-canvas) 100%);
+}
+
+.vb-winter-frost-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.vb-frost-orb {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(42px);
+}
+
+.vb-frost-orb--ice {
+  width: 280px;
+  height: 280px;
+  left: -60px;
+  top: -70px;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.24) 0%, transparent 72%);
+}
+
+.vb-frost-orb--amber {
+  width: 240px;
+  height: 240px;
+  left: 34%;
+  bottom: -90px;
+  background: radial-gradient(circle, rgba(249, 115, 22, 0.24) 0%, transparent 70%);
+}
+
+.vb-snow-flake {
+  position: absolute;
+  top: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, rgba(186, 230, 253, 0.75) 60%, transparent 100%);
+  box-shadow: 0 0 10px rgba(186, 230, 253, 0.7);
+  animation: vbSnowDrift 8.5s linear infinite;
+}
+
+.vb-snow-flake--1 { left: 10%; animation-delay: 0s; animation-duration: 8s; }
+.vb-snow-flake--2 { left: 26%; width: 5px; height: 5px; animation-delay: 2.1s; animation-duration: 9.5s; }
+.vb-snow-flake--3 { left: 43%; animation-delay: 4.2s; animation-duration: 7.5s; }
+.vb-snow-flake--4 { left: 58%; width: 6px; height: 6px; animation-delay: 1.4s; animation-duration: 10s; }
+.vb-snow-flake--5 { left: 76%; width: 5px; height: 5px; animation-delay: 3.3s; animation-duration: 8.8s; }
+
+.vb-hero-content--winter {
+  max-width: 610px;
+  padding: 46px 76px;
+}
+
+.vb-hero-badge--winter {
+  background: linear-gradient(135deg, #38bdf8 0%, #fb923c 100%);
+  color: #081528;
+  box-shadow: 0 6px 18px rgba(56, 189, 248, 0.22);
+}
+
+.vb-hero-title--winter {
+  font-size: 40px;
+  font-weight: 900;
+  margin-bottom: 8px;
+}
+
+.vb-winter-accent {
+  background: linear-gradient(120deg, #ffbe55 0%, #fb923c 55%, #f97316 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.vb-hero-subheadline--winter {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #bae6fd;
+}
+
+.vb-hero-subtitle--winter {
+  color: #cbd5e1;
+  margin-bottom: 18px;
+  max-width: 500px;
+}
+
+.vb-hero-cta--winter {
+  background: linear-gradient(135deg, #ffb703 0%, #f97316 100%);
+  color: #0f172a;
+}
+
+.vb-hero-cta-secondary--winter {
+  border-color: rgba(186, 230, 253, 0.45);
+  background: rgba(12, 27, 50, 0.56);
+}
+
+.vb-winter-highlights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #e0f2fe;
+}
+
+.vb-winter-highlights span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.vb-hero-slide--winter.is-active .vb-hero-badge--winter {
+  animation: vbFadeUpSoft 0.5s ease-out 0.08s both;
+}
+
+.vb-hero-slide--winter.is-active .vb-hero-title--winter {
+  animation: vbFadeUpSoft 0.6s ease-out 0.16s both;
+}
+
+.vb-hero-slide--winter.is-active .vb-hero-subheadline--winter,
+.vb-hero-slide--winter.is-active .vb-hero-subtitle--winter {
+  animation: vbFadeUpSoft 0.65s ease-out 0.24s both;
+}
+
+.vb-hero-slide--winter.is-active .vb-hero-cta-row,
+.vb-hero-slide--winter.is-active .vb-winter-highlights {
+  animation: vbFadeUpSoft 0.7s ease-out 0.32s both;
+}
+
+@media (max-width: 1120px) {
+  .vb-hero-content--winter {
+    padding: 36px 60px;
+  }
+  .vb-hero-title--winter {
+    font-size: 32px;
+  }
+}
+
+@media (max-width: 768px) {
+  .vb-hero-slider.is-winter-active {
+    height: 300px;
+  }
+  .vb-hero-content--winter {
+    padding: 18px 44px 36px;
+  }
+  .vb-hero-title--winter {
+    font-size: 23px;
+    margin-bottom: 4px;
+  }
+  .vb-hero-subheadline--winter {
+    font-size: 12.5px;
+    margin-bottom: 4px;
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .vb-hero-subtitle--winter {
+    margin-bottom: 12px;
+  }
+  .vb-winter-highlights {
+    display: none;
+  }
+}
+
 /* --- Reduced Motion: Disable All Decorative Hero Animations --- */
 @media (prefers-reduced-motion: reduce) {
   .vb-hero-slide,
+  .vb-hero-slide--winter .vb-snow-flake,
+  .vb-hero-slide--winter .vb-hero-badge--winter,
+  .vb-hero-slide--winter .vb-hero-title--winter,
+  .vb-hero-slide--winter .vb-hero-subheadline--winter,
+  .vb-hero-slide--winter .vb-hero-subtitle--winter,
+  .vb-hero-slide--winter .vb-hero-cta-row,
+  .vb-hero-slide--winter .vb-winter-highlights,
   .vb-hero-slide--tech .vb-tech-geo-layer,
   .vb-hero-slide--tech .vb-tech-shape,
   .vb-hero-slide--tech .vb-tech-character-wrap,
