@@ -321,9 +321,15 @@ export const Showcase3DBanner = ({ products = [] }) => {
             >
               <div className="vb-showcase3d-preview-thumb">
                 <img
-                  src={TRANSPARENT_CUTOUT_MAP[nextPreviewProduct.id] || nextPreviewProduct.imageDefault}
+                  src={nextPreviewProduct.imageDefault || '/images/placeholder-product.svg'}
                   alt={nextPreviewProduct.title}
                   loading="lazy"
+                  onError={(e) => {
+                    if (!e.target.dataset.fallbackApplied) {
+                      e.target.dataset.fallbackApplied = '1';
+                      e.target.src = '/images/placeholder-product.svg';
+                    }
+                  }}
                 />
               </div>
               <div className="vb-showcase3d-preview-text">
@@ -348,9 +354,15 @@ export const Showcase3DBanner = ({ products = [] }) => {
                   onClick={() => handleSelectProduct(idx)}
                 >
                   <img
-                    src={TRANSPARENT_CUTOUT_MAP[item.id] || item.imageDefault}
+                    src={item.imageDefault || '/images/placeholder-product.svg'}
                     alt={item.title}
                     loading="lazy"
+                    onError={(e) => {
+                      if (!e.target.dataset.fallbackApplied) {
+                        e.target.dataset.fallbackApplied = '1';
+                        e.target.src = '/images/placeholder-product.svg';
+                      }
+                    }}
                   />
                 </button>
               ))}
