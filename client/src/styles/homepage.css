@@ -4301,6 +4301,7 @@
 }
 
 .vb-hero-img--winter {
+  object-fit: cover;
   object-position: right center;
 }
 
@@ -4308,11 +4309,12 @@
   background:
     linear-gradient(
       90deg,
-      rgba(7, 19, 36, 0.94) 0%,
-      rgba(12, 27, 50, 0.76) 46%,
-      rgba(12, 27, 50, 0.14) 100%
+      rgba(7, 19, 36, 0.92) 0%,
+      rgba(10, 24, 46, 0.72) 42%,
+      rgba(10, 24, 46, 0.08) 64%,
+      transparent 100%
     ),
-    linear-gradient(180deg, transparent 74%, var(--vb-canvas) 100%);
+    linear-gradient(180deg, transparent 88%, rgba(7, 19, 36, 0.25) 100%);
 }
 
 .vb-winter-frost-layer {
@@ -4453,13 +4455,29 @@
 
 @media (max-width: 768px) {
   .vb-hero-slider.is-winter-active {
-    height: 300px;
+    height: 465px;
+    background: #081528;
+  }
+  .vb-hero-slide--winter .vb-hero-scrim--winter {
+    background:
+      linear-gradient(180deg, rgba(7, 19, 36, 0.96) 0%, rgba(10, 24, 46, 0.92) 52%, rgba(10, 24, 46, 0.2) 72%, transparent 100%);
+  }
+  .vb-hero-img--winter {
+    top: auto;
+    bottom: 0;
+    left: auto;
+    right: 0;
+    width: 196%;
+    max-width: none;
+    height: 222px;
+    object-fit: contain;
+    object-position: right bottom;
   }
   .vb-hero-content--winter {
-    padding: 18px 44px 36px;
+    padding: 18px 42px 12px;
   }
   .vb-hero-title--winter {
-    font-size: 23px;
+    font-size: 24px;
     margin-bottom: 4px;
   }
   .vb-hero-subheadline--winter {
