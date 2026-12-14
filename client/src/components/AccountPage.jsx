@@ -2,13 +2,26 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useShop } from '../context/ShopContext';
 import { OrdersPage } from './OrdersPage';
 import { WishlistPage } from './WishlistPage';
+import { SupportPage } from './SupportPage';
 import { ProfilePhotoCropModal } from './ProfilePhotoCropModal';
 import {
+  OrderAnalyticsSection,
+  ShoppingAssistantCard,
+  SmartShoppingInsights
+} from './AccountAnalyticsSection';
+import {
+  LayoutDashboard,
   User,
   Package,
+  Truck,
   Heart,
+  ShoppingBag,
   MapPin,
+  TicketPercent,
   Clock,
+  Bell,
+  HelpCircle,
+  Settings,
   LogOut,
   CheckCircle2,
   AlertCircle,
@@ -19,19 +32,24 @@ import {
   ShieldCheck,
   Mail,
   Lock,
-  Settings,
   Eye,
   EyeOff,
-  ShoppingBag,
   Plus as PlusIcon,
   Minus,
   Camera,
   Loader2,
-  Crown,
   Calendar,
   Sparkles,
   ChevronRight,
   ChevronLeft,
+  ChevronDown,
+  Search,
+  Sun,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Coins,
+  BadgePercent,
   ArrowUpRight,
   X
 } from 'lucide-react';
@@ -54,9 +72,9 @@ const DEFAULT_PREFS = {
 };
 
 /**
- * Lightweight count-up number component that respects prefers-reduced-motion.
+ * Lightweight animated counter respecting prefers-reduced-motion.
  */
-const AnimatedNumber = ({ value }) => {
+const AnimatedNumber = ({ value, prefix = '', suffix = '' }) => {
   const target = Number(value) || 0;
   const [display, setDisplay] = useState(target);
   const prevTargetRef = useRef(0);
@@ -96,7 +114,13 @@ const AnimatedNumber = ({ value }) => {
     return () => cancelAnimationFrame(rafId);
   }, [target]);
 
-  return <span>{display}</span>;
+  return (
+    <span>
+      {prefix}
+      {display.toLocaleString('en-IN')}
+      {suffix}
+    </span>
+  );
 };
 
 const evaluatePasswordStrength = (pwd) => {
@@ -107,12 +131,19 @@ const evaluatePasswordStrength = (pwd) => {
   if (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd)) score += 1;
   if (/[0-9]/.test(pwd) && /[^A-Za-z0-9]/.test(pwd)) score += 1;
   if (score <= 1) return { label: 'Weak', pct: 25, tone: '#ef4444' };
-  if (score === 2) return { label: 'Fair', pct: 50, tone: '#f59e0b' };
-  if (score === 3) return { label: 'Good', pct: 75, tone: '#0ea5e9' };
+  if (score === 2) return { label: 'Fair', pct: 50, tone: '#3b82f6' };
+  if (score === 3) return { label: 'Good', pct: 75, tone: '#8b5cf6' };
   return { label: 'Strong', pct: 100, tone: '#10b981' };
 };
 
-export const AccountPage = ({ initialTab = 'profile' }) => {
+const getGreetingPrefix = () => {
+  const h = new Date().getHours();
+  if (h < 12) return 'Good Morning';
+  if (h < 17) return 'Good Afternoon';
+  return 'Good Evening';
+};
+
+export const AccountPage = ({ initialTab = 'overview', products = [], loadingProducts = false }) => {
   const {
     user,
     token,
@@ -120,11 +151,15 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
     logout,
     recentlyViewed,
     openProductPage,
+    openCategoryPage,
+    openSearchPage,
     formatPrice,
+    wishlist,
     wishlistCount,
     cart,
     cartCount,
     cartTotal,
+    addToCart,
     updateQuantity,
     removeFromCart,
     openProtectedCheckout,
@@ -133,16 +168,43 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
     setDeliveryLocation,
     setIsLocationModalOpen,
     accountTab,
-    setAccountTab
+    setAccountTab,
+    theme,
+    toggleTheme
   } = useShop();
 
-  const resolvedInitialTab = initialTab && initialTab !== 'profile' ? initialTab : (accountTab || 'profile');
+  const resolvedInitialTab = initialTab && initialTab !== 'overview' ? initialTab : (accountTab || 'overview');
   const [activeTab, setActiveTab] = useState(resolvedInitialTab);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [topSearchInput, setTopSearchInput] = useState('');
+  const [avatarDropdownOpen, setAvatarDropdownOpen] = useState(false);
+  const [readNotifications, setReadNotifications] = useState(false);
+
+  // Fallback products fetch if parent did not pass catalog yet
+  const [localProducts, setLocalProducts] = useState(products);
+  useEffect(() => {
+    if (Array.isArray(products) && products.length > 0) {
+      setLocalProducts(products);
+      return;
+    }
+    let mounted = true;
+    fetch('/api/products?limit=60')
+      .then((r) => r.json())
+      .then((d) => {
+        if (mounted && d?.success && Array.isArray(d.data)) {
+          setLocalProducts(d.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [products]);
 
   // A. Profile State
   const photoInputRef = useRef(null);
   const recentRailRef = useRef(null);
-  const profileSectionRef = useRef(null);
+  const dropdownRef = useRef(null);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [profileForm, setProfileForm] = useState({
     fullName: user?.fullName || '',
@@ -158,7 +220,7 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
   const [photoRemoving, setPhotoRemoving] = useState(false);
   const [photoError, setPhotoError] = useState('');
 
-  // B. Real Orders State (synced directly with /api/orders)
+  // B. Real Orders State
   const [orders, setOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
 
@@ -182,7 +244,7 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
   const [addrError, setAddrError] = useState('');
   const [addrStatus, setAddrStatus] = useState('');
 
-  // E. Security State (Change Password & Reset Password)
+  // E. Security State
   const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [showCurPwd, setShowCurPwd] = useState(false);
   const [showNewPwd, setShowNewPwd] = useState(false);
@@ -190,7 +252,7 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
   const [pwdStatus, setPwdStatus] = useState(null);
   const [resetEmailSending, setResetEmailSending] = useState(false);
 
-  // F. Settings State (Communication Preferences + Delete Account)
+  // F. Settings State
   const [prefs, setPrefs] = useState(user?.preferences || DEFAULT_PREFS);
   const [prefsSaving, setPrefsSaving] = useState(false);
   const [prefsStatus, setPrefsStatus] = useState(null);
@@ -199,21 +261,31 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState('');
 
-  // Luxury Action Toast
-  const [luxToast, setLuxToast] = useState(null);
+  // Action Toast
+  const [dashToast, setDashToast] = useState(null);
 
   const pushToast = useCallback((type, text) => {
-    setLuxToast({ type, text, id: Date.now() });
+    setDashToast({ type, text, id: Date.now() });
   }, []);
 
   useEffect(() => {
-    if (!luxToast) return;
-    const t = window.setTimeout(() => setLuxToast(null), 4400);
+    if (!dashToast) return;
+    const t = window.setTimeout(() => setDashToast(null), 4400);
     return () => window.clearTimeout(t);
-  }, [luxToast]);
+  }, [dashToast]);
 
   useEffect(() => {
-    if (initialTab && initialTab !== 'profile') {
+    const onOutside = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setAvatarDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, []);
+
+  useEffect(() => {
+    if (initialTab && initialTab !== 'overview') {
       setActiveTab(initialTab);
     } else if (accountTab) {
       setActiveTab(accountTab);
@@ -234,6 +306,10 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
   const switchTab = (nextTab) => {
     setActiveTab(nextTab);
     setAccountTab(nextTab);
+    setAvatarDropdownOpen(false);
+    if (nextTab === 'notifications') {
+      setReadNotifications(true);
+    }
   };
 
   const fetchOrders = useCallback(async () => {
@@ -274,7 +350,7 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
         setAddresses(data.data || []);
       }
     } catch {
-      // Ignore network hiccup
+      // Ignore transient error
     } finally {
       setAddrLoading(false);
     }
@@ -287,7 +363,7 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
     }
   }, [user?.id, fetchAddresses, fetchOrders]);
 
-  // Compute real profile completion % strictly from authenticated fields
+  // Real calculated Profile Completion %
   const completionStats = useMemo(() => {
     if (!user) return { pct: 0, hint: '' };
     const hasName = Boolean(user.fullName && user.fullName.trim().length >= 2);
@@ -301,25 +377,92 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
       (hasPhoto ? 25 : 0) +
       (hasPhoneOrAddress ? 25 : 0);
 
-    let hint = 'Your concierge profile is 100% complete';
-    if (!hasPhoto) hint = 'Upload a profile photo to boost completion +25%';
-    else if (!hasPhoneOrAddress) hint = 'Add a mobile number or delivery address (+25%)';
-    else if (!hasName) hint = 'Complete your full name (+25%)';
+    let hint = 'Account 100% Complete';
+    if (!hasPhoto) hint = 'Upload a profile photo (+25%)';
+    else if (!hasPhoneOrAddress) hint = 'Add mobile or address (+25%)';
+    else if (!hasName) hint = 'Complete full name (+25%)';
 
     return { pct: score, hint };
   }, [user, addresses.length]);
 
-  const handleCardSpotlight = (e) => {
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    ) {
-      return;
+  // Real calculated Total Savings & Rewards Points
+  const realStats = useMemo(() => {
+    let mrpSavings = 0;
+    for (const item of cart) {
+      const orig = Number(item.originalPrice || item.mrp || 0);
+      const sell = Number(item.price || 0);
+      if (orig > sell) {
+        mrpSavings += (orig - sell) * (Number(item.quantity) || 1);
+      }
     }
-    const rect = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
-    e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
-  };
+    for (const item of wishlist) {
+      const orig = Number(item.originalPrice || item.mrp || 0);
+      const sell = Number(item.price || 0);
+      if (orig > sell && !cart.some((c) => c.id === item.id)) {
+        mrpSavings += orig - sell;
+      }
+    }
+
+    const totalSpent = orders.reduce(
+      (sum, o) => sum + Number(o.totalAmount ?? o.total_amount ?? 0),
+      0
+    );
+    const orderPoints = Math.floor(totalSpent / 100) * 10;
+    const completionBonus = completionStats.pct === 100 ? 50 : 0;
+    const rewardPoints = orderPoints + completionBonus;
+
+    return {
+      mrpSavings: Math.round(mrpSavings),
+      totalSpent,
+      rewardPoints,
+      orderPoints,
+      completionBonus
+    };
+  }, [cart, wishlist, orders, completionStats.pct]);
+
+  // Real computed notifications list
+  const notificationsFeed = useMemo(() => {
+    const items = [];
+    for (const ord of orders.slice(0, 4)) {
+      const st = String(ord.orderStatus || ord.order_status || 'pending');
+      items.push({
+        id: `ord-${ord.id}`,
+        title: `Order #${ord.id} is ${st}`,
+        desc: `Total ${formatPrice(ord.totalAmount ?? ord.total_amount ?? 0)} • ${ord.shippingAddress || ord.shipping_address || 'Delivery queued'}`,
+        time: new Date(ord.createdAt || ord.created_at || Date.now()).toLocaleDateString('en-IN'),
+        tone: st.toLowerCase() === 'delivered' ? 'emerald' : 'blue',
+        action: () => switchTab('track')
+      });
+    }
+    for (const w of wishlist.filter((p) => Number(p.discountPercent || 0) >= 10).slice(0, 3)) {
+      items.push({
+        id: `wish-${w.id}`,
+        title: `Price Drop Alert: ${w.title}`,
+        desc: `Now ${formatPrice(w.price)} (${w.discountPercent}% OFF) in your wishlist.`,
+        time: 'Live Price',
+        tone: 'violet',
+        action: () => openProductPage(w)
+      });
+    }
+    items.push({
+      id: 'sec-verified',
+      title: 'Supabase Account Verified',
+      desc: `Signed in securely as ${user?.email || user?.username || 'Customer'}.`,
+      time: 'Security',
+      tone: 'emerald',
+      action: () => switchTab('profile')
+    });
+    return items;
+  }, [orders, wishlist, user, formatPrice]);
+
+  const unreadCount = readNotifications ? 0 : notificationsFeed.length;
+
+  const dealHighlights = useMemo(() => {
+    return [...localProducts]
+      .filter((p) => Number(p.originalPrice || 0) > Number(p.price || 0) && p.stock !== 0)
+      .sort((a, b) => Number(b.discountPercent || 0) - Number(a.discountPercent || 0))
+      .slice(0, 6);
+  }, [localProducts]);
 
   if (!user) return null;
 
@@ -706,265 +849,520 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
     }
   };
 
+  const handleDashSearchSubmit = (e) => {
+    e.preventDefault();
+    if (!topSearchInput.trim()) return;
+    openSearchPage(topSearchInput.trim());
+  };
+
   const scrollRecent = (dir) => {
     if (!recentRailRef.current) return;
     recentRailRef.current.scrollBy({ left: dir * 280, behavior: 'smooth' });
   };
 
-  const TABS = [
-    { key: 'profile', label: 'My Profile', shortLabel: 'Profile', Icon: User, badge: null },
-    { key: 'orders', label: 'My Orders', shortLabel: 'Orders', Icon: Package, badge: ordersLoading ? null : orders.length },
-    { key: 'addresses', label: 'Saved Addresses', shortLabel: 'Addresses', Icon: MapPin, badge: addresses.length },
-    { key: 'wishlist', label: 'My Wishlist', shortLabel: 'Wishlist', Icon: Heart, badge: wishlistCount },
-    { key: 'cart', label: 'My Cart', shortLabel: 'Cart', Icon: ShoppingBag, badge: cartCount },
-    { key: 'recent', label: 'Recently Viewed', shortLabel: 'Recent', Icon: Clock, badge: recentlyViewed.length },
-    { key: 'security', label: 'Change Password', shortLabel: 'Security', Icon: Lock, badge: null },
-    { key: 'settings', label: 'Account Settings', shortLabel: 'Settings', Icon: Settings, badge: null }
+  const SIDEBAR_GROUPS = [
+    {
+      title: 'MAIN',
+      items: [
+        { key: 'overview', label: 'Overview', Icon: LayoutDashboard, badge: null },
+        { key: 'profile', label: 'My Profile', Icon: User, badge: null },
+        { key: 'orders', label: 'My Orders', Icon: Package, badge: ordersLoading ? null : orders.length },
+        { key: 'track', label: 'Track Orders', Icon: Truck, badge: null }
+      ]
+    },
+    {
+      title: 'SHOPPING',
+      items: [
+        { key: 'wishlist', label: 'My Wishlist', Icon: Heart, badge: wishlistCount },
+        { key: 'cart', label: 'My Cart', Icon: ShoppingBag, badge: cartCount },
+        { key: 'addresses', label: 'Saved Addresses', Icon: MapPin, badge: addresses.length },
+        { key: 'coupons', label: 'My Coupons & Rewards', Icon: TicketPercent, badge: null },
+        { key: 'recent', label: 'Recently Viewed', Icon: Clock, badge: recentlyViewed.length }
+      ]
+    },
+    {
+      title: 'PREFERENCES',
+      items: [
+        { key: 'notifications', label: 'Notifications', Icon: Bell, badge: unreadCount || null },
+        { key: 'support', label: 'Help & Support', Icon: HelpCircle, badge: null },
+        { key: 'settings', label: 'Account Settings', Icon: Settings, badge: null }
+      ]
+    }
   ];
 
-  const OVERVIEW_CARDS = [
+  const ALL_TABS = SIDEBAR_GROUPS.flatMap((g) => g.items);
+  const currentTabMeta =
+    ALL_TABS.find((t) => t.key === activeTab) ||
+    (activeTab === 'security' ? { key: 'settings', label: 'Account Settings' } : ALL_TABS[0]);
+
+  const KPI_CARDS = [
     {
       key: 'orders',
       label: 'Total Orders',
       value: orders.length,
       loading: ordersLoading,
-      sub: orders.length > 0 ? 'Track active & past parcels' : 'No orders placed yet',
+      sub: orders.length > 0 ? 'Live synced parcels' : 'No purchases yet',
       Icon: Package,
-      accent: 'amber'
+      tone: 'blue'
     },
     {
       key: 'wishlist',
       label: 'Wishlist Items',
       value: wishlistCount,
       loading: false,
-      sub: wishlistCount > 0 ? 'Saved for your next drop' : 'Save favourites to watch',
+      sub: wishlistCount > 0 ? 'Saved for your next drop' : 'Save items to monitor prices',
       Icon: Heart,
-      accent: 'rose'
+      tone: 'violet'
     },
     {
       key: 'cart',
       label: 'Cart Items',
       value: cartCount,
       loading: false,
-      sub: cartCount > 0 ? `Subtotal ${formatPrice(cartTotal)}` : 'Ready for express bag',
+      sub: cartCount > 0 ? `Subtotal ${formatPrice(cartTotal)}` : 'Ready for express checkout',
       Icon: ShoppingBag,
-      accent: 'emerald'
+      tone: 'emerald'
     },
     {
       key: 'addresses',
       label: 'Saved Addresses',
       value: addresses.length,
       loading: addrLoading,
-      sub: deliveryLocation?.pincode ? `Pin ${deliveryLocation.pincode} active` : 'Add 1-click destinations',
+      sub: deliveryLocation?.pincode ? `PIN ${deliveryLocation.pincode} active` : 'Add 1-click destinations',
       Icon: MapPin,
-      accent: 'violet'
+      tone: 'indigo'
+    },
+    {
+      key: 'coupons',
+      label: 'Total Savings',
+      value: realStats.mrpSavings,
+      prefix: '₹',
+      loading: false,
+      sub: realStats.mrpSavings > 0 ? 'Active cart & wishlist MRP drops' : 'Explore deals for savings',
+      Icon: BadgePercent,
+      tone: 'emerald'
+    },
+    {
+      key: 'coupons',
+      label: 'VibeBazzar Rewards Points',
+      value: realStats.rewardPoints,
+      loading: ordersLoading,
+      sub: `${realStats.orderPoints} order pts + ${realStats.completionBonus} profile pts`,
+      Icon: Coins,
+      tone: 'blue'
     }
   ];
 
-  const MOBILE_DOCK_TABS = ['profile', 'orders', 'wishlist', 'cart', 'addresses'];
+  const MOBILE_DOCK_TABS = [
+    { key: 'overview', label: 'Overview', Icon: LayoutDashboard, badge: 0 },
+    { key: 'orders', label: 'Orders', Icon: Package, badge: orders.length },
+    { key: 'wishlist', label: 'Wishlist', Icon: Heart, badge: wishlistCount },
+    { key: 'cart', label: 'Cart', Icon: ShoppingBag, badge: cartCount },
+    { key: 'profile', label: 'Profile', Icon: User, badge: 0 }
+  ];
+
+  const greetingLabel = `${getGreetingPrefix()}, ${firstName}!`;
 
   return (
-    <section className="vb-account-hub vb-lux-hub" aria-label="My VibeBazzar Account">
-      <div className="vb-container">
-        {/* 2. INTERACTIVE PROFILE WELCOME HERO SECTION */}
-        <header className="vb-lux-hero">
-          <div className="vb-lux-hero-ambient" aria-hidden="true">
-            <span className="vb-lux-orb vb-lux-orb--one" />
-            <span className="vb-lux-orb vb-lux-orb--two" />
-            <span className="vb-lux-grid-sheen" />
-          </div>
-
-          <div className="vb-lux-hero-main">
-            <div className="vb-lux-hero-avatar-col">
-              <div className="vb-lux-hero-avatar-ring">
-                <img
-                  key={`hero-${user.profileImage || 'default'}`}
-                  src={user.profileImage || DEFAULT_AVATAR}
-                  alt={user.fullName || 'Customer Avatar'}
-                  className="vb-account-avatar vb-lux-hero-avatar"
-                  onError={(e) => {
-                    e.currentTarget.src = DEFAULT_AVATAR;
-                  }}
-                />
-                <button
-                  type="button"
-                  className="vb-lux-hero-cam-btn"
-                  onClick={() => {
-                    switchTab('profile');
-                    handleOpenFilePicker();
-                  }}
-                  aria-label="Update profile photo"
-                  title="Upload or change photo"
-                >
-                  <Camera size={14} />
-                </button>
-              </div>
-            </div>
-
-            <div className="vb-lux-hero-identity">
-              <div className="vb-lux-hero-badges">
-                <span className="vb-lux-crown-pill">
-                  <Crown size={12} /> VibeBazzar Privilege
-                </span>
-                <span className="vb-lux-verified-tag">
-                  <ShieldCheck size={12} /> Verified Account
-                </span>
-              </div>
-
-              <h1 className="vb-lux-hero-title">
-                Welcome back, <span className="vb-lux-name-accent">{firstName}</span>
-              </h1>
-
-              <div className="vb-lux-hero-meta">
-                <span>
-                  <Mail size={13} /> {user.email || user.phone || 'Verified Customer'}
-                </span>
-                <span>
-                  <Calendar size={13} /> Member since {memberSinceText}
-                </span>
-                {deliveryLocation?.city && (
-                  <span>
-                    <MapPin size={13} /> {deliveryLocation.city} {deliveryLocation.pincode || ''}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="vb-lux-hero-actions">
-              <div className="vb-lux-completion-card">
-                <div className="vb-lux-completion-top">
-                  <span>
-                    <Sparkles size={12} /> Profile Completion
-                  </span>
-                  <strong>{completionStats.pct}%</strong>
-                </div>
-                <div className="vb-lux-progress-track" role="progressbar" aria-valuenow={completionStats.pct} aria-valuemin={0} aria-valuemax={100}>
-                  <div
-                    className="vb-lux-progress-fill"
-                    style={{ width: `${completionStats.pct}%` }}
-                  />
-                </div>
-                <p>{completionStats.hint}</p>
-              </div>
-
-              <button
-                type="button"
-                className="vb-lux-hero-edit-btn"
-                onClick={() => {
-                  switchTab('profile');
-                  setIsEditingProfile(true);
-                  setProfileStatus(null);
-                  profileSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }}
-              >
-                <Edit3 size={15} />
-                <span>Edit Profile</span>
-                <ArrowUpRight size={14} />
-              </button>
-            </div>
-          </div>
-        </header>
-
-        {/* 4. INTERACTIVE SUMMARY OVERVIEW CARDS */}
-        <div className="vb-lux-kpi-grid" role="region" aria-label="Account Overview">
-          {OVERVIEW_CARDS.map(({ key, label, value, loading, sub, Icon, accent }, idx) => (
+    <section
+      className="vb-account-hub vb-vd-hub"
+      aria-label="My VibeBazzar Account Dashboard"
+    >
+      <div className={`vb-vd-shell ${sidebarCollapsed ? 'is-collapsed' : ''}`}>
+        {/* 2. LEFT FIXED / COLLAPSIBLE SAAS SIDEBAR */}
+        <aside className="vb-account-sidebar vb-vd-sidebar">
+          <div className="vb-vd-sidebar-head">
             <button
-              key={key}
               type="button"
-              onClick={() => switchTab(key)}
-              onMouseMove={handleCardSpotlight}
-              style={{ '--stagger': idx }}
-              className={`vb-lux-kpi-card vb-lux-kpi-card--${accent} ${activeTab === key ? 'is-focused' : ''}`}
+              className="vb-vd-brand-btn"
+              onClick={() => switchTab('overview')}
+              title="VibeBazzar Account"
             >
-              <div className="vb-lux-kpi-top">
-                <span className="vb-lux-kpi-icon">
-                  <Icon size={18} />
+              <img src={DEFAULT_AVATAR} alt="VibeBazzar" className="vb-vd-brand-logo" />
+              {!sidebarCollapsed && (
+                <span className="vb-vd-brand-name">
+                  Vibe<span>Bazzar</span>
                 </span>
-                <ChevronRight size={15} className="vb-lux-kpi-arrow" />
-              </div>
-              <div className="vb-lux-kpi-val">
-                {loading ? (
-                  <span className="vb-lux-shimmer" style={{ width: '48px', height: '30px', borderRadius: '8px' }} />
-                ) : (
-                  <AnimatedNumber value={value} />
-                )}
-              </div>
-              <strong className="vb-lux-kpi-label">{label}</strong>
-              <span className="vb-lux-kpi-sub">{sub}</span>
+              )}
             </button>
-          ))}
-        </div>
 
-        {/* MAIN LUXURY DASHBOARD SHELL */}
-        <div className="vb-account-shell" ref={profileSectionRef}>
-          {/* 3. PREMIUM ANIMATED SIDEBAR */}
-          <aside className="vb-account-sidebar vb-lux-sidebar">
-            <div className="vb-account-user-banner">
-              <img
-                key={`sidebar-${user.profileImage || 'default'}`}
-                src={user.profileImage || DEFAULT_AVATAR}
-                alt={user.fullName || 'Customer Avatar'}
-                className="vb-account-avatar"
-                onError={(e) => {
-                  e.target.src = DEFAULT_AVATAR;
-                }}
-              />
-              <div>
-                <span className="vb-account-greeting">Signed in as</span>
-                <strong className="vb-account-name">{user.fullName || user.username}</strong>
-                {(user.email || user.phone) && (
-                  <span className="vb-account-verified-phone">
-                    <ShieldCheck size={12} /> {user.email || user.phone}
-                  </span>
+            <button
+              type="button"
+              className="vb-vd-collapse-btn"
+              onClick={() => setSidebarCollapsed((v) => !v)}
+              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+            </button>
+          </div>
+
+          <nav className="vb-account-nav vb-vd-nav" aria-label="Account sections">
+            {SIDEBAR_GROUPS.map((group) => (
+              <div key={group.title} className="vb-vd-nav-group">
+                {!sidebarCollapsed && <span className="vb-vd-nav-group-title">{group.title}</span>}
+                {group.items.map(({ key, label, Icon, badge }) => {
+                  const isAct = activeTab === key || (activeTab === 'security' && key === 'settings');
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      title={label}
+                      className={`vb-account-nav-item vb-vd-nav-item ${isAct ? 'is-active' : ''}`}
+                      onClick={() => switchTab(key)}
+                    >
+                      <span className="vb-vd-nav-icon">
+                        <Icon size={17} />
+                      </span>
+                      {!sidebarCollapsed && (
+                        <>
+                          <span className="vb-vd-nav-text">{label}</span>
+                          {badge !== null && badge !== undefined && (
+                            <span className="vb-vd-nav-badge">{badge}</span>
+                          )}
+                        </>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+
+            <button
+              type="button"
+              title="Logout"
+              className="vb-account-nav-item vb-vd-nav-item vb-account-logout-btn vb-vd-logout"
+              onClick={() => logout(true)}
+            >
+              <span className="vb-vd-nav-icon">
+                <LogOut size={17} />
+              </span>
+              {!sidebarCollapsed && <span className="vb-vd-nav-text">Logout</span>}
+            </button>
+          </nav>
+
+          {/* Bottom User Mini-Card */}
+          <div className="vb-vd-sidebar-footer">
+            <img
+              key={`sb-${user.profileImage || 'default'}`}
+              src={user.profileImage || DEFAULT_AVATAR}
+              alt={user.fullName || 'User'}
+              className="vb-account-avatar vb-vd-mini-avatar"
+              onError={(e) => {
+                e.currentTarget.src = DEFAULT_AVATAR;
+              }}
+            />
+            {!sidebarCollapsed && (
+              <div className="vb-vd-mini-info">
+                <strong>{user.fullName || user.username}</strong>
+                <span>
+                  <ShieldCheck size={11} /> Verified Member
+                </span>
+              </div>
+            )}
+          </div>
+        </aside>
+
+        {/* MAIN CONTENT WORKSPACE */}
+        <div className="vb-vd-main">
+          {/* 3. DASHBOARD TOP NAVIGATION BAR */}
+          <header className="vb-vd-topbar">
+            <div className="vb-vd-topbar-left">
+              <nav className="vb-vd-breadcrumb" aria-label="Breadcrumb">
+                <button type="button" onClick={() => setActivePage('home')}>Storefront</button>
+                <span>/</span>
+                <button type="button" onClick={() => switchTab('overview')}>My Account</button>
+                <span>/</span>
+                <span className="is-current">{currentTabMeta?.label}</span>
+              </nav>
+              <h2 className="vb-vd-greeting">{greetingLabel}</h2>
+            </div>
+
+            <div className="vb-vd-topbar-actions">
+              <form onSubmit={handleDashSearchSubmit} className="vb-vd-search-box">
+                <Search size={15} />
+                <input
+                  type="text"
+                  value={topSearchInput}
+                  onChange={(e) => setTopSearchInput(e.target.value)}
+                  placeholder="Search VibeBazzar catalog..."
+                  aria-label="Global catalog search"
+                />
+              </form>
+
+              <button
+                type="button"
+                className="vb-vd-top-icon-btn"
+                onClick={() => switchTab('notifications')}
+                aria-label={`Notifications (${unreadCount} unread)`}
+                title="Notifications"
+              >
+                <Bell size={17} />
+                {unreadCount > 0 && (
+                  <span className="vb-vd-bell-dot">{unreadCount > 9 ? '9+' : unreadCount}</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                className="vb-vd-top-icon-btn"
+                onClick={() => switchTab('support')}
+                aria-label="Help & Support"
+                title="Help & Support"
+              >
+                <HelpCircle size={17} />
+              </button>
+
+              <button
+                type="button"
+                className="vb-vd-top-icon-btn"
+                onClick={toggleTheme}
+                aria-label="Toggle theme"
+                title="Switch Light / Dark theme"
+              >
+                {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+              </button>
+
+              <div className="vb-vd-avatar-menu" ref={dropdownRef}>
+                <button
+                  type="button"
+                  className="vb-vd-avatar-trigger"
+                  onClick={() => setAvatarDropdownOpen((o) => !o)}
+                  aria-expanded={avatarDropdownOpen}
+                >
+                  <img
+                    key={`top-${user.profileImage || 'default'}`}
+                    src={user.profileImage || DEFAULT_AVATAR}
+                    alt={user.fullName || 'Avatar'}
+                    onError={(e) => {
+                      e.currentTarget.src = DEFAULT_AVATAR;
+                    }}
+                  />
+                  <ChevronDown size={14} />
+                </button>
+
+                {avatarDropdownOpen && (
+                  <div className="vb-vd-dropdown">
+                    <div className="vb-vd-dropdown-head">
+                      <strong>{user.fullName || user.username}</strong>
+                      <span>{user.email || user.phone}</span>
+                    </div>
+                    <button type="button" onClick={() => switchTab('overview')}>
+                      <LayoutDashboard size={14} /> Overview
+                    </button>
+                    <button type="button" onClick={() => switchTab('profile')}>
+                      <User size={14} /> My Profile
+                    </button>
+                    <button type="button" onClick={() => switchTab('orders')}>
+                      <Package size={14} /> My Orders
+                    </button>
+                    <button type="button" onClick={() => switchTab('settings')}>
+                      <Settings size={14} /> Account Settings
+                    </button>
+                    <button
+                      type="button"
+                      className="is-danger"
+                      onClick={() => logout(true)}
+                    >
+                      <LogOut size={14} /> Logout
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
+          </header>
 
-            <nav className="vb-account-nav" aria-label="Account sections">
-              {TABS.map(({ key, label, Icon, badge }) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`vb-account-nav-item ${activeTab === key ? 'is-active' : ''}`}
-                  onClick={() => switchTab(key)}
-                >
-                  <span className="vb-nav-icon-wrap">
-                    <Icon size={16} />
-                  </span>
-                  <span className="vb-nav-label-txt">{label}</span>
-                  {badge !== null && (
-                    <span className="vb-nav-count-badge">{badge}</span>
-                  )}
-                </button>
-              ))}
+          {/* MOBILE HORIZONTAL QUICK PILLS (visible <= 900px) */}
+          <div className="vb-vd-mobile-pills" role="tablist" aria-label="Account sections">
+            {ALL_TABS.map(({ key, label, Icon }) => (
               <button
+                key={`mob-${key}`}
                 type="button"
-                className="vb-account-nav-item vb-account-logout-btn"
-                onClick={() => logout(true)}
+                className={`vb-vd-mob-pill ${activeTab === key ? 'is-active' : ''}`}
+                onClick={() => switchTab(key)}
               >
-                <span className="vb-nav-icon-wrap">
-                  <LogOut size={16} />
-                </span>
-                <span className="vb-nav-label-txt">Logout</span>
+                <Icon size={14} />
+                <span>{label}</span>
               </button>
-            </nav>
-          </aside>
+            ))}
+          </div>
 
-          {/* MAIN CONTENT STAGE */}
-          <div className="vb-account-content">
-            {/* A. PREMIUM MY PROFILE */}
+          {/* CONTENT STAGE */}
+          <div className="vb-vd-stage">
+            {/* =====================================================
+                OVERVIEW DASHBOARD
+               ===================================================== */}
+            {activeTab === 'overview' && (
+              <div key="tab-overview" className="vb-vd-stage-anim">
+                {/* 4. PREMIUM WELCOME SECTION (Navy / Blue Gradient — Zero Orange) */}
+                <section className="vb-vd-welcome" aria-label="Customer Welcome Overview">
+                  <div className="vb-vd-welcome-particles" aria-hidden="true">
+                    <span className="vb-vd-orb vb-vd-orb--1" />
+                    <span className="vb-vd-orb vb-vd-orb--2" />
+                    <span className="vb-vd-orb vb-vd-orb--3" />
+                  </div>
+
+                  <div className="vb-vd-welcome-inner">
+                    <div className="vb-vd-welcome-left">
+                      <div className="vb-vd-welcome-avatar-ring">
+                        <img
+                          key={`hero-${user.profileImage || 'default'}`}
+                          src={user.profileImage || DEFAULT_AVATAR}
+                          alt={user.fullName || 'Customer Avatar'}
+                          className="vb-vd-welcome-avatar"
+                          onError={(e) => {
+                            e.currentTarget.src = DEFAULT_AVATAR;
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="vb-vd-cam-badge"
+                          onClick={() => {
+                            switchTab('profile');
+                            handleOpenFilePicker();
+                          }}
+                          aria-label="Update profile photo"
+                          title="Change photo"
+                        >
+                          <Camera size={14} />
+                        </button>
+                      </div>
+
+                      <div className="vb-vd-welcome-copy">
+                        <span className="vb-vd-verified-chip">
+                          <ShieldCheck size={12} /> Verified Account
+                        </span>
+                        <h1 className="vb-vd-welcome-title">
+                          Welcome back, <span>{user.fullName || firstName}</span>
+                        </h1>
+                        <div className="vb-vd-welcome-meta">
+                          <span><Mail size={13} /> {user.email || user.phone || 'Verified Customer'}</span>
+                          <span><Calendar size={13} /> Member since {memberSinceText}</span>
+                          {deliveryLocation?.city && (
+                            <span><MapPin size={13} /> {deliveryLocation.city} {deliveryLocation.pincode || ''}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="vb-vd-welcome-right">
+                      <div className="vb-vd-completion-box">
+                        <div className="vb-vd-completion-head">
+                          <span><Sparkles size={12} /> Profile Completion</span>
+                          <strong>{completionStats.pct}%</strong>
+                        </div>
+                        <div
+                          className="vb-vd-completion-track"
+                          role="progressbar"
+                          aria-valuenow={completionStats.pct}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                        >
+                          <div
+                            className="vb-vd-completion-fill"
+                            style={{ width: `${completionStats.pct}%` }}
+                          />
+                        </div>
+                        <small>{completionStats.hint}</small>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="vb-vd-welcome-edit-btn"
+                        onClick={() => {
+                          switchTab('profile');
+                          setIsEditingProfile(true);
+                          setProfileStatus(null);
+                        }}
+                      >
+                        <Edit3 size={14} /> Edit Profile
+                      </button>
+                    </div>
+                  </div>
+                </section>
+
+                {/* 5. SIX INTERACTIVE E-COMMERCE ANALYTICS CARDS */}
+                <section className="vb-vd-kpi-grid" aria-label="E-Commerce Analytics Summary">
+                  {KPI_CARDS.map(({ key, label, value, prefix, loading, sub, Icon, tone }, idx) => (
+                    <button
+                      key={`${label}-${idx}`}
+                      type="button"
+                      onClick={() => switchTab(key)}
+                      style={{ '--stagger': idx }}
+                      className={`vb-vd-kpi-card vb-vd-kpi-card--${tone}`}
+                    >
+                      <div className="vb-vd-kpi-head">
+                        <span className="vb-vd-kpi-icon">
+                          <Icon size={18} />
+                        </span>
+                        <ChevronRight size={15} className="vb-vd-kpi-arrow" />
+                      </div>
+                      <div className="vb-vd-kpi-num">
+                        {loading ? (
+                          <span className="vb-vd-shimmer" style={{ width: '56px', height: '28px', borderRadius: '8px' }} />
+                        ) : (
+                          <AnimatedNumber value={value} prefix={prefix || ''} />
+                        )}
+                      </div>
+                      <strong className="vb-vd-kpi-title">{label}</strong>
+                      <span className="vb-vd-kpi-sub">{sub}</span>
+                    </button>
+                  ))}
+                </section>
+
+                {/* 6. ORDER ANALYTICS SECTION */}
+                <OrderAnalyticsSection
+                  orders={orders}
+                  ordersLoading={ordersLoading}
+                  formatPrice={formatPrice}
+                  onTrackOrder={() => switchTab('track')}
+                  onViewAllOrders={() => switchTab('orders')}
+                />
+
+                {/* 8. CREATIVE INTERACTIVE SHOPPING ASSISTANT */}
+                <ShoppingAssistantCard
+                  orders={orders}
+                  products={localProducts}
+                  recentlyViewed={recentlyViewed}
+                  wishlist={wishlist}
+                  formatPrice={formatPrice}
+                  onTrackOrders={() => switchTab('track')}
+                  openProductPage={openProductPage}
+                  addToCart={addToCart}
+                  setActivePage={setActivePage}
+                />
+
+                {/* 7. SMART SHOPPING INSIGHTS */}
+                <SmartShoppingInsights
+                  products={localProducts}
+                  loadingProducts={loadingProducts}
+                  recentlyViewed={recentlyViewed}
+                  wishlist={wishlist}
+                  cart={cart}
+                  formatPrice={formatPrice}
+                  openProductPage={openProductPage}
+                  openCategoryPage={openCategoryPage}
+                  openSearchPage={openSearchPage}
+                  addToCart={addToCart}
+                />
+              </div>
+            )}
+
+            {/* =====================================================
+                MY PROFILE
+               ===================================================== */}
             {activeTab === 'profile' && (
-              <div key="panel-profile" className="vb-account-panel vb-panel-stage-enter">
+              <div key="tab-profile" className="vb-vd-card vb-vd-stage-anim">
                 <div className="vb-account-panel-head vb-panel-head-row">
                   <div>
-                    <span className="vb-lux-kicker">PERSONAL IDENTITY</span>
+                    <span className="vb-vd-eyebrow">PERSONAL IDENTITY</span>
                     <h2>Profile Information</h2>
                     <p>Manage your personal avatar, verified email, and courier contact details.</p>
                   </div>
                   {!isEditingProfile && (
                     <button
                       type="button"
-                      className="vb-btn-secondary-outline vb-lux-outline-btn"
+                      className="vb-vd-secondary-btn"
                       onClick={() => {
                         setIsEditingProfile(true);
                         setProfileStatus(null);
@@ -983,7 +1381,7 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                 )}
 
                 <form onSubmit={handleSaveProfile} className="vb-profile-form">
-                  <div className="vb-profile-avatar-picker vb-lux-avatar-showcase">
+                  <div className="vb-profile-avatar-picker vb-vd-avatar-card">
                     <span>Profile Avatar</span>
                     <div className="vb-avatar-upload-bar">
                       <div className="vb-avatar-live-ring">
@@ -1061,7 +1459,7 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                     )}
                   </div>
 
-                  <div className="vb-profile-grid vb-lux-form-grid">
+                  <div className="vb-profile-grid">
                     <label>
                       Full Name
                       <input
@@ -1109,12 +1507,12 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
 
                   {isEditingProfile && (
                     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                      <button type="submit" disabled={profileSaving} className="vb-auth-primary-btn" style={{ maxWidth: 200 }}>
+                      <button type="submit" disabled={profileSaving} className="vb-vd-primary-btn">
                         {profileSaving ? 'Saving...' : 'Save Changes'}
                       </button>
                       <button
                         type="button"
-                        className="vb-btn-secondary-outline"
+                        className="vb-vd-secondary-btn"
                         onClick={() => {
                           setIsEditingProfile(false);
                           setProfileForm({
@@ -1132,11 +1530,13 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
               </div>
             )}
 
-            {/* B. MY ORDERS */}
+            {/* =====================================================
+                MY ORDERS
+               ===================================================== */}
             {activeTab === 'orders' && (
-              <div key="panel-orders" className="vb-account-panel vb-panel-stage-enter">
+              <div key="tab-orders" className="vb-vd-card vb-vd-stage-anim">
                 <div className="vb-account-panel-head">
-                  <span className="vb-lux-kicker">ORDER CONCIERGE</span>
+                  <span className="vb-vd-eyebrow">ORDER HISTORY</span>
                   <h2>My Orders</h2>
                   <p>Filter orders, inspect order details, and track live delivery progress.</p>
                 </div>
@@ -1144,27 +1544,152 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
               </div>
             )}
 
-            {/* C. SAVED ADDRESSES */}
-            {activeTab === 'addresses' && (
-              <div key="panel-addresses" className="vb-account-panel vb-panel-stage-enter">
+            {/* =====================================================
+                TRACK ORDERS
+               ===================================================== */}
+            {activeTab === 'track' && (
+              <div key="tab-track" className="vb-vd-card vb-vd-stage-anim">
+                <div className="vb-account-panel-head">
+                  <span className="vb-vd-eyebrow">LIVE FULFILLMENT</span>
+                  <h2>Track Orders</h2>
+                  <p>Follow real-time dispatch stages, courier status, and delivery receipts.</p>
+                </div>
+                <OrdersPage embedded prefetchedOrders={orders} prefetchedLoading={ordersLoading} />
+              </div>
+            )}
+
+            {/* =====================================================
+                MY WISHLIST
+               ===================================================== */}
+            {activeTab === 'wishlist' && (
+              <div key="tab-wishlist" className="vb-vd-card vb-vd-stage-anim">
+                <div className="vb-account-panel-head">
+                  <span className="vb-vd-eyebrow">SAVED GALLERY</span>
+                  <h2>My Wishlist ({wishlistCount})</h2>
+                  <p>Saved items synced with your account. Move items directly to your cart anytime.</p>
+                </div>
+                <WishlistPage embedded />
+              </div>
+            )}
+
+            {/* =====================================================
+                MY CART
+               ===================================================== */}
+            {activeTab === 'cart' && (
+              <div key="tab-cart" className="vb-vd-card vb-vd-stage-anim">
                 <div className="vb-account-panel-head vb-panel-head-row">
                   <div>
-                    <span className="vb-lux-kicker">EXPRESS DESTINATIONS</span>
+                    <span className="vb-vd-eyebrow">EXPRESS BAG</span>
+                    <h2>My Shopping Cart ({cartCount})</h2>
+                    <p>Synced cleanly across your devices for 1-click checkout.</p>
+                  </div>
+                  {cart.length > 0 && (
+                    <button
+                      type="button"
+                      className="vb-vd-primary-btn"
+                      onClick={openProtectedCheckout}
+                    >
+                      Proceed to Checkout ({formatPrice(cartTotal)})
+                    </button>
+                  )}
+                </div>
+
+                {cart.length === 0 ? (
+                  <div className="vb-account-empty">
+                    <ShoppingBag size={42} />
+                    <h3>Your shopping cart is empty</h3>
+                    <p>Explore today&apos;s top offers and add items directly to your cart.</p>
+                    <button
+                      type="button"
+                      className="vb-vd-primary-btn"
+                      style={{ margin: '12px auto 0' }}
+                      onClick={() => setActivePage('home')}
+                    >
+                      Explore Deals
+                    </button>
+                  </div>
+                ) : (
+                  <div className="vb-vd-cart-stack">
+                    {cart.map((item) => (
+                      <div key={item.id} className="vb-vd-cart-row">
+                        <div className="vb-vd-cart-info" onClick={() => openProductPage(item)}>
+                          <img
+                            src={item.imageDefault || '/images/placeholder-product.svg'}
+                            alt={item.title}
+                            loading="lazy"
+                            onError={(e) => {
+                              e.currentTarget.src = '/images/placeholder-product.svg';
+                            }}
+                          />
+                          <div>
+                            <strong>{item.title}</strong>
+                            <span>{formatPrice(item.price)} each</span>
+                          </div>
+                        </div>
+
+                        <div className="vb-vd-cart-controls">
+                          <div className="qty-box">
+                            <button
+                              type="button"
+                              className="qty-btn-mini"
+                              onClick={() => updateQuantity(item.id, -1)}
+                              aria-label="Decrease quantity"
+                            >
+                              <Minus size={12} />
+                            </button>
+                            <span className="qty-num">{item.quantity}</span>
+                            <button
+                              type="button"
+                              className="qty-btn-mini"
+                              onClick={() => updateQuantity(item.id, 1)}
+                              aria-label="Increase quantity"
+                            >
+                              <PlusIcon size={12} />
+                            </button>
+                          </div>
+
+                          <strong className="vb-vd-cart-subtotal">
+                            {formatPrice(item.price * item.quantity)}
+                          </strong>
+
+                          <button
+                            type="button"
+                            className="vb-address-del-btn"
+                            onClick={() => removeFromCart(item.id)}
+                            aria-label={`Remove ${item.title} from cart`}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* =====================================================
+                SAVED ADDRESSES
+               ===================================================== */}
+            {activeTab === 'addresses' && (
+              <div key="tab-addresses" className="vb-vd-card vb-vd-stage-anim">
+                <div className="vb-account-panel-head vb-panel-head-row">
+                  <div>
+                    <span className="vb-vd-eyebrow">DELIVERY BOOK</span>
                     <h2>My Address Book</h2>
-                    <p>Add, edit, remove, or choose your default delivery address.</p>
+                    <p>Add, edit, remove, or choose your default delivery destination.</p>
                   </div>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                     <button
                       type="button"
-                      className="vb-btn-secondary-outline vb-lux-outline-btn"
+                      className="vb-vd-secondary-btn"
                       onClick={() => setIsLocationModalOpen(true)}
                     >
                       <MapPin size={15} /> Pick on Google Map
                     </button>
                     <button
                       type="button"
-                      className="vb-auth-primary-btn"
-                      style={{ width: 'auto', height: 40, padding: '0 16px' }}
+                      className="vb-vd-primary-btn"
                       onClick={() => {
                         if (showAddAddress && !editingAddressId) {
                           setShowAddAddress(false);
@@ -1187,7 +1712,7 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                 )}
 
                 {showAddAddress && (
-                  <form onSubmit={handleSaveAddress} className="vb-add-address-form">
+                  <form onSubmit={handleSaveAddress} className="vb-add-address-form vb-vd-addr-form">
                     <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>
                       {editingAddressId ? 'Edit Saved Address' : 'Add New Delivery Address'}
                     </h3>
@@ -1278,12 +1803,12 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                     </label>
 
                     <div style={{ display: 'flex', gap: 10 }}>
-                      <button type="submit" className="vb-auth-primary-btn" style={{ width: 'auto', padding: '0 20px' }}>
+                      <button type="submit" className="vb-vd-primary-btn">
                         {editingAddressId ? 'Update Address' : 'Save Address'}
                       </button>
                       <button
                         type="button"
-                        className="vb-btn-secondary-outline"
+                        className="vb-vd-secondary-btn"
                         onClick={() => {
                           setShowAddAddress(false);
                           resetAddressForm();
@@ -1298,12 +1823,7 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                 {addrLoading ? (
                   <div className="vb-address-grid">
                     {[0, 1].map((i) => (
-                      <div key={i} className="vb-lux-skeleton-card">
-                        <span className="vb-lux-shimmer" style={{ width: '75px', height: '20px' }} />
-                        <span className="vb-lux-shimmer" style={{ width: '60%', height: '16px' }} />
-                        <span className="vb-lux-shimmer" style={{ width: '90%', height: '14px' }} />
-                        <span className="vb-lux-shimmer" style={{ width: '45%', height: '28px' }} />
-                      </div>
+                      <div key={i} className="vb-vd-shimmer" style={{ height: 150, borderRadius: 16 }} />
                     ))}
                   </div>
                 ) : addresses.length === 0 ? (
@@ -1315,7 +1835,7 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                 ) : (
                   <div className="vb-address-grid">
                     {addresses.map((addr) => (
-                      <div key={addr.id} className={`vb-address-card vb-lux-addr-card ${addr.isDefault ? 'is-default-addr' : ''}`}>
+                      <div key={addr.id} className={`vb-address-card vb-vd-addr-card ${addr.isDefault ? 'is-default-addr' : ''}`}>
                         <div className="vb-address-card-top">
                           <span className="vb-address-label">{addr.label}</span>
                           {addr.isDefault && <span className="vb-verified-pill">Default</span>}
@@ -1347,7 +1867,7 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
                           <button
                             type="button"
-                            className="vb-btn-secondary-outline"
+                            className="vb-vd-secondary-btn"
                             style={{ height: 32, padding: '0 12px', fontSize: 12 }}
                             onClick={() => {
                               setDeliveryLocation({
@@ -1370,8 +1890,8 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                           {!addr.isDefault && (
                             <button
                               type="button"
-                              className="vb-btn-secondary-outline"
-                              style={{ height: 32, padding: '0 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                              className="vb-vd-secondary-btn"
+                              style={{ height: 32, padding: '0 12px', fontSize: 12 }}
                               onClick={() => handleSetDefaultAddress(addr.id)}
                             >
                               <Star size={12} /> Set Default
@@ -1385,168 +1905,116 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
               </div>
             )}
 
-            {/* D. WISHLIST GALLERY */}
-            {activeTab === 'wishlist' && (
-              <div key="panel-wishlist" className="vb-account-panel vb-panel-stage-enter">
+            {/* =====================================================
+                MY COUPONS & REWARDS (Real Points & Live Catalog Deals)
+               ===================================================== */}
+            {activeTab === 'coupons' && (
+              <div key="tab-coupons" className="vb-vd-card vb-vd-stage-anim">
                 <div className="vb-account-panel-head">
-                  <span className="vb-lux-kicker">CURATED GALLERY</span>
-                  <h2>My Wishlist ({wishlistCount})</h2>
-                  <p>Saved items synced with your account. Move items directly to your cart anytime.</p>
+                  <span className="vb-vd-eyebrow">LOYALTY &amp; SAVINGS</span>
+                  <h2>My Coupons &amp; Rewards</h2>
+                  <p>Real rewards calculated from your completed orders and verified profile milestones.</p>
                 </div>
-                <WishlistPage embedded />
-              </div>
-            )}
 
-            {/* E. MY CART SUMMARY */}
-            {activeTab === 'cart' && (
-              <div key="panel-cart" className="vb-account-panel vb-panel-stage-enter">
-                <div className="vb-account-panel-head vb-panel-head-row">
-                  <div>
-                    <span className="vb-lux-kicker">EXPRESS BAG</span>
-                    <h2>My Shopping Cart ({cartCount})</h2>
-                    <p>Synced seamlessly across devices for instant checkout.</p>
+                <div className="vb-vd-rewards-banner">
+                  <div className="vb-vd-reward-metric">
+                    <span><Coins size={16} /> Rewards Points Balance</span>
+                    <strong>{realStats.rewardPoints.toLocaleString('en-IN')} pts</strong>
+                    <small>{realStats.orderPoints} pts from orders + {realStats.completionBonus} pts from profile completion</small>
                   </div>
-                  {cart.length > 0 && (
-                    <button
-                      type="button"
-                      className="vb-auth-primary-btn"
-                      style={{ width: 'auto', height: 42, padding: '0 18px' }}
-                      onClick={openProtectedCheckout}
-                    >
-                      Proceed to Checkout ({formatPrice(cartTotal)})
-                    </button>
+                  <div className="vb-vd-reward-metric">
+                    <span><BadgePercent size={16} /> Active MRP Savings</span>
+                    <strong>{formatPrice(realStats.mrpSavings)}</strong>
+                    <small>Live discount difference across your current cart &amp; wishlist items</small>
+                  </div>
+                </div>
+
+                <div style={{ marginTop: 22 }}>
+                  <h3 style={{ margin: '0 0 12px', fontSize: 16 }}>Live Storefront Price Drops You Can Claim Now</h3>
+                  {dealHighlights.length === 0 ? (
+                    <p style={{ color: 'var(--vb-text-muted)', fontSize: 13 }}>Explore Deals to find markdown offers.</p>
+                  ) : (
+                    <div className="vb-vd-insights-prod-grid">
+                      {dealHighlights.map((item) => (
+                        <div key={`deal-${item.id}`} className="vb-vd-insight-item">
+                          <div className="vb-vd-insight-thumb" onClick={() => openProductPage(item)}>
+                            <img
+                              src={item.imageDefault || '/images/placeholder-product.svg'}
+                              alt={item.title}
+                              loading="lazy"
+                              onError={(e) => {
+                                e.currentTarget.src = '/images/placeholder-product.svg';
+                              }}
+                            />
+                            <span className="vb-vd-disc-tag">{item.discountPercent}% OFF</span>
+                          </div>
+                          <div className="vb-vd-insight-body">
+                            <span className="vb-vd-insight-cat">{item.brand || item.category}</span>
+                            <strong onClick={() => openProductPage(item)}>{item.title}</strong>
+                            <div className="vb-vd-insight-footer">
+                              <span className="vb-vd-insight-price">{formatPrice(item.price)}</span>
+                              <button
+                                type="button"
+                                className="vb-vd-insight-add"
+                                onClick={() => addToCart(item)}
+                              >
+                                <ShoppingBag size={13} /> Add
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
-
-                {cart.length === 0 ? (
-                  <div className="vb-account-empty">
-                    <ShoppingBag size={42} />
-                    <h3>Your shopping cart is empty</h3>
-                    <p>Explore today&apos;s top offers and add items directly to your cart.</p>
-                    <button
-                      type="button"
-                      className="vb-auth-primary-btn"
-                      style={{ maxWidth: 200, margin: '12px auto 0' }}
-                      onClick={() => setActivePage('home')}
-                    >
-                      Explore Deals
-                    </button>
-                  </div>
-                ) : (
-                  <div className="vb-lux-cart-stack">
-                    {cart.map((item) => (
-                      <div key={item.id} className="vb-lux-cart-item">
-                        <div
-                          className="vb-lux-cart-item-info"
-                          onClick={() => openProductPage(item)}
-                        >
-                          <img
-                            src={item.imageDefault || '/images/placeholder-product.svg'}
-                            alt={item.title}
-                            loading="lazy"
-                            onError={(e) => {
-                              e.target.src = '/images/placeholder-product.svg';
-                            }}
-                          />
-                          <div>
-                            <strong>{item.title}</strong>
-                            <span>{formatPrice(item.price)} each</span>
-                          </div>
-                        </div>
-
-                        <div className="vb-lux-cart-item-actions">
-                          <div className="qty-box">
-                            <button
-                              type="button"
-                              className="qty-btn-mini"
-                              onClick={() => updateQuantity(item.id, -1)}
-                              aria-label="Decrease quantity"
-                            >
-                              <Minus size={12} />
-                            </button>
-                            <span className="qty-num">{item.quantity}</span>
-                            <button
-                              type="button"
-                              className="qty-btn-mini"
-                              onClick={() => updateQuantity(item.id, 1)}
-                              aria-label="Increase quantity"
-                            >
-                              <PlusIcon size={12} />
-                            </button>
-                          </div>
-
-                          <strong className="vb-lux-cart-line-price">
-                            {formatPrice(item.price * item.quantity)}
-                          </strong>
-
-                          <button
-                            type="button"
-                            className="vb-address-del-btn"
-                            onClick={() => removeFromCart(item.id)}
-                            aria-label={`Remove ${item.title} from cart`}
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
             )}
 
-            {/* F. RECENTLY VIEWED CAROUSEL */}
+            {/* =====================================================
+                RECENTLY VIEWED
+               ===================================================== */}
             {activeTab === 'recent' && (
-              <div key="panel-recent" className="vb-account-panel vb-panel-stage-enter">
+              <div key="tab-recent" className="vb-vd-card vb-vd-stage-anim">
                 <div className="vb-account-panel-head vb-panel-head-row">
                   <div>
-                    <span className="vb-lux-kicker">BROWSING TRAIL</span>
-                    <h2>Recently Viewed</h2>
-                    <p>Quickly revisit pieces you recently explored on VibeBazzar.</p>
+                    <span className="vb-vd-eyebrow">BROWSING TRAIL</span>
+                    <h2>Recently Viewed ({recentlyViewed.length})</h2>
+                    <p>Quickly revisit items you recently explored across VibeBazzar.</p>
                   </div>
                   {recentlyViewed.length > 0 && (
-                    <div className="vb-lux-carousel-nav">
-                      <button
-                        type="button"
-                        className="vb-lux-circle-nav"
-                        onClick={() => scrollRecent(-1)}
-                        aria-label="Scroll recently viewed left"
-                      >
+                    <div className="vb-vd-carousel-btns">
+                      <button type="button" onClick={() => scrollRecent(-1)} aria-label="Scroll left">
                         <ChevronLeft size={16} />
                       </button>
-                      <button
-                        type="button"
-                        className="vb-lux-circle-nav"
-                        onClick={() => scrollRecent(1)}
-                        aria-label="Scroll recently viewed right"
-                      >
+                      <button type="button" onClick={() => scrollRecent(1)} aria-label="Scroll right">
                         <ChevronRight size={16} />
                       </button>
                     </div>
                   )}
                 </div>
+
                 {recentlyViewed.length === 0 ? (
                   <div className="vb-account-empty">
                     <Clock size={38} />
                     <h3>No recently viewed items</h3>
-                    <p>Browse our catalog and items you inspect will appear here.</p>
+                    <p>Browse our catalog and products you open will appear here.</p>
                   </div>
                 ) : (
-                  <div className="vb-lux-recent-carousel" ref={recentRailRef}>
+                  <div className="vb-vd-recent-rail" ref={recentRailRef}>
                     {recentlyViewed.map((item) => (
                       <button
                         key={item.id}
                         type="button"
-                        className="vb-recent-mini-card vb-lux-recent-card"
+                        className="vb-recent-mini-card vb-vd-recent-card"
                         onClick={() => openProductPage(item)}
                       >
-                        <div className="vb-lux-recent-img-wrap">
+                        <div className="vb-vd-recent-img">
                           <img
                             src={item.imageDefault || '/images/placeholder-product.svg'}
                             alt={item.title}
                             loading="lazy"
                             onError={(e) => {
-                              e.target.src = '/images/placeholder-product.svg';
+                              e.currentTarget.src = '/images/placeholder-product.svg';
                             }}
                           />
                         </div>
@@ -1559,146 +2027,76 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
               </div>
             )}
 
-            {/* G. LOGIN & SECURITY */}
-            {activeTab === 'security' && (
-              <div key="panel-security" className="vb-account-panel vb-panel-stage-enter">
-                <div className="vb-account-panel-head">
-                  <span className="vb-lux-kicker">SECURITY VAULT</span>
-                  <h2>Login &amp; Security</h2>
-                  <p>Update your password, send a recovery link, or sign out securely.</p>
+            {/* =====================================================
+                NOTIFICATIONS
+               ===================================================== */}
+            {activeTab === 'notifications' && (
+              <div key="tab-notifications" className="vb-vd-card vb-vd-stage-anim">
+                <div className="vb-account-panel-head vb-panel-head-row">
+                  <div>
+                    <span className="vb-vd-eyebrow">ACTIVITY STREAM</span>
+                    <h2>Notifications</h2>
+                    <p>Real-time updates on your account security, shipments, and wishlist markdowns.</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="vb-vd-secondary-btn"
+                    onClick={() => {
+                      setReadNotifications(true);
+                      pushToast('success', 'All notifications marked as read.');
+                    }}
+                  >
+                    <CheckCircle2 size={14} /> Mark all as read
+                  </button>
                 </div>
 
-                {pwdStatus && (
-                  <div className={`vb-auth-alert vb-auth-alert--${pwdStatus.type === 'success' ? 'success' : 'error'}`}>
-                    {pwdStatus.type === 'success' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
-                    <span>{pwdStatus.text}</span>
-                  </div>
-                )}
-
-                <form onSubmit={handleChangePassword} className="vb-security-card vb-lux-security-card">
-                  <div className="vb-lux-sec-head">
-                    <span className="vb-lux-sec-icon"><Lock size={16} /></span>
-                    <div>
-                      <h3>Change Password</h3>
-                      <p>Choose a strong password to protect your account and payment methods.</p>
-                    </div>
-                  </div>
-                  <div className="vb-profile-grid" style={{ marginTop: 14 }}>
-                    <label style={{ gridColumn: '1 / -1' }}>
-                      Current Password
-                      <div className="vb-auth-input-wrap vb-auth-password-wrap">
-                        <Lock size={15} className="vb-auth-input-icon" />
-                        <input
-                          type={showCurPwd ? 'text' : 'password'}
-                          required
-                          placeholder="Enter current password"
-                          value={pwdForm.currentPassword}
-                          onChange={(e) => setPwdForm((p) => ({ ...p, currentPassword: e.target.value }))}
-                        />
-                        <button
-                          type="button"
-                          className="vb-auth-eye-btn"
-                          onClick={() => setShowCurPwd((v) => !v)}
-                          aria-label={showCurPwd ? 'Hide current password' : 'Show current password'}
-                        >
-                          {showCurPwd ? <EyeOff size={15} /> : <Eye size={15} />}
-                        </button>
-                      </div>
-                    </label>
-
-                    <label>
-                      New Password
-                      <div className="vb-auth-input-wrap vb-auth-password-wrap">
-                        <Lock size={15} className="vb-auth-input-icon" />
-                        <input
-                          type={showNewPwd ? 'text' : 'password'}
-                          required
-                          placeholder="Minimum 6 characters"
-                          value={pwdForm.newPassword}
-                          onChange={(e) => setPwdForm((p) => ({ ...p, newPassword: e.target.value }))}
-                        />
-                        <button
-                          type="button"
-                          className="vb-auth-eye-btn"
-                          onClick={() => setShowNewPwd((v) => !v)}
-                          aria-label={showNewPwd ? 'Hide new password' : 'Show new password'}
-                        >
-                          {showNewPwd ? <EyeOff size={15} /> : <Eye size={15} />}
-                        </button>
-                      </div>
-                      {pwdStrength.pct > 0 && (
-                        <div className="vb-lux-pwd-meter">
-                          <div className="vb-lux-pwd-bar">
-                            <span style={{ width: `${pwdStrength.pct}%`, background: pwdStrength.tone }} />
-                          </div>
-                          <small style={{ color: pwdStrength.tone }}>{pwdStrength.label}</small>
-                        </div>
-                      )}
-                    </label>
-
-                    <label>
-                      Confirm New Password
-                      <input
-                        type="password"
-                        required
-                        placeholder="Re-enter new password"
-                        value={pwdForm.confirmPassword}
-                        onChange={(e) => setPwdForm((p) => ({ ...p, confirmPassword: e.target.value }))}
-                      />
-                    </label>
-                  </div>
-
-                  <button type="submit" disabled={pwdSaving} className="vb-auth-primary-btn" style={{ maxWidth: 220 }}>
-                    {pwdSaving ? 'Updating...' : 'Update Password'}
-                  </button>
-                </form>
-
-                <div className="vb-security-actions-row">
-                  <div className="vb-security-mini-box vb-lux-mini-card">
-                    <h4>Forgot Your Password?</h4>
-                    <p>Send a Supabase password recovery link to <b>{user.email}</b>.</p>
+                <div className="vb-vd-notif-list">
+                  {notificationsFeed.map((n) => (
                     <button
+                      key={n.id}
                       type="button"
-                      disabled={resetEmailSending || !user.email}
-                      className="vb-btn-secondary-outline"
-                      style={{ height: 38, marginTop: 10 }}
-                      onClick={handleSendPasswordReset}
+                      className={`vb-vd-notif-card ${readNotifications ? 'is-read' : ''}`}
+                      onClick={n.action}
                     >
-                      {resetEmailSending ? 'Sending...' : 'Send Password Reset Email'}
+                      <span className={`vb-vd-notif-dot vb-vd-notif-dot--${n.tone}`}>
+                        <Bell size={15} />
+                      </span>
+                      <div className="vb-vd-notif-body">
+                        <strong>{n.title}</strong>
+                        <p>{n.desc}</p>
+                      </div>
+                      <span className="vb-vd-notif-time">{n.time}</span>
+                      <ArrowUpRight size={15} />
                     </button>
-                  </div>
-
-                  <div className="vb-security-mini-box vb-lux-mini-card">
-                    <h4>Sign Out of VibeBazzar</h4>
-                    <p>Revoke this session cookie and log out cleanly from this device.</p>
-                    <button
-                      type="button"
-                      className="vb-btn-secondary-outline"
-                      style={{ height: 38, marginTop: 10, color: '#dc2626', borderColor: '#fecaca' }}
-                      onClick={() => logout(true)}
-                    >
-                      Logout Now
-                    </button>
-                  </div>
+                  ))}
                 </div>
               </div>
             )}
 
-            {/* H. ACCOUNT SETTINGS */}
-            {activeTab === 'settings' && (
-              <div key="panel-settings" className="vb-account-panel vb-panel-stage-enter">
+            {/* =====================================================
+                HELP & SUPPORT
+               ===================================================== */}
+            {activeTab === 'support' && (
+              <div key="tab-support" className="vb-vd-card vb-vd-stage-anim">
                 <div className="vb-account-panel-head">
-                  <span className="vb-lux-kicker">PREFERENCES &amp; PRIVACY</span>
-                  <h2>Account Settings</h2>
-                  <p>Review personal info, control communication alerts, or manage account removal.</p>
+                  <span className="vb-vd-eyebrow">CONCIERGE DESK</span>
+                  <h2>Help &amp; Support</h2>
+                  <p>Track deliveries, review return policy, or reach our 24x7 helpline.</p>
                 </div>
+                <SupportPage embedded onOpenOrders={() => switchTab('track')} />
+              </div>
+            )}
 
-                {prefsStatus && (
-                  <div className={`vb-auth-alert vb-auth-alert--${prefsStatus.type === 'success' ? 'success' : 'error'}`}>
-                    {prefsStatus.type === 'success' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
-                    <span>{prefsStatus.text}</span>
-                  </div>
-                )}
+            {/* =====================================================
+                ACCOUNT SETTINGS & PASSWORD MANAGEMENT
+               ===================================================== */}
+            {(activeTab === 'settings' || activeTab === 'security') && (
+              <div key="tab-settings" className="vb-vd-card vb-vd-stage-anim">
+                <div className="vb-account-panel-head">
+                  <span className="vb-vd-eyebrow">SECURITY &amp; PREFERENCES</span>
+                  <h2>Account Settings</h2>
+                  <p>Manage password protection, alert toggles, or account lifecycle.</p>
+                </div>
 
                 <div className="vb-settings-section">
                   <h3>Personal Information Summary</h3>
@@ -1706,69 +2104,176 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                     <div><span>Full Name</span><strong>{user.fullName || user.username}</strong></div>
                     <div><span>Email Address</span><strong>{user.email || '—'}</strong></div>
                     <div><span>Mobile</span><strong>{user.phone || 'Not added'}</strong></div>
-                    <div><span>Account Status</span><strong style={{ color: '#16a34a' }}>Active • Verified</strong></div>
+                    <div><span>Account Status</span><strong style={{ color: '#10b981' }}>Active • Verified</strong></div>
                   </div>
                 </div>
 
+                {/* Password Management */}
                 <div className="vb-settings-section" style={{ marginTop: 18 }}>
+                  {pwdStatus && (
+                    <div className={`vb-auth-alert vb-auth-alert--${pwdStatus.type === 'success' ? 'success' : 'error'}`}>
+                      {pwdStatus.type === 'success' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
+                      <span>{pwdStatus.text}</span>
+                    </div>
+                  )}
+
+                  <form onSubmit={handleChangePassword}>
+                    <div className="vb-vd-sec-head">
+                      <span className="vb-vd-sec-icon"><Lock size={16} /></span>
+                      <div>
+                        <h3>Password Management</h3>
+                        <p>Update your password or send a Supabase recovery link to {user.email}.</p>
+                      </div>
+                    </div>
+
+                    <div className="vb-profile-grid" style={{ marginTop: 14 }}>
+                      <label style={{ gridColumn: '1 / -1' }}>
+                        Current Password
+                        <div className="vb-auth-input-wrap vb-auth-password-wrap">
+                          <Lock size={15} className="vb-auth-input-icon" />
+                          <input
+                            type={showCurPwd ? 'text' : 'password'}
+                            required
+                            placeholder="Enter current password"
+                            value={pwdForm.currentPassword}
+                            onChange={(e) => setPwdForm((p) => ({ ...p, currentPassword: e.target.value }))}
+                          />
+                          <button
+                            type="button"
+                            className="vb-auth-eye-btn"
+                            onClick={() => setShowCurPwd((v) => !v)}
+                            aria-label={showCurPwd ? 'Hide current password' : 'Show current password'}
+                          >
+                            {showCurPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+                          </button>
+                        </div>
+                      </label>
+
+                      <label>
+                        New Password
+                        <div className="vb-auth-input-wrap vb-auth-password-wrap">
+                          <Lock size={15} className="vb-auth-input-icon" />
+                          <input
+                            type={showNewPwd ? 'text' : 'password'}
+                            required
+                            placeholder="Minimum 6 characters"
+                            value={pwdForm.newPassword}
+                            onChange={(e) => setPwdForm((p) => ({ ...p, newPassword: e.target.value }))}
+                          />
+                          <button
+                            type="button"
+                            className="vb-auth-eye-btn"
+                            onClick={() => setShowNewPwd((v) => !v)}
+                            aria-label={showNewPwd ? 'Hide new password' : 'Show new password'}
+                          >
+                            {showNewPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+                          </button>
+                        </div>
+                        {pwdStrength.pct > 0 && (
+                          <div className="vb-vd-pwd-meter">
+                            <div className="vb-vd-pwd-bar">
+                              <span style={{ width: `${pwdStrength.pct}%`, background: pwdStrength.tone }} />
+                            </div>
+                            <small style={{ color: pwdStrength.tone }}>{pwdStrength.label}</small>
+                          </div>
+                        )}
+                      </label>
+
+                      <label>
+                        Confirm New Password
+                        <input
+                          type="password"
+                          required
+                          placeholder="Re-enter new password"
+                          value={pwdForm.confirmPassword}
+                          onChange={(e) => setPwdForm((p) => ({ ...p, confirmPassword: e.target.value }))}
+                        />
+                      </label>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                      <button type="submit" disabled={pwdSaving} className="vb-vd-primary-btn">
+                        {pwdSaving ? 'Updating...' : 'Update Password'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={resetEmailSending || !user.email}
+                        className="vb-vd-secondary-btn"
+                        onClick={handleSendPasswordReset}
+                      >
+                        {resetEmailSending ? 'Sending...' : 'Send Reset Email'}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+
+                {/* Preferences */}
+                <div className="vb-settings-section" style={{ marginTop: 18 }}>
+                  {prefsStatus && (
+                    <div className={`vb-auth-alert vb-auth-alert--${prefsStatus.type === 'success' ? 'success' : 'error'}`}>
+                      {prefsStatus.type === 'success' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
+                      <span>{prefsStatus.text}</span>
+                    </div>
+                  )}
                   <h3>Communication Preferences</h3>
                   <div className="vb-pref-list">
-                    <label className="vb-pref-row vb-lux-pref-row">
+                    <label className="vb-pref-row vb-vd-pref-row">
                       <div>
                         <strong>Order &amp; Delivery Updates</strong>
-                        <p>Receive email/SMS alerts for dispatch, tracking &amp; delivery confirmations.</p>
+                        <p>Receive email alerts for dispatch, tracking &amp; delivery confirmations.</p>
                       </div>
-                      <span className="vb-lux-switch">
+                      <span className="vb-vd-switch">
                         <input
                           type="checkbox"
                           disabled={prefsSaving}
                           checked={Boolean(prefs.orderUpdates)}
                           onChange={(e) => handleSavePrefs({ ...prefs, orderUpdates: e.target.checked })}
                         />
-                        <span className="vb-lux-switch-track" aria-hidden="true">
-                          <span className="vb-lux-switch-thumb" />
+                        <span className="vb-vd-switch-track" aria-hidden="true">
+                          <span className="vb-vd-switch-thumb" />
                         </span>
                       </span>
                     </label>
 
-                    <label className="vb-pref-row vb-lux-pref-row">
+                    <label className="vb-pref-row vb-vd-pref-row">
                       <div>
-                        <strong>Festive Deals &amp; Offers</strong>
-                        <p>Get notified on VibeBazzar flash sales, coupons &amp; new collection drops.</p>
+                        <strong>Exclusive Deals &amp; Drops</strong>
+                        <p>Get notified on VibeBazzar flash sales &amp; seasonal curated collections.</p>
                       </div>
-                      <span className="vb-lux-switch">
+                      <span className="vb-vd-switch">
                         <input
                           type="checkbox"
                           disabled={prefsSaving}
                           checked={Boolean(prefs.promoEmails)}
                           onChange={(e) => handleSavePrefs({ ...prefs, promoEmails: e.target.checked })}
                         />
-                        <span className="vb-lux-switch-track" aria-hidden="true">
-                          <span className="vb-lux-switch-thumb" />
+                        <span className="vb-vd-switch-track" aria-hidden="true">
+                          <span className="vb-vd-switch-thumb" />
                         </span>
                       </span>
                     </label>
 
-                    <label className="vb-pref-row vb-lux-pref-row">
+                    <label className="vb-pref-row vb-vd-pref-row">
                       <div>
                         <strong>Wishlist Price Drop Alerts</strong>
-                        <p>Instant alerts whenever an item in your wishlist drops in price.</p>
+                        <p>Instant notifications whenever an item in your wishlist drops in price.</p>
                       </div>
-                      <span className="vb-lux-switch">
+                      <span className="vb-vd-switch">
                         <input
                           type="checkbox"
                           disabled={prefsSaving}
                           checked={Boolean(prefs.priceAlerts)}
                           onChange={(e) => handleSavePrefs({ ...prefs, priceAlerts: e.target.checked })}
                         />
-                        <span className="vb-lux-switch-track" aria-hidden="true">
-                          <span className="vb-lux-switch-thumb" />
+                        <span className="vb-vd-switch-track" aria-hidden="true">
+                          <span className="vb-vd-switch-thumb" />
                         </span>
                       </span>
                     </label>
                   </div>
                 </div>
 
+                {/* Danger Zone */}
                 <div className="vb-danger-box">
                   <div>
                     <h4>Delete Your VibeBazzar Account</h4>
@@ -1809,7 +2314,7 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                         </button>
                         <button
                           type="button"
-                          className="vb-btn-secondary-outline"
+                          className="vb-vd-secondary-btn"
                           style={{ height: 38 }}
                           onClick={() => {
                             setShowDeleteConfirm(false);
@@ -1829,34 +2334,30 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
         </div>
       </div>
 
-      {/* MOBILE APP-STYLE BOTTOM DOCK */}
-      <nav className="vb-mobile-account-dock" aria-label="Quick Account Navigation">
-        {TABS.filter((t) => MOBILE_DOCK_TABS.includes(t.key)).map(({ key, shortLabel, Icon, badge }) => (
+      {/* MOBILE BOTTOM APP NAVIGATION */}
+      <nav className="vb-vd-mobile-dock" aria-label="Mobile Quick Account Navigation">
+        {MOBILE_DOCK_TABS.map(({ key, label, Icon, badge }) => (
           <button
             key={`dock-${key}`}
             type="button"
-            className={`vb-mobile-dock-item ${activeTab === key ? 'is-active' : ''}`}
+            className={`vb-vd-dock-btn ${activeTab === key ? 'is-active' : ''}`}
             onClick={() => switchTab(key)}
           >
-            <span className="vb-mobile-dock-icon">
+            <span className="vb-vd-dock-icon">
               <Icon size={18} />
-              {badge > 0 && <i className="vb-mobile-dock-badge">{badge > 99 ? '99+' : badge}</i>}
+              {badge > 0 && <i className="vb-vd-dock-badge">{badge > 99 ? '99+' : badge}</i>}
             </span>
-            <span>{shortLabel}</span>
+            <span>{label}</span>
           </button>
         ))}
       </nav>
 
-      {/* FLOATING LUXURY ACTION TOAST */}
-      {luxToast && (
-        <div
-          key={luxToast.id}
-          role="status"
-          className={`vb-lux-toast vb-lux-toast--${luxToast.type}`}
-        >
+      {/* FLOATING ACTION TOAST */}
+      {dashToast && (
+        <div key={dashToast.id} role="status" className={`vb-vd-toast vb-vd-toast--${dashToast.type}`}>
           <CheckCircle2 size={16} />
-          <span>{luxToast.text}</span>
-          <button type="button" onClick={() => setLuxToast(null)} aria-label="Dismiss notification">
+          <span>{dashToast.text}</span>
+          <button type="button" onClick={() => setDashToast(null)} aria-label="Dismiss notification">
             <X size={14} />
           </button>
         </div>

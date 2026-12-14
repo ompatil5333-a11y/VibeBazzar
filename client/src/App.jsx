@@ -99,7 +99,11 @@ export function App() {
         ) : activePage === 'login' ? (
           <LoginPage />
         ) : activePage === 'account' || activePage === 'addresses' ? (
-          <AccountPage initialTab={activePage === 'addresses' ? 'addresses' : 'profile'} />
+          <AccountPage
+            products={products}
+            loadingProducts={loading}
+            initialTab={activePage === 'addresses' ? 'addresses' : 'overview'}
+          />
         ) : activePage === 'admin' ? (
           <AdminPanel />
         ) : activePage === 'deals' ? (

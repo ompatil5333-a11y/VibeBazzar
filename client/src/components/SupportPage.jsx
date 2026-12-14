@@ -31,42 +31,48 @@ const faqs = [
   }
 ];
 
-export const SupportPage = () => {
+export const SupportPage = ({ embedded = false, onOpenOrders }) => {
   const { setActivePage } = useShop();
   const [openFaq, setOpenFaq] = useState(0);
 
   return (
-    <div className="hub-container">
-      <div className="container">
-        <div className="hub-header">
-          <div className="hub-title-box">
-            <h1>
-              <HelpCircle size={28} color="#ff4757" />
-              24x7 Customer Care &amp; Support Centre
-            </h1>
-            <p>Instant answers, package tracking, return requests, and concierge assistance.</p>
-          </div>
+    <div className={embedded ? '' : 'hub-container'}>
+      <div className={embedded ? '' : 'container'}>
+        {!embedded && (
+          <div className="hub-header">
+            <div className="hub-title-box">
+              <h1>
+                <HelpCircle size={28} color="#3b82f6" />
+                24x7 Customer Care &amp; Support Centre
+              </h1>
+              <p>Instant answers, package tracking, return requests, and concierge assistance.</p>
+            </div>
 
-          <button
-            onClick={() => setActivePage('home')}
-            style={{
-              padding: '8px 18px',
-              borderRadius: 20,
-              background: 'var(--bg-pill)',
-              color: 'var(--text-main)',
-              border: '1px solid var(--border-glass)',
-              cursor: 'pointer',
-              fontWeight: 600,
-              fontSize: 13
-            }}
-          >
-            ← Back to Store
-          </button>
-        </div>
+            <button
+              onClick={() => setActivePage('home')}
+              style={{
+                padding: '8px 18px',
+                borderRadius: 20,
+                background: 'var(--bg-pill)',
+                color: 'var(--text-main)',
+                border: '1px solid var(--border-glass)',
+                cursor: 'pointer',
+                fontWeight: 600,
+                fontSize: 13
+              }}
+            >
+              ← Back to Store
+            </button>
+          </div>
+        )}
 
         {/* Quick Solution Cards */}
         <div className="support-grid">
-          <div className="support-card" onClick={() => setActivePage('orders')} style={{ cursor: 'pointer' }}>
+          <div
+            className="support-card"
+            onClick={() => (onOpenOrders ? onOpenOrders() : setActivePage('orders'))}
+            style={{ cursor: 'pointer' }}
+          >
             <div className="support-icon"><Truck size={24} /></div>
             <div className="support-content">
               <h3>Track Your Package</h3>

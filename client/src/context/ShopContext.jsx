@@ -38,9 +38,9 @@ export const ShopProvider = ({ children }) => {
   const [accountTab, setAccountTab] = useState(() => {
     try {
       const sp = new URLSearchParams(window.location.search);
-      return sp.get('tab') || 'profile';
+      return sp.get('tab') || 'overview';
     } catch {
-      return 'profile';
+      return 'overview';
     }
   });
 
@@ -728,12 +728,12 @@ export const ShopProvider = ({ children }) => {
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
   const cartTotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
-  const openAccountTab = (tabName = 'profile') => {
+  const openAccountTab = (tabName = 'overview') => {
     setAccountTab(tabName);
     if (user) {
       setActivePageState('account');
       if (typeof window !== 'undefined') {
-        const url = tabName && tabName !== 'profile' ? `/account?tab=${encodeURIComponent(tabName)}` : '/account';
+        const url = tabName && tabName !== 'overview' ? `/account?tab=${encodeURIComponent(tabName)}` : '/account';
         window.history.pushState({ page: 'account', tab: tabName }, '', url);
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });

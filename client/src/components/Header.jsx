@@ -189,6 +189,15 @@ export const Header = () => {
                       <button
                         type="button"
                         onClick={() => {
+                          openAccountTab('overview');
+                          setProfileDropdownOpen(false);
+                        }}
+                      >
+                        <Package size={14} /> Dashboard Overview
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
                           openAccountTab('profile');
                           setProfileDropdownOpen(false);
                         }}
