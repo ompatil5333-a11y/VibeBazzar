@@ -9,24 +9,38 @@ import {
   extractAuthToken,
   revokeTokenJti
 } from '../middlewares/authMiddleware.js';
-import { isDbConnectionError } from '../services/catalogService.js';
+import {
+  isDbConnectionError,
+  fetchAuthoritativeProduct,
+  parsePositiveInt
+} from '../services/catalogService.js';
 import {
   validateAndNormalizeEmail,
   validatePasswordStrength,
   checkAuthRateLimit,
+  getSupabaseAuthProviders,
   supabaseSignUpWithEmail,
   supabaseSignInWithPassword,
   supabaseRequestPasswordReset,
   supabaseResendConfirmationEmail,
   supabaseVerifySessionCallback,
-  supabaseCompletePasswordReset
+  supabaseCompletePasswordReset,
+  supabaseChangePassword,
+  supabaseDeleteAuthUser
 } from '../services/supabaseAuthService.js';
+
+const DEFAULT_COMM_PREFS = {
+  orderUpdates: true,
+  promoEmails: true,
+  priceAlerts: true
+};
 
 // In-memory fallback stores used ONLY when both PostgreSQL & Supabase REST are unreachable
 let fallbackUsers = [];
 let fallbackUserSeq = 1000;
 let fallbackAddresses = {};
 let fallbackAddrSeq = 5000;
+let fallbackWishlists = {};
 
 export const resetAuthFallbackForTests = () => {
   if (process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) return;
@@ -34,6 +48,7 @@ export const resetAuthFallbackForTests = () => {
   fallbackUserSeq = 1000;
   fallbackAddresses = {};
   fallbackAddrSeq = 5000;
+  fallbackWishlists = {};
 };
 
 const signAuthToken = (user, rememberMe = true) => {
@@ -77,6 +92,15 @@ const clearSessionCookie = (res) => {
   });
 };
 
+const normalizeCommPrefs = (raw) => {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_COMM_PREFS };
+  return {
+    orderUpdates: raw.orderUpdates !== undefined ? Boolean(raw.orderUpdates) : true,
+    promoEmails: raw.promoEmails !== undefined ? Boolean(raw.promoEmails) : true,
+    priceAlerts: raw.priceAlerts !== undefined ? Boolean(raw.priceAlerts) : true
+  };
+};
+
 const formatUserPayload = (u) => ({
   id: u.id,
   username: u.username,
@@ -85,6 +109,7 @@ const formatUserPayload = (u) => ({
   phone: u.phone || '',
   address: u.address || '',
   profileImage: u.profile_image ?? u.profileImage ?? u.avatar_url ?? '',
+  preferences: normalizeCommPrefs(u.preferences),
   emailVerified: Boolean(u.email_verified ?? u.emailVerified ?? true),
   supabaseUid: u.supabaseUid || u.supabase_uid || null,
   role: (u.role || 'customer').toLowerCase(),
@@ -180,7 +205,7 @@ const lookupUserByEmail = async (cleanEmail) => {
  * Automatically creates or updates customer user row in Supabase PostgreSQL (`public.users` + optional `public.profiles`)
  * after Supabase Email & Password authentication or confirmation succeeds.
  */
-const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser }) => {
+const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser, emailVerified = true }) => {
   const cleanEmail = email.trim().toLowerCase();
   const resolvedName =
     (fullName && fullName.trim().length >= 2 ? fullName.trim() : '') ||
@@ -188,6 +213,8 @@ const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser }) =>
     cleanEmail.split('@')[0];
 
   const supabaseUid = supabaseUser?.id || null;
+  const resolvedPrefs = normalizeCommPrefs(supabaseUser?.user_metadata?.preferences);
+  const resolvedAvatar = String(supabaseUser?.user_metadata?.avatar_url || '');
   let userRow = null;
   let isNewUser = false;
 
@@ -288,7 +315,9 @@ const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser }) =>
             user_id: userRow?.id || null,
             full_name: syncedFullName,
             email: cleanEmail,
-            email_verified: true,
+            avatar_url: resolvedAvatar || undefined,
+            preferences: resolvedPrefs,
+            email_verified: Boolean(emailVerified),
             updated_at: new Date().toISOString()
           },
           { onConflict: 'id' }
@@ -353,8 +382,9 @@ const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser }) =>
   const formatted = formatUserPayload({
     ...userRow,
     supabaseUid,
-    avatar_url: supabaseUser?.user_metadata?.avatar_url || userRow.profile_image || '',
-    email_verified: true,
+    avatar_url: resolvedAvatar || userRow.profile_image || '',
+    preferences: userRow.preferences || resolvedPrefs,
+    email_verified: Boolean(emailVerified),
     role: 'customer'
   });
 
@@ -372,6 +402,16 @@ const deriveRequestOrigin = (req) => {
 // =========================================================================
 // SUPABASE EMAIL + PASSWORD AUTHENTICATION ENDPOINTS
 // =========================================================================
+
+// GET /api/auth/providers
+export const getAuthProviders = async (req, res) => {
+  try {
+    const providers = await getSupabaseAuthProviders();
+    return res.json({ success: true, providers });
+  } catch {
+    return res.json({ success: true, providers: { email: true, google: false } });
+  }
+};
 
 // POST /api/auth/signup
 export const signUpCustomer = async (req, res) => {
@@ -421,15 +461,6 @@ export const signUpCustomer = async (req, res) => {
       });
     }
 
-    const existingLookup = await lookupUserByEmail(cleanEmail);
-    if (existingLookup.user) {
-      return res.status(409).json({
-        success: false,
-        code: 'DUPLICATE_EMAIL',
-        message: 'An account with this email address already exists. Please log in instead.'
-      });
-    }
-
     const emailRedirectTo = deriveRequestOrigin(req);
     const signupRes = await supabaseSignUpWithEmail({
       fullName: cleanName.slice(0, 120),
@@ -448,10 +479,20 @@ export const signUpCustomer = async (req, res) => {
     }
 
     if (signupRes.requiresEmailConfirmation) {
+      try {
+        await syncVerifiedCustomerProfile({
+          email: cleanEmail,
+          fullName: cleanName.slice(0, 255),
+          supabaseUser: signupRes.supabaseUser,
+          emailVerified: false
+        });
+      } catch {
+        // Non-blocking pre-verification sync
+      }
       return res.status(201).json({
         success: true,
         requiresEmailConfirmation: true,
-        message: `Account created for ${cleanEmail}! Because 'Confirm email' is enabled in your Supabase Auth settings, click the verification link in your inbox (or disable Confirm email in Supabase Dashboard -> Authentication -> Providers -> Email) before logging in.`,
+        message: `Account created for ${cleanEmail}! Please click the verification link sent to your inbox before logging in.`,
         user: {
           email: cleanEmail,
           fullName: cleanName.slice(0, 255),
@@ -490,7 +531,8 @@ export const signUpCustomer = async (req, res) => {
       user: userPayload
     });
   } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
+    console.warn('signUpCustomer error:', err.message);
+    return res.status(500).json({ success: false, message: 'Unable to create account right now. Please try again.' });
   }
 };
 
@@ -526,7 +568,60 @@ export const signInCustomer = async (req, res) => {
       });
     }
 
-    const authRes = await supabaseSignInWithPassword({ email: cleanEmail, password });
+    let authRes = await supabaseSignInWithPassword({ email: cleanEmail, password });
+
+    // Migrate legacy DB-only password accounts into Supabase Auth cleanly when bcrypt matches & no Supabase Auth record exists yet
+    if (!authRes.ok && authRes.code === 'INVALID_CREDENTIALS') {
+      const supabaseAdmin = getSupabaseClient();
+      if (supabaseAdmin && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+        try {
+          let legacyRow = null;
+          try {
+            const pgRow = await pool.query(
+              'SELECT id, username, email, password_hash, full_name, role FROM users WHERE LOWER(email) = $1 LIMIT 1',
+              [cleanEmail]
+            );
+            legacyRow = pgRow.rows[0] || null;
+          } catch (pgErr) {
+            if (isDbConnectionError(pgErr)) {
+              const { data: sbRow } = await supabaseAdmin
+                .from('users')
+                .select('id, username, email, password_hash, full_name, role')
+                .ilike('email', cleanEmail)
+                .limit(1)
+                .maybeSingle();
+              legacyRow = sbRow || null;
+            }
+          }
+
+          if (
+            legacyRow &&
+            legacyRow.password_hash &&
+            (legacyRow.role || 'customer').toLowerCase() !== 'admin' &&
+            (await bcrypt.compare(password, legacyRow.password_hash))
+          ) {
+            const { data: listed } = await supabaseAdmin.auth.admin.listUsers({ perPage: 200 });
+            const existsInSupabase = listed?.users?.some(
+              (u) => String(u.email || '').toLowerCase() === cleanEmail
+            );
+            if (!existsInSupabase) {
+              const { data: createdAuth } = await supabaseAdmin.auth.admin.createUser({
+                email: cleanEmail,
+                password,
+                email_confirm: true,
+                user_metadata: { full_name: legacyRow.full_name || legacyRow.username }
+              });
+              if (createdAuth?.user) {
+                authRes = { ok: true, supabaseUser: createdAuth.user, supabaseSession: null };
+              }
+            }
+          }
+        } catch (migErr) {
+          console.warn('Legacy migration check notice:', migErr.message);
+        }
+      }
+    }
+
     if (!authRes.ok) {
       return res.status(authRes.status || 401).json({
         success: false,
@@ -562,7 +657,8 @@ export const signInCustomer = async (req, res) => {
       user: userPayload
     });
   } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
+    console.warn('signInCustomer error:', err.message);
+    return res.status(500).json({ success: false, message: 'Unable to sign in right now. Please try again.' });
   }
 };
 
@@ -718,8 +814,8 @@ export const resetPassword = async (req, res) => {
 // POST /api/auth/callback (Handles email confirmation links cleanly)
 export const completeSessionCallback = async (req, res) => {
   try {
-    const { accessToken = '', code = '', type = 'signup' } = req.body || {};
-    const cbRes = await supabaseVerifySessionCallback({ accessToken, code, type });
+    const { accessToken = '', code = '', tokenHash = '', type = 'signup' } = req.body || {};
+    const cbRes = await supabaseVerifySessionCallback({ accessToken, code, tokenHash, type });
     if (!cbRes.ok) {
       return res.status(cbRes.status || 401).json({
         success: false,
@@ -1072,35 +1168,70 @@ export const getMe = async (req, res) => {
       });
     }
 
+    const supabase = getSupabaseClient();
+    const attachProfileExtras = async (baseRow) => {
+      let avatar_url = '';
+      let preferences = DEFAULT_COMM_PREFS;
+      if (supabase && req.user.supabaseUid && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+        try {
+          const { data: prof } = await supabase
+            .from('profiles')
+            .select('avatar_url, preferences')
+            .eq('id', req.user.supabaseUid)
+            .maybeSingle();
+          if (prof) {
+            avatar_url = prof.avatar_url || '';
+            if (prof.preferences) preferences = normalizeCommPrefs(prof.preferences);
+          } else {
+            const { data: au } = await supabase.auth.admin.getUserById(req.user.supabaseUid);
+            if (au?.user?.user_metadata) {
+              avatar_url = au.user.user_metadata.avatar_url || '';
+              preferences = normalizeCommPrefs(au.user.user_metadata.preferences);
+            }
+          }
+        } catch {}
+      }
+      return formatUserPayload({
+        ...baseRow,
+        avatar_url: avatar_url || baseRow.profile_image || '',
+        preferences,
+        role: req.user.role,
+        supabaseUid: req.user.supabaseUid
+      });
+    };
+
     try {
       const dbRes = await pool.query(
         'SELECT id, username, email, full_name, phone, address, created_at FROM users WHERE id = $1',
         [userId]
       );
-
       if (dbRes.rows.length > 0) {
-        return res.json({
-          success: true,
-          user: formatUserPayload({ ...dbRes.rows[0], role: req.user.role, supabaseUid: req.user.supabaseUid })
-        });
+        return res.json({ success: true, user: await attachProfileExtras(dbRes.rows[0]) });
       }
       return res.status(404).json({ success: false, message: 'User not found.' });
     } catch (dbErr) {
       if (!isDbConnectionError(dbErr)) throw dbErr;
     }
 
-    const supabase = getSupabaseClient();
     if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
-      const { data, error } = await supabase
+      const { data: byId } = await supabase
         .from('users')
         .select('id, username, email, full_name, phone, address, created_at')
         .eq('id', userId)
         .maybeSingle();
-      if (!error && data) {
-        return res.json({
-          success: true,
-          user: formatUserPayload({ ...data, role: req.user.role, supabaseUid: req.user.supabaseUid })
-        });
+      if (byId) {
+        return res.json({ success: true, user: await attachProfileExtras(byId) });
+      }
+      if (req.user.email) {
+        const { data: byEmail } = await supabase
+          .from('users')
+          .select('id, username, email, full_name, phone, address, created_at')
+          .ilike('email', req.user.email)
+          .limit(1)
+          .maybeSingle();
+        if (byEmail) {
+          return res.json({ success: true, user: await attachProfileExtras(byEmail) });
+        }
       }
     }
 
@@ -1110,14 +1241,16 @@ export const getMe = async (req, res) => {
       user: memUser ? formatUserPayload(memUser) : formatUserPayload(req.user)
     });
   } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
+    console.warn('getMe error:', err.message);
+    return res.status(500).json({ success: false, message: 'Unable to load account details right now.' });
   }
 };
 
 export const updateProfile = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { fullName, phone, address, profileImage } = req.body || {};
+    const { fullName, phone, address, profileImage, preferences } = req.body || {};
+    const cleanPrefs = preferences !== undefined ? normalizeCommPrefs(preferences) : null;
 
     const cleanFullName =
       fullName !== undefined && String(fullName).trim()
@@ -1144,7 +1277,8 @@ export const updateProfile = async (req, res) => {
         await supabase.auth.admin.updateUserById(req.user.supabaseUid, {
           user_metadata: {
             full_name: updatedUser.fullName,
-            avatar_url: cleanProfileImage ?? updatedUser.profileImage
+            avatar_url: cleanProfileImage ?? updatedUser.profileImage,
+            preferences: cleanPrefs || updatedUser.preferences || DEFAULT_COMM_PREFS
           }
         });
         await supabase
@@ -1157,6 +1291,7 @@ export const updateProfile = async (req, res) => {
               email: updatedUser.email,
               phone: updatedUser.phone || '',
               avatar_url: cleanProfileImage ?? updatedUser.profileImage ?? '',
+              preferences: cleanPrefs || updatedUser.preferences || DEFAULT_COMM_PREFS,
               updated_at: new Date().toISOString()
             },
             { onConflict: 'id' }
@@ -1181,6 +1316,7 @@ export const updateProfile = async (req, res) => {
         const formatted = formatUserPayload({
           ...updateRes.rows[0],
           profileImage: cleanProfileImage ?? '',
+          preferences: cleanPrefs || undefined,
           role: req.user.role,
           supabaseUid: req.user.supabaseUid
         });
@@ -1197,21 +1333,41 @@ export const updateProfile = async (req, res) => {
       if (cleanFullName !== null) patch.full_name = cleanFullName;
       if (cleanPhone !== null) patch.phone = cleanPhone;
       if (cleanAddress !== null) patch.address = cleanAddress;
-      const { data, error } = await supabase
-        .from('users')
-        .update(patch)
-        .eq('id', userId)
-        .select('id, username, email, full_name, phone, address, created_at')
-        .maybeSingle();
-      if (!error && data) {
-        const formatted = formatUserPayload({
-          ...data,
-          profileImage: cleanProfileImage ?? '',
-          role: req.user.role,
-          supabaseUid: req.user.supabaseUid
-        });
-        await syncSupabaseMeta(formatted);
-        return res.json({ success: true, message: 'Profile updated in Supabase!', user: formatted });
+      if (Object.keys(patch).length > 0) {
+        const { data, error } = await supabase
+          .from('users')
+          .update(patch)
+          .eq('id', userId)
+          .select('id, username, email, full_name, phone, address, created_at')
+          .maybeSingle();
+        if (!error && data) {
+          const formatted = formatUserPayload({
+            ...data,
+            profileImage: cleanProfileImage ?? '',
+            preferences: cleanPrefs || undefined,
+            role: req.user.role,
+            supabaseUid: req.user.supabaseUid
+          });
+          await syncSupabaseMeta(formatted);
+          return res.json({ success: true, message: 'Profile updated in Supabase!', user: formatted });
+        }
+      } else if (cleanProfileImage !== null || cleanPrefs !== null) {
+        const { data } = await supabase
+          .from('users')
+          .select('id, username, email, full_name, phone, address, created_at')
+          .eq('id', userId)
+          .maybeSingle();
+        if (data) {
+          const formatted = formatUserPayload({
+            ...data,
+            profileImage: cleanProfileImage ?? '',
+            preferences: cleanPrefs || undefined,
+            role: req.user.role,
+            supabaseUid: req.user.supabaseUid
+          });
+          await syncSupabaseMeta(formatted);
+          return res.json({ success: true, message: 'Settings updated in Supabase!', user: formatted });
+        }
       }
     }
 
@@ -1221,6 +1377,7 @@ export const updateProfile = async (req, res) => {
       if (cleanPhone !== null) fallbackUsers[idx].phone = cleanPhone;
       if (cleanAddress !== null) fallbackUsers[idx].address = cleanAddress;
       if (cleanProfileImage !== null) fallbackUsers[idx].profileImage = cleanProfileImage;
+      if (cleanPrefs !== null) fallbackUsers[idx].preferences = cleanPrefs;
       fallbackUsers[idx].updatedAt = new Date().toISOString();
       return res.json({
         success: true,
@@ -1458,6 +1615,141 @@ export const addAddress = async (req, res) => {
   }
 };
 
+export const updateAddress = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const addrId = parseInt(req.params.id, 10);
+    if (!Number.isInteger(addrId) || addrId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid address ID.' });
+    }
+
+    const {
+      label = 'Home',
+      fullName = '',
+      phone = '',
+      addressLine1 = '',
+      addressLine2 = '',
+      area = '',
+      city = '',
+      state = 'Maharashtra',
+      pincode = '',
+      formattedAddress = '',
+      latitude = null,
+      longitude = null,
+      isDefault
+    } = req.body || {};
+
+    const resolvedName = String(fullName || req.user.fullName || 'VibeBazzar Customer').trim();
+    const resolvedLine1 = String(addressLine1 || formattedAddress || '').trim();
+    const cleanCity = String(city || '').trim();
+    const cleanPin = String(pincode || '').trim();
+
+    if (!resolvedName || !resolvedLine1 || !cleanCity || !/^[1-9][0-9]{5}$/.test(cleanPin)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Complete address, city, and valid 6-digit PIN code are required.'
+      });
+    }
+
+    const cleanLabel = normalizeAddressLabel(label);
+    const cleanName = resolvedName.slice(0, 255);
+    const cleanPhone = String(phone).trim().slice(0, 20);
+    const cleanL1 = resolvedLine1.slice(0, 500);
+    const cleanL2 = String(addressLine2).trim().slice(0, 500);
+    const cleanArea = String(area).trim().slice(0, 255);
+    const cleanState = String(state || 'Maharashtra').trim().slice(0, 100);
+    const cleanFormatted = String(formattedAddress || `${cleanL1}, ${cleanCity}, ${cleanState} - ${cleanPin}`).trim().slice(0, 800);
+    const numLat = latitude !== null && latitude !== '' && Number.isFinite(Number(latitude)) ? Number(latitude) : null;
+    const numLng = longitude !== null && longitude !== '' && Number.isFinite(Number(longitude)) ? Number(longitude) : null;
+
+    try {
+      const own = await pool.query('SELECT id FROM user_addresses WHERE id = $1 AND user_id = $2', [addrId, userId]);
+      if (own.rows.length === 0) {
+        return res.status(404).json({ success: false, message: 'Address not found.' });
+      }
+      if (isDefault === true) {
+        await pool.query('UPDATE user_addresses SET is_default = FALSE WHERE user_id = $1', [userId]);
+      }
+      const upd = await pool.query(
+        `UPDATE user_addresses
+         SET label = $1, full_name = $2, phone = $3, address_line1 = $4, address_line2 = $5,
+             area = $6, city = $7, state = $8, pincode = $9, formatted_address = $10,
+             latitude = $11, longitude = $12, is_default = COALESCE($13, is_default)
+         WHERE id = $14 AND user_id = $15
+         RETURNING *`,
+        [
+          cleanLabel, cleanName, cleanPhone, cleanL1, cleanL2,
+          cleanArea, cleanCity.slice(0, 100), cleanState, cleanPin, cleanFormatted,
+          numLat, numLng, typeof isDefault === 'boolean' ? isDefault : null, addrId, userId
+        ]
+      );
+      return res.json({ success: true, data: formatAddressRow(upd.rows[0]) });
+    } catch (dbErr) {
+      if (!isDbConnectionError(dbErr)) throw dbErr;
+    }
+
+    const supabase = getSupabaseClient();
+    if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+      if (isDefault === true) {
+        await supabase.from('user_addresses').update({ is_default: false }).eq('user_id', userId);
+      }
+      const patch = {
+        label: cleanLabel,
+        full_name: cleanName,
+        phone: cleanPhone,
+        address_line1: cleanL1,
+        address_line2: cleanL2,
+        area: cleanArea,
+        city: cleanCity.slice(0, 100),
+        state: cleanState,
+        pincode: cleanPin,
+        formatted_address: cleanFormatted,
+        latitude: numLat,
+        longitude: numLng,
+        ...(typeof isDefault === 'boolean' ? { is_default: isDefault } : {})
+      };
+      const { data: sbRow, error: sbErr } = await supabase
+        .from('user_addresses')
+        .update(patch)
+        .eq('id', addrId)
+        .eq('user_id', userId)
+        .select('*')
+        .maybeSingle();
+      if (!sbErr && sbRow) {
+        return res.json({ success: true, data: formatAddressRow(sbRow) });
+      }
+    }
+
+    const list = fallbackAddresses[userId] || [];
+    const target = list.find((a) => a.id === addrId);
+    if (!target) {
+      return res.status(404).json({ success: false, message: 'Address not found.' });
+    }
+    if (isDefault === true) {
+      list.forEach((a) => { a.isDefault = false; });
+    }
+    Object.assign(target, {
+      label: cleanLabel,
+      fullName: cleanName,
+      phone: cleanPhone,
+      addressLine1: cleanL1,
+      addressLine2: cleanL2,
+      area: cleanArea,
+      city: cleanCity.slice(0, 100),
+      state: cleanState,
+      pincode: cleanPin,
+      formattedAddress: cleanFormatted,
+      latitude: numLat,
+      longitude: numLng,
+      ...(typeof isDefault === 'boolean' ? { isDefault } : {})
+    });
+    return res.json({ success: true, data: formatAddressRow(target) });
+  } catch (err) {
+    console.warn('updateAddress error:', err.message);
+    return res.status(500).json({ success: false, message: 'Unable to update address right now.' });
+  }
+};
+
 export const setDefaultAddress = async (req, res) => {
   try {
     const userId = req.user.id;
@@ -1476,6 +1768,30 @@ export const setDefaultAddress = async (req, res) => {
       return res.json({ success: true, data: formatAddressRow(upd.rows[0]) });
     } catch (dbErr) {
       if (!isDbConnectionError(dbErr)) throw dbErr;
+    }
+
+    const supabase = getSupabaseClient();
+    if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+      const { data: ownRow } = await supabase
+        .from('user_addresses')
+        .select('id')
+        .eq('id', addrId)
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (!ownRow) {
+        return res.status(404).json({ success: false, message: 'Address not found.' });
+      }
+      await supabase.from('user_addresses').update({ is_default: false }).eq('user_id', userId);
+      const { data: updRow, error: updErr } = await supabase
+        .from('user_addresses')
+        .update({ is_default: true })
+        .eq('id', addrId)
+        .eq('user_id', userId)
+        .select('*')
+        .single();
+      if (!updErr && updRow) {
+        return res.json({ success: true, data: formatAddressRow(updRow) });
+      }
     }
 
     const list = fallbackAddresses[userId] || [];
@@ -1531,6 +1847,257 @@ export const deleteAddress = async (req, res) => {
     }
     return res.json({ success: true, message: 'Address removed.' });
   } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
+    console.warn('deleteAddress error:', err.message);
+    return res.status(500).json({ success: false, message: 'Unable to remove address right now.' });
+  }
+};
+
+// =========================================================================
+// SECURITY (CHANGE PASSWORD, DELETE ACCOUNT) & WISHLIST PERSISTENCE
+// =========================================================================
+
+export const changePassword = async (req, res) => {
+  try {
+    if (req.user.role === 'admin' && req.user.id === 0) {
+      return res.status(403).json({ success: false, message: 'Admin credentials are managed on the server.' });
+    }
+    const { currentPassword = '', newPassword = '', confirmPassword } = req.body || {};
+    if (!currentPassword || typeof currentPassword !== 'string') {
+      return res.status(400).json({ success: false, message: 'Current password is required.' });
+    }
+    const pwdCheck = validatePasswordStrength(newPassword);
+    if (!pwdCheck.valid) {
+      return res.status(400).json({ success: false, message: pwdCheck.message });
+    }
+    if (confirmPassword !== undefined && newPassword !== confirmPassword) {
+      return res.status(400).json({ success: false, message: 'New password and Confirm Password do not match.' });
+    }
+    if (currentPassword === newPassword) {
+      return res.status(400).json({ success: false, message: 'New password must be different from your current password.' });
+    }
+
+    const result = await supabaseChangePassword({
+      email: req.user.email,
+      currentPassword,
+      newPassword
+    });
+    if (!result.ok) {
+      return res.status(result.status || 400).json({
+        success: false,
+        code: result.code,
+        message: result.message
+      });
+    }
+
+    if (req.user.email) {
+      try {
+        const nextHash = await bcrypt.hash(newPassword, 10);
+        await pool.query('UPDATE users SET password_hash = $1 WHERE LOWER(email) = LOWER($2)', [nextHash, req.user.email]);
+      } catch {
+        // Non-blocking PG hash sync
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: 'Your password has been updated securely.'
+    });
+  } catch (err) {
+    console.warn('changePassword error:', err.message);
+    return res.status(500).json({ success: false, message: 'Unable to change password right now.' });
+  }
+};
+
+export const deleteAccount = async (req, res) => {
+  try {
+    if (req.user.role === 'admin') {
+      return res.status(403).json({ success: false, message: 'Admin accounts cannot be deleted from the storefront.' });
+    }
+    const confirmText = String(req.body?.confirmText || '').trim().toUpperCase();
+    if (confirmText !== 'DELETE') {
+      return res.status(400).json({
+        success: false,
+        message: 'Please type DELETE in uppercase to confirm permanent account removal.'
+      });
+    }
+
+    const userId = req.user.id;
+    const supabaseUid = req.user.supabaseUid;
+    const email = req.user.email;
+
+    try {
+      await pool.query('DELETE FROM user_cart WHERE user_id = $1', [userId]);
+      await pool.query('DELETE FROM user_addresses WHERE user_id = $1', [userId]);
+      await pool.query('DELETE FROM user_wishlist WHERE user_id = $1', [userId]).catch(() => {});
+      await pool.query('DELETE FROM profiles WHERE id = $1', [supabaseUid]).catch(() => {});
+      await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+    } catch (dbErr) {
+      if (!isDbConnectionError(dbErr)) throw dbErr;
+    }
+
+    const supabase = getSupabaseClient();
+    if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+      try {
+        await supabase.from('user_cart').delete().eq('user_id', userId);
+        await supabase.from('user_addresses').delete().eq('user_id', userId);
+        if (supabaseUid) await supabase.from('profiles').delete().eq('id', supabaseUid);
+        await supabase.from('users').delete().eq('id', userId);
+      } catch {}
+    }
+
+    await supabaseDeleteAuthUser({ supabaseUid, email });
+
+    fallbackUsers = fallbackUsers.filter((u) => u.id !== userId);
+    delete fallbackAddresses[userId];
+    delete fallbackWishlists[userId];
+
+    if (req.user.jti) {
+      await revokeTokenJti(req.user.jti, req.user.exp);
+    }
+    clearSessionCookie(res);
+
+    return res.json({
+      success: true,
+      message: 'Your VibeBazzar account and personal data have been permanently deleted.'
+    });
+  } catch (err) {
+    console.warn('deleteAccount error:', err.message);
+    return res.status(500).json({ success: false, message: 'Unable to delete account right now.' });
+  }
+};
+
+const readUserWishlistIds = async (reqUser) => {
+  const userId = reqUser.id;
+  try {
+    const dbRes = await pool.query(
+      'SELECT product_id FROM user_wishlist WHERE user_id = $1 ORDER BY created_at DESC',
+      [userId]
+    );
+    return dbRes.rows.map((r) => Number(r.product_id)).filter(Boolean);
+  } catch (dbErr) {
+    if (!isDbConnectionError(dbErr) && dbErr.code !== '42P01') throw dbErr;
+  }
+
+  const supabase = getSupabaseClient();
+  if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+    try {
+      const { data: sbRows, error: tblErr } = await supabase
+        .from('user_wishlist')
+        .select('product_id')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false });
+      if (!tblErr && Array.isArray(sbRows)) {
+        return sbRows.map((r) => Number(r.product_id)).filter(Boolean);
+      }
+      if (reqUser.supabaseUid) {
+        const { data: au } = await supabase.auth.admin.getUserById(reqUser.supabaseUid);
+        const ids = au?.user?.user_metadata?.wishlist;
+        if (Array.isArray(ids)) {
+          return ids.map(Number).filter((n) => Number.isInteger(n) && n > 0);
+        }
+      }
+    } catch {}
+  }
+
+  return Array.isArray(fallbackWishlists[userId]) ? fallbackWishlists[userId] : [];
+};
+
+const writeUserWishlistIds = async (reqUser, nextIds) => {
+  const userId = reqUser.id;
+  const cleanIds = [...new Set(nextIds.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  fallbackWishlists[userId] = cleanIds;
+
+  try {
+    await pool.query('DELETE FROM user_wishlist WHERE user_id = $1', [userId]);
+    for (const pid of cleanIds) {
+      await pool.query(
+        'INSERT INTO user_wishlist (user_id, product_id) VALUES ($1, $2) ON CONFLICT (user_id, product_id) DO NOTHING',
+        [userId, pid]
+      );
+    }
+    return;
+  } catch (dbErr) {
+    if (!isDbConnectionError(dbErr) && dbErr.code !== '42P01') throw dbErr;
+  }
+
+  const supabase = getSupabaseClient();
+  if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+    try {
+      const { error: delErr } = await supabase.from('user_wishlist').delete().eq('user_id', userId);
+      if (!delErr) {
+        if (cleanIds.length > 0) {
+          await supabase.from('user_wishlist').upsert(
+            cleanIds.map((pid) => ({ user_id: userId, product_id: pid })),
+            { onConflict: 'user_id,product_id' }
+          );
+        }
+        return;
+      }
+      if (reqUser.supabaseUid) {
+        const { data: curAuth } = await supabase.auth.admin.getUserById(reqUser.supabaseUid);
+        await supabase.auth.admin.updateUserById(reqUser.supabaseUid, {
+          user_metadata: {
+            ...(curAuth?.user?.user_metadata || {}),
+            wishlist: cleanIds
+          }
+        });
+      }
+    } catch {}
+  }
+};
+
+export const getWishlist = async (req, res) => {
+  try {
+    const ids = await readUserWishlistIds(req.user);
+    const hydrated = (await Promise.all(ids.map((pid) => fetchAuthoritativeProduct(pid)))).filter(Boolean);
+    return res.json({ success: true, count: hydrated.length, data: hydrated });
+  } catch (err) {
+    console.warn('getWishlist error:', err.message);
+    return res.status(500).json({ success: false, message: 'Unable to load wishlist right now.' });
+  }
+};
+
+export const syncWishlist = async (req, res) => {
+  try {
+    const incoming = Array.isArray(req.body?.items) ? req.body.items : [];
+    const incomingIds = incoming
+      .map((item) => parsePositiveInt(typeof item === 'object' ? item?.id ?? item?.productId : item))
+      .filter(Boolean);
+    const existingIds = await readUserWishlistIds(req.user);
+    const mergedIds = [...new Set([...incomingIds, ...existingIds])];
+    await writeUserWishlistIds(req.user, mergedIds);
+    const hydrated = (await Promise.all(mergedIds.map((pid) => fetchAuthoritativeProduct(pid)))).filter(Boolean);
+    return res.json({ success: true, count: hydrated.length, data: hydrated });
+  } catch (err) {
+    console.warn('syncWishlist error:', err.message);
+    return res.status(500).json({ success: false, message: 'Unable to sync wishlist right now.' });
+  }
+};
+
+export const addWishlistItem = async (req, res) => {
+  try {
+    const pid = parsePositiveInt(req.params.productId);
+    if (!pid) return res.status(400).json({ success: false, message: 'Invalid product ID.' });
+    const existingIds = await readUserWishlistIds(req.user);
+    const nextIds = [pid, ...existingIds.filter((id) => id !== pid)];
+    await writeUserWishlistIds(req.user, nextIds);
+    return res.json({ success: true, count: nextIds.length });
+  } catch (err) {
+    console.warn('addWishlistItem error:', err.message);
+    return res.status(500).json({ success: false, message: 'Unable to save to wishlist right now.' });
+  }
+};
+
+export const removeWishlistItem = async (req, res) => {
+  try {
+    const pid = parsePositiveInt(req.params.productId);
+    if (!pid) return res.status(400).json({ success: false, message: 'Invalid product ID.' });
+    const existingIds = await readUserWishlistIds(req.user);
+    const nextIds = existingIds.filter((id) => id !== pid);
+    await writeUserWishlistIds(req.user, nextIds);
+    return res.json({ success: true, count: nextIds.length });
+  } catch (err) {
+    console.warn('removeWishlistItem error:', err.message);
+    return res.status(500).json({ success: false, message: 'Unable to remove wishlist item.' });
   }
 };

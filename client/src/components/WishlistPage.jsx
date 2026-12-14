@@ -1,9 +1,9 @@
 import React from 'react';
 import { useShop } from '../context/ShopContext';
-import { Heart, ShoppingBag, Trash2, ArrowRight } from 'lucide-react';
+import { Heart, ShoppingBag, Trash2 } from 'lucide-react';
 
 export const WishlistPage = ({ embedded = false }) => {
-  const { wishlist, removeFromCart, addToCart, toggleWishlist, formatPrice, setActivePage } = useShop();
+  const { wishlist, addToCart, toggleWishlist, formatPrice, setActivePage, openProductPage } = useShop();
 
   return (
     <div className={embedded ? '' : 'hub-container'}>
@@ -15,7 +15,7 @@ export const WishlistPage = ({ embedded = false }) => {
                 <Heart size={28} color="#ff4757" fill="#ff4757" />
                 My Saved Wishlist ({wishlist.length} Items)
               </h1>
-              <p>Save items for later, monitor price drops, and move straight to checkout (Amazon style).</p>
+              <p>Save items for later, monitor price drops, and move straight to checkout.</p>
             </div>
 
             <button
@@ -48,26 +48,34 @@ export const WishlistPage = ({ embedded = false }) => {
               className="btn-checkout"
               style={{ maxWidth: 220, margin: '0 auto', display: 'block' }}
             >
-              Explore Vibe Bazzar
+              Explore VibeBazzar
             </button>
           </div>
         ) : (
           <div className="product-grid">
             {wishlist.map((item) => (
               <div className="showcase" key={item.id}>
-                <div className="showcase-banner">
+                <div className="showcase-banner" onClick={() => openProductPage(item)} style={{ cursor: 'pointer' }}>
                   <img
-                    src={item.imageDefault}
+                    src={item.imageDefault || '/images/placeholder-product.svg'}
                     alt={item.title}
                     width="300"
+                    loading="lazy"
                     className="product-img default"
+                    onError={(e) => {
+                      if (!e.target.dataset.fallbackApplied) {
+                        e.target.dataset.fallbackApplied = '1';
+                        e.target.src = '/images/placeholder-product.svg';
+                      }
+                    }}
                   />
 
-                  <div className="showcase-actions">
+                  <div className="showcase-actions" onClick={(e) => e.stopPropagation()}>
                     <button
                       className="btn-action"
                       onClick={() => toggleWishlist(item)}
                       title="Remove from Wishlist"
+                      aria-label={`Remove ${item.title} from wishlist`}
                       style={{ color: '#ff4d4f' }}
                     >
                       <Trash2 size={16} />
@@ -77,19 +85,28 @@ export const WishlistPage = ({ embedded = false }) => {
 
                 <div className="showcase-content">
                   <span className="showcase-category">{item.category}</span>
-                  <h3 className="showcase-title">{item.title}</h3>
+                  <h3
+                    className="showcase-title"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => openProductPage(item)}
+                  >
+                    {item.title}
+                  </h3>
 
                   <div className="price-box">
                     <p className="price">{formatPrice(item.price)}</p>
-                    {item.originalPrice && <del>{formatPrice(item.originalPrice)}</del>}
+                    {item.originalPrice && Number(item.originalPrice) > Number(item.price) && (
+                      <del>{formatPrice(item.originalPrice)}</del>
+                    )}
                   </div>
 
-                  <p style={{ fontSize: 12, color: '#10b981', fontWeight: 600, margin: '6px 0 12px' }}>
-                    ● In Stock - Ready to Dispatch
+                  <p style={{ fontSize: 12, color: item.stock === 0 ? '#dc2626' : '#10b981', fontWeight: 600, margin: '6px 0 12px' }}>
+                    {item.stock === 0 ? '● Out of Stock' : '● In Stock - Ready to Dispatch'}
                   </p>
 
                   <button
                     className="add-cart-btn"
+                    disabled={item.stock === 0}
                     onClick={() => {
                       addToCart(item);
                       toggleWishlist(item);

@@ -1,4 +1,5 @@
 import { pool } from '../config/db.js';
+import { getSupabaseClient } from '../config/supabase.js';
 import {
   isDbConnectionError,
   parsePositiveInt,
@@ -366,6 +367,67 @@ export const createOrder = async (req, res) => {
       if (client) client.release();
     }
 
+    // Supabase HTTPS REST fallback when direct PG TCP port 5432 is unreachable (e.g. Vercel IPv4)
+    const supabase = getSupabaseClient();
+    const useSbRest = Boolean(supabase) && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT;
+    if (useSbRest) {
+      try {
+        if (verifiedPaymentId) {
+          const { data: dupPay } = await supabase
+            .from('orders')
+            .select('id')
+            .eq('payment_id', verifiedPaymentId)
+            .maybeSingle();
+          if (dupPay) {
+            return res.status(409).json({
+              success: false,
+              message: 'Payment transaction has already been applied to an existing order.'
+            });
+          }
+        }
+
+        const { error: ordErr } = await supabase.from('orders').insert({
+          id: newOrder.id,
+          user_id: newOrder.userId,
+          customer_name: newOrder.customerName,
+          customer_email: newOrder.customerEmail,
+          customer_phone: newOrder.customerPhone,
+          shipping_address: newOrder.shippingAddress,
+          total_amount: Number(newOrder.totalAmount),
+          payment_method: newOrder.paymentMethod,
+          payment_status: newOrder.paymentStatus,
+          payment_id: newOrder.paymentId,
+          razorpay_order_id: newOrder.razorpayOrderId,
+          order_status: newOrder.orderStatus,
+          admin_notes: ''
+        });
+
+        if (!ordErr) {
+          await supabase.from('order_items').insert(
+            authoritativeItems.map((item) => ({
+              order_id: newOrder.id,
+              product_id: item.id,
+              product_title: item.title,
+              quantity: item.quantity,
+              unit_price: item.price,
+              total_price: item.totalPrice
+            }))
+          );
+          if (newOrder.userId) {
+            await supabase.from('user_cart').delete().eq('user_id', newOrder.userId);
+          }
+          if (verifiedPaymentId) markPaymentConsumed(verifiedPaymentId);
+          return res.status(201).json({
+            success: true,
+            message: 'Order placed successfully!',
+            order: newOrder
+          });
+        }
+      } catch (sbOrderErr) {
+        console.warn('Supabase REST createOrder notice:', sbOrderErr.message);
+      }
+    }
+
     // In-memory fallback when DB is unreachable (deducts stock in memory)
     const memProducts = getMemoryProducts();
     for (const item of authoritativeItems) {
@@ -440,6 +502,41 @@ export const getOrders = async (req, res) => {
       console.warn('DB error on getOrders:', dbErr.message);
     }
 
+    const supabase = getSupabaseClient();
+    if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+      try {
+        let q = supabase.from('orders').select('*').order('created_at', { ascending: false });
+        if (filterUserId !== null && !Number.isNaN(filterUserId)) {
+          q = q.eq('user_id', filterUserId);
+        }
+        const { data: sbOrders, error: sbErr } = await q;
+        if (!sbErr && Array.isArray(sbOrders)) {
+          const orderIds = sbOrders.map((o) => o.id);
+          let itemsByOrder = new Map();
+          if (orderIds.length > 0) {
+            const { data: sbItems } = await supabase
+              .from('order_items')
+              .select('*')
+              .in('order_id', orderIds);
+            for (const row of sbItems || []) {
+              const arr = itemsByOrder.get(row.order_id) || [];
+              arr.push({
+                id: row.product_id,
+                title: row.product_title,
+                quantity: row.quantity,
+                price: parseFloat(row.unit_price)
+              });
+              itemsByOrder.set(row.order_id, arr);
+            }
+          }
+          const formatted = sbOrders.map((o) => formatOrderRow(o, itemsByOrder.get(o.id) || []));
+          return res.json({ success: true, count: formatted.length, data: formatted });
+        }
+      } catch (sbGetErr) {
+        console.warn('Supabase REST getOrders notice:', sbGetErr.message);
+      }
+    }
+
     let results = [...fallbackOrders];
     if (filterUserId !== null && !Number.isNaN(filterUserId)) {
       results = results.filter((o) => Number(o.userId) === Number(filterUserId));
@@ -481,6 +578,38 @@ export const getOrderById = async (req, res) => {
     } catch (dbErr) {
       if (!isDbConnectionError(dbErr)) {
         throw dbErr;
+      }
+    }
+
+    const supabase = getSupabaseClient();
+    if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+      try {
+        const { data: sbOrder, error: sbErr } = await supabase
+          .from('orders')
+          .select('*')
+          .eq('id', id)
+          .maybeSingle();
+        if (!sbErr && sbOrder) {
+          if (!isAdmin && Number(sbOrder.user_id) !== Number(req.user.id)) {
+            return res.status(403).json({
+              success: false,
+              message: 'Forbidden. You do not have permission to view this order.'
+            });
+          }
+          const { data: sbItems } = await supabase
+            .from('order_items')
+            .select('*')
+            .eq('order_id', id);
+          const items = (sbItems || []).map((i) => ({
+            id: i.product_id,
+            title: i.product_title,
+            quantity: i.quantity,
+            price: parseFloat(i.unit_price)
+          }));
+          return res.json({ success: true, order: formatOrderRow(sbOrder, items) });
+        }
+      } catch (sbErr) {
+        console.warn('Supabase REST getOrderById notice:', sbErr.message);
       }
     }
 
@@ -586,6 +715,44 @@ export const updateOrderStatus = async (req, res) => {
       console.warn('DB error on updateOrderStatus:', dbErr.message);
     } finally {
       if (client) client.release();
+    }
+
+    const supabase = getSupabaseClient();
+    if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+      try {
+        const { data: curSb } = await supabase.from('orders').select('*').eq('id', id).maybeSingle();
+        if (curSb) {
+          if (curSb.order_status === 'delivered' && status !== 'delivered') {
+            return res.status(400).json({
+              success: false,
+              message: 'Delivered orders cannot be moved to another fulfillment status.'
+            });
+          }
+          const nextPayStatus =
+            curSb.payment_method === 'cash_on_delivery' && status === 'delivered'
+              ? 'paid'
+              : curSb.payment_status;
+          const { data: updSb, error: updErr } = await supabase
+            .from('orders')
+            .update({
+              order_status: status,
+              admin_notes: adminNotes !== undefined ? String(adminNotes).slice(0, 1000) : curSb.admin_notes,
+              payment_status: nextPayStatus
+            })
+            .eq('id', id)
+            .select('*')
+            .single();
+          if (!updErr && updSb) {
+            return res.json({
+              success: true,
+              message: `Order #${id} status updated to ${status}`,
+              order: formatOrderRow(updSb)
+            });
+          }
+        }
+      } catch (sbUpdErr) {
+        console.warn('Supabase REST updateOrderStatus notice:', sbUpdErr.message);
+      }
     }
 
     const orderIdx = fallbackOrders.findIndex((o) => o.id === id);

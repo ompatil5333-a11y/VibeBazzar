@@ -28,6 +28,14 @@ export const ShopProvider = ({ children }) => {
   const [recoverySession, setRecoverySession] = useState(null);
   const [pendingAuthRedirect, setPendingAuthRedirect] = useState(null);
   const [authPromptMessage, setAuthPromptMessage] = useState('');
+  const [accountTab, setAccountTab] = useState(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      return sp.get('tab') || 'profile';
+    } catch {
+      return 'profile';
+    }
+  });
 
   const PROTECTED_PAGES = ['account', 'orders', 'wishlist', 'addresses'];
 
@@ -57,6 +65,9 @@ export const ShopProvider = ({ children }) => {
       }
 
       const clean = lower.replace(/^\//, '');
+      if (clean === 'signup' || clean === 'register') {
+        return { page: 'login', categorySlug: 'all', productId: null, query: '' };
+      }
       if (['login', 'admin', 'deals', 'orders', 'wishlist', 'support', 'account', 'addresses'].includes(clean)) {
         return { page: clean, categorySlug: 'all', productId: null, query: '' };
       }
@@ -84,6 +95,9 @@ export const ShopProvider = ({ children }) => {
     if (!user && !token && PROTECTED_PAGES.includes(initialRoute.page)) {
       setPendingAuthRedirect({ type: 'page', page: initialRoute.page });
       setAuthPromptMessage('Please login with your email and password to view your account.');
+      if (typeof window !== 'undefined') {
+        window.history.replaceState({ page: 'login' }, '', '/login');
+      }
     }
 
     if (typeof window === 'undefined') return;
@@ -93,6 +107,7 @@ export const ShopProvider = ({ children }) => {
 
     const accessToken = hashParams.get('access_token') || '';
     const authCode = searchParams.get('code') || '';
+    const tokenHash = searchParams.get('token_hash') || hashParams.get('token_hash') || '';
     const linkType = String(hashParams.get('type') || searchParams.get('type') || 'signup').toLowerCase();
     const linkErr = hashParams.get('error_description') || searchParams.get('error_description') || '';
 
@@ -103,11 +118,11 @@ export const ShopProvider = ({ children }) => {
       return;
     }
 
-    if (accessToken || authCode) {
+    if (accessToken || authCode || tokenHash) {
       window.history.replaceState(null, '', '/login');
 
       if (linkType === 'recovery') {
-        setRecoverySession({ accessToken, code: authCode, type: 'recovery' });
+        setRecoverySession({ accessToken, code: authCode, tokenHash, type: 'recovery' });
         setAuthMode('reset');
         setAuthPromptMessage('');
         setActivePageState('login');
@@ -118,7 +133,7 @@ export const ShopProvider = ({ children }) => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ accessToken, code: authCode, type: linkType })
+        body: JSON.stringify({ accessToken, code: authCode, tokenHash, type: linkType })
       })
         .then(async (res) => ({ ok: res.ok, data: await res.json() }))
         .then(({ ok, data }) => {
@@ -241,7 +256,17 @@ export const ShopProvider = ({ children }) => {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [user]);
 
-  // Verify session via Bearer token OR HttpOnly cookie on initial mount / token change
+  const persistUserToActiveStorage = (nextUser) => {
+    try {
+      if (sessionStorage.getItem('vibe_token') || (sessionStorage.getItem('vibe_user') && !localStorage.getItem('vibe_user'))) {
+        sessionStorage.setItem('vibe_user', JSON.stringify(nextUser));
+      } else {
+        localStorage.setItem('vibe_user', JSON.stringify(nextUser));
+      }
+    } catch {}
+  };
+
+  // Verify session & hydrate persisted cart + wishlist via Bearer token OR HttpOnly cookie
   useEffect(() => {
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
     fetch('/api/auth/me', {
@@ -258,7 +283,25 @@ export const ShopProvider = ({ children }) => {
       .then((data) => {
         if (data && data.success && data.user) {
           setUser(data.user);
-          localStorage.setItem('vibe_user', JSON.stringify(data.user));
+          persistUserToActiveStorage(data.user);
+
+          fetch('/api/cart', { credentials: 'include', headers })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((cData) => {
+              if (cData?.success && Array.isArray(cData.data) && cData.data.length > 0) {
+                setCart(cData.data);
+              }
+            })
+            .catch(() => {});
+
+          fetch('/api/auth/wishlist', { credentials: 'include', headers })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((wData) => {
+              if (wData?.success && Array.isArray(wData.data) && wData.data.length > 0) {
+                setWishlist(wData.data);
+              }
+            })
+            .catch(() => {});
         }
       })
       .catch(() => {});
@@ -294,38 +337,53 @@ export const ShopProvider = ({ children }) => {
     setRecoverySession(null);
 
     const guestCartSnapshot = [...cart];
+    const guestWishlistSnapshot = [...wishlist];
+    const authHeaders = {
+      'Content-Type': 'application/json',
+      ...(userToken ? { Authorization: `Bearer ${userToken}` } : {})
+    };
 
-    try {
-      // Sync local guest cart to Supabase if non-empty, then hydrate merged cart without losing guest items
-      if (guestCartSnapshot.length > 0) {
-        await fetch('/api/cart/sync', {
+    // Sync guest cart & wishlist without blocking instant UI redirect
+    (async () => {
+      try {
+        if (guestCartSnapshot.length > 0) {
+          const syncRes = await fetch('/api/cart/sync', {
+            method: 'POST',
+            credentials: 'include',
+            headers: authHeaders,
+            body: JSON.stringify({ items: guestCartSnapshot, mergeGuest: true })
+          });
+          const syncData = await syncRes.json();
+          if (syncData?.success && Array.isArray(syncData.data) && syncData.data.length > 0) {
+            setCart(syncData.data);
+            return;
+          }
+        }
+        const cartRes = await fetch('/api/cart', {
+          credentials: 'include',
+          headers: userToken ? { Authorization: `Bearer ${userToken}` } : {}
+        });
+        const cartData = await cartRes.json();
+        if (cartData?.success && Array.isArray(cartData.data) && cartData.data.length > 0) {
+          setCart(cartData.data);
+        }
+      } catch {}
+    })();
+
+    (async () => {
+      try {
+        const wlRes = await fetch('/api/auth/wishlist/sync', {
           method: 'POST',
           credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(userToken ? { Authorization: `Bearer ${userToken}` } : {})
-          },
-          body: JSON.stringify({ items: guestCartSnapshot })
+          headers: authHeaders,
+          body: JSON.stringify({ items: guestWishlistSnapshot })
         });
-      }
-
-      const cartRes = await fetch('/api/cart', {
-        credentials: 'include',
-        headers: userToken ? { Authorization: `Bearer ${userToken}` } : {}
-      });
-      const cartData = await cartRes.json();
-      if (cartData.success && Array.isArray(cartData.data)) {
-        if (cartData.data.length > 0) {
-          setCart(cartData.data);
-        } else if (guestCartSnapshot.length > 0) {
-          setCart(guestCartSnapshot);
+        const wlData = await wlRes.json();
+        if (wlData?.success && Array.isArray(wlData.data) && wlData.data.length > 0) {
+          setWishlist(wlData.data);
         }
-      }
-    } catch {
-      if (guestCartSnapshot.length > 0) {
-        setCart(guestCartSnapshot);
-      }
-    }
+      } catch {}
+    })();
 
     // Consume protected redirect target cleanly
     const target = pendingAuthRedirect;
@@ -663,15 +721,37 @@ export const ShopProvider = ({ children }) => {
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
   const cartTotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
-  // Wishlist operations
+  const openAccountTab = (tabName = 'profile') => {
+    setAccountTab(tabName);
+    if (user) {
+      setActivePageState('account');
+      if (typeof window !== 'undefined') {
+        const url = tabName && tabName !== 'profile' ? `/account?tab=${encodeURIComponent(tabName)}` : '/account';
+        window.history.pushState({ page: 'account', tab: tabName }, '', url);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return true;
+    }
+    return requireAuthForPage('account', 'Please login with your email to access your VibeBazzar account.');
+  };
+
+  // Wishlist operations (persisted to localStorage + Supabase user wishlist when logged in)
   const toggleWishlist = (product) => {
+    if (!product?.id) return;
+    const exists = wishlist.some((item) => item.id === product.id);
     setWishlist((prev) => {
-      const exists = prev.some((item) => item.id === product.id);
-      if (exists) {
+      if (prev.some((item) => item.id === product.id)) {
         return prev.filter((item) => item.id !== product.id);
       }
       return [...prev, product];
     });
+    if (user || token) {
+      fetch(`/api/auth/wishlist/${product.id}`, {
+        method: exists ? 'DELETE' : 'POST',
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      }).catch(() => {});
+    }
   };
 
   const isInWishlist = (productId) => wishlist.some((item) => item.id === productId);
@@ -727,6 +807,9 @@ export const ShopProvider = ({ children }) => {
         formatPrice,
         activePage,
         setActivePage,
+        accountTab,
+        setAccountTab,
+        openAccountTab,
         activeCategorySlug,
         openCategoryPage,
         activeProductId,

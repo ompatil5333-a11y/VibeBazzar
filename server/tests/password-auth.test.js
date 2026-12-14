@@ -77,6 +77,19 @@ before(async () => {
     },
     resendConfirmation: async ({ email }) => ({ ok: true, email }),
     forgotPassword: async ({ email }) => ({ ok: true, email }),
+    getProviders: async () => ({ email: true, google: false }),
+    changePassword: async ({ email, currentPassword, newPassword }) => {
+      const record = supabaseMockStore.get(email);
+      if (!record || record.password !== currentPassword) {
+        return { ok: false, status: 401, code: 'INVALID_CURRENT_PASSWORD', message: 'Your current password is incorrect.' };
+      }
+      record.password = newPassword;
+      return { ok: true, supabaseUser: { id: record.id, email } };
+    },
+    deleteUser: async ({ email }) => {
+      if (email) supabaseMockStore.delete(email);
+      return { ok: true };
+    },
     resetPassword: async ({ accessToken, newPassword }) => {
       if (accessToken !== 'valid_recovery_token') {
         return { ok: false, status: 401, code: 'INVALID_LINK_SESSION', message: 'Recovery link expired.' };
@@ -330,5 +343,130 @@ describe('VibeBazzar Supabase Email & Password Authentication Suite', () => {
     assert.equal(resendOk.status, 200);
     const resendJson = await resendOk.json();
     assert.equal(resendJson.success, true);
+  });
+
+  test('7. Account Dashboard: Providers, Preferences, Address Edit/Default, Wishlist Sync, Change Password & Delete Account', async () => {
+    const provRes = await fetch(`${baseUrl}/api/auth/providers`);
+    assert.equal(provRes.status, 200);
+    const provJson = await provRes.json();
+    assert.equal(provJson.providers.email, true);
+
+    // Fresh sign in for session token
+    const freshEmail = `acct_${Date.now()}@example.com`;
+    const suRes = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Asha Deshmukh',
+        email: freshEmail,
+        password: 'InitialPass#123',
+        confirmPassword: 'InitialPass#123'
+      })
+    });
+    assert.equal(suRes.status, 201);
+    const { token: tok } = await suRes.json();
+
+    // Update profile & communication preferences
+    const prefRes = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+      body: JSON.stringify({
+        fullName: 'Asha D.',
+        phone: '9876543210',
+        preferences: { orderUpdates: true, promoEmails: false, priceAlerts: true }
+      })
+    });
+    assert.equal(prefRes.status, 200);
+    const prefJson = await prefRes.json();
+    assert.equal(prefJson.user.fullName, 'Asha D.');
+
+    // Add, Edit & Set Default Address
+    const addAddr = await fetch(`${baseUrl}/api/auth/addresses`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+      body: JSON.stringify({
+        label: 'Home',
+        fullName: 'Asha D.',
+        phone: '9876543210',
+        addressLine1: '101 Ring Road',
+        city: 'Jalgaon',
+        state: 'Maharashtra',
+        pincode: '425001',
+        isDefault: true
+      })
+    });
+    assert.equal(addAddr.status, 201);
+    const addrId = (await addAddr.json()).data.id;
+
+    const editAddr = await fetch(`${baseUrl}/api/auth/addresses/${addrId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+      body: JSON.stringify({
+        label: 'Office',
+        fullName: 'Asha D.',
+        phone: '9876543210',
+        addressLine1: '202 Station Road',
+        city: 'Jalgaon',
+        state: 'Maharashtra',
+        pincode: '425001'
+      })
+    });
+    assert.equal(editAddr.status, 200);
+    assert.equal((await editAddr.json()).data.label, 'Office');
+
+    const defAddr = await fetch(`${baseUrl}/api/auth/addresses/${addrId}/default`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${tok}` }
+    });
+    assert.equal(defAddr.status, 200);
+    assert.equal((await defAddr.json()).data.isDefault, true);
+
+    // Sync & hydrate Wishlist
+    const wlSync = await fetch(`${baseUrl}/api/auth/wishlist/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+      body: JSON.stringify({ items: [{ id: 1 }, { id: 2 }] })
+    });
+    assert.equal(wlSync.status, 200);
+    assert.equal((await wlSync.json()).data.length, 2);
+
+    const wlDel = await fetch(`${baseUrl}/api/auth/wishlist/1`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${tok}` }
+    });
+    assert.equal(wlDel.status, 200);
+    assert.equal((await (await fetch(`${baseUrl}/api/auth/wishlist`, {
+      headers: { Authorization: `Bearer ${tok}` }
+    })).json()).data.length, 1);
+
+    // Change Password (reject wrong current, approve valid current)
+    const badPwd = await fetch(`${baseUrl}/api/auth/change-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+      body: JSON.stringify({ currentPassword: 'Wrong', newPassword: 'UpdatedPass#99', confirmPassword: 'UpdatedPass#99' })
+    });
+    assert.equal(badPwd.status, 401);
+
+    const okPwd = await fetch(`${baseUrl}/api/auth/change-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+      body: JSON.stringify({ currentPassword: 'InitialPass#123', newPassword: 'UpdatedPass#99', confirmPassword: 'UpdatedPass#99' })
+    });
+    assert.equal(okPwd.status, 200);
+
+    // Delete Account requires exact DELETE confirmation
+    const badDel = await fetch(`${baseUrl}/api/auth/account`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+      body: JSON.stringify({ confirmText: 'no' })
+    });
+    assert.equal(badDel.status, 400);
+
+    const okDel = await fetch(`${baseUrl}/api/auth/account`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+      body: JSON.stringify({ confirmText: 'DELETE' })
+    });
+    assert.equal(okDel.status, 200);
   });
 });

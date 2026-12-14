@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { pool } from '../config/db.js';
+import { getSupabaseClient } from '../config/supabase.js';
 
 dotenv.config();
 
@@ -65,8 +66,20 @@ export const revokeTokenJti = async (jti, expSeconds) => {
        ON CONFLICT (jti) DO NOTHING`,
       [jti, expiresAt]
     );
+    return;
   } catch {
-    // In-memory revocation remains active if DB is offline
+    // PG unreachable -> fall back to Supabase REST cleanly
+  }
+
+  const supabase = getSupabaseClient();
+  if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+    try {
+      await supabase
+        .from('revoked_tokens')
+        .upsert({ jti, expires_at: expiresAt.toISOString() }, { onConflict: 'jti' });
+    } catch {
+      // In-memory revocation remains active if Supabase REST is unavailable
+    }
   }
 };
 
@@ -82,8 +95,28 @@ const isTokenRevoked = async (jti) => {
       revokedJtiMemory.add(jti);
       return true;
     }
+    return false;
   } catch {
-    // DB unreachable -> trust memory set
+    // PG unreachable -> check Supabase REST cleanly
+  }
+
+  const supabase = getSupabaseClient();
+  if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+    try {
+      const { data } = await supabase
+        .from('revoked_tokens')
+        .select('jti')
+        .eq('jti', jti)
+        .gt('expires_at', new Date().toISOString())
+        .limit(1)
+        .maybeSingle();
+      if (data) {
+        revokedJtiMemory.add(jti);
+        return true;
+      }
+    } catch {
+      // Trust memory set
+    }
   }
   return false;
 };
@@ -93,7 +126,7 @@ export const verifyToken = async (req, res, next) => {
   if (!token) {
     return res.status(401).json({
       success: false,
-      message: 'Access denied. No authorization token provided.'
+      message: 'Access denied. Please sign in to continue.'
     });
   }
 
@@ -102,7 +135,7 @@ export const verifyToken = async (req, res, next) => {
     if (decoded.jti && (await isTokenRevoked(decoded.jti))) {
       return res.status(401).json({
         success: false,
-        message: 'Session has been logged out. Please login again.'
+        message: 'Session has expired or logged out. Please sign in again.'
       });
     }
     req.user = {
@@ -122,7 +155,7 @@ export const verifyToken = async (req, res, next) => {
     }
     return res.status(401).json({
       success: false,
-      message: 'Invalid or expired authentication token.'
+      message: 'Your session has expired. Please sign in again.'
     });
   }
 };

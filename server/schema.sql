@@ -40,16 +40,22 @@ CREATE INDEX IF NOT EXISTS idx_users_phone ON users (phone);
 
 -- 1a. Supabase Profiles Table (Synced automatically on signup/login & profile updates)
 CREATE TABLE IF NOT EXISTS profiles (
-  id UUID PRIMARY KEY,
+  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   user_id INT REFERENCES users(id) ON DELETE CASCADE,
   full_name VARCHAR(255) NOT NULL,
   email VARCHAR(255) UNIQUE NOT NULL,
   phone VARCHAR(50) DEFAULT '',
   avatar_url TEXT DEFAULT '',
+  preferences JSONB DEFAULT '{"orderUpdates": true, "promoEmails": true, "priceAlerts": true}'::jsonb,
   email_verified BOOLEAN DEFAULT TRUE,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+DO $$
+BEGIN
+  ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS preferences JSONB DEFAULT '{"orderUpdates": true, "promoEmails": true, "priceAlerts": true}'::jsonb;
+END $$;
 
 -- 1b. Customer Saved Addresses Table (Supports Google Maps coordinates, Area & Complete Address)
 CREATE TABLE IF NOT EXISTS user_addresses (
@@ -97,6 +103,15 @@ CREATE TABLE IF NOT EXISTS user_cart (
   product_id INT NOT NULL,
   quantity INT DEFAULT 1,
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(user_id, product_id)
+);
+
+-- 2b. User Wishlist Table (Persistent Saved Wishlist per User)
+CREATE TABLE IF NOT EXISTS user_wishlist (
+  id SERIAL PRIMARY KEY,
+  user_id INT REFERENCES users(id) ON DELETE CASCADE,
+  product_id INT NOT NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
   UNIQUE(user_id, product_id)
 );
 
@@ -278,16 +293,23 @@ ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_addresses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_cart ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_wishlist ENABLE ROW LEVEL SECURITY;
 ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE revoked_tokens ENABLE ROW LEVEL SECURITY;
 
--- Allow authenticated Supabase users to read/update their own profile row
+-- Allow authenticated Supabase users to view, insert, and update ONLY their own profile row
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'profiles' AND policyname = 'Users can read own profile') THEN
     CREATE POLICY "Users can read own profile" ON profiles FOR SELECT USING (auth.uid() = id);
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'profiles' AND policyname = 'Users can insert own profile') THEN
+    CREATE POLICY "Users can insert own profile" ON profiles FOR INSERT WITH CHECK (auth.uid() = id);
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'profiles' AND policyname = 'Users can update own profile') THEN
-    CREATE POLICY "Users can update own profile" ON profiles FOR UPDATE USING (auth.uid() = id);
+    CREATE POLICY "Users can update own profile" ON profiles FOR UPDATE USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'profiles' AND policyname = 'Users can delete own profile') THEN
+    CREATE POLICY "Users can delete own profile" ON profiles FOR DELETE USING (auth.uid() = id);
   END IF;
 END $$;

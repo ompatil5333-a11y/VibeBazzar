@@ -1,11 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { useShop } from '../context/ShopContext';
-import { Truck, CheckCircle2, PackageCheck, MapPin, Lock, XCircle } from 'lucide-react';
+import { Truck, CheckCircle2, PackageCheck, MapPin, Lock, XCircle, ChevronDown, ChevronUp } from 'lucide-react';
+
+const ORDER_FILTER_TABS = [
+  { key: 'all', label: 'All Orders' },
+  { key: 'pending', label: 'Pending' },
+  { key: 'shipped', label: 'Shipped' },
+  { key: 'delivered', label: 'Delivered' },
+  { key: 'cancelled', label: 'Cancelled' }
+];
 
 export const OrdersPage = ({ embedded = false }) => {
   const { formatPrice, setActivePage, token, user } = useShop();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [expandedOrderIds, setExpandedOrderIds] = useState({});
 
   useEffect(() => {
     if (!token && !user) {
@@ -31,6 +41,10 @@ export const OrdersPage = ({ embedded = false }) => {
       .finally(() => setLoading(false));
   }, [token, user?.id]);
 
+  const toggleDetails = (id) => {
+    setExpandedOrderIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
   const getStepState = (orderStatus, stepIdx) => {
     const status = (orderStatus || 'pending').toLowerCase();
     if (status === 'rejected' || status === 'cancelled') return 'cancelled';
@@ -47,6 +61,14 @@ export const OrdersPage = ({ embedded = false }) => {
     return '';
   };
 
+  const filteredOrders = orders.filter((ord) => {
+    if (statusFilter === 'all') return true;
+    const s = String(ord.orderStatus || ord.order_status || 'pending').toLowerCase();
+    if (statusFilter === 'pending') return s === 'pending' || s === 'accepted' || s === 'processing';
+    if (statusFilter === 'cancelled') return s === 'cancelled' || s === 'rejected';
+    return s === statusFilter;
+  });
+
   return (
     <div className={embedded ? '' : 'hub-container'}>
       <div className={embedded ? '' : 'container'}>
@@ -57,7 +79,7 @@ export const OrdersPage = ({ embedded = false }) => {
                 <Truck size={28} color="#ff4757" />
                 My Orders &amp; Live Shipment Tracker
               </h1>
-              <p>Track order lifecycle, delivery stages, and payment receipts (Amazon &amp; Flipkart style).</p>
+              <p>Track order lifecycle, delivery stages, and payment receipts.</p>
             </div>
 
             <button
@@ -75,6 +97,23 @@ export const OrdersPage = ({ embedded = false }) => {
             >
               ← Back to Store
             </button>
+          </div>
+        )}
+
+        {(token || user) && !loading && orders.length > 0 && (
+          <div className="vb-order-filter-bar" role="tablist" aria-label="Filter orders by status">
+            {ORDER_FILTER_TABS.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === tab.key}
+                className={`vb-order-filter-pill ${statusFilter === tab.key ? 'is-active' : ''}`}
+                onClick={() => setStatusFilter(tab.key)}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         )}
 
@@ -97,24 +136,38 @@ export const OrdersPage = ({ embedded = false }) => {
           <div style={{ textAlign: 'center', padding: '50px 0', color: 'var(--text-muted)' }}>
             Loading your orders...
           </div>
-        ) : orders.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '60px 20px', background: 'var(--bg-card)', borderRadius: 20, border: '1px solid var(--border-glass)' }}>
-            <PackageCheck size={56} color="var(--vibe-primary)" style={{ margin: '0 auto 15px' }} />
-            <h3 style={{ fontSize: 20, fontWeight: 700, marginBottom: 8 }}>No Recent Orders Found</h3>
+        ) : filteredOrders.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '50px 20px', background: 'var(--bg-card)', borderRadius: 20, border: '1px solid var(--border-glass)' }}>
+            <PackageCheck size={52} color="var(--vibe-primary)" style={{ margin: '0 auto 15px' }} />
+            <h3 style={{ fontSize: 19, fontWeight: 700, marginBottom: 8 }}>
+              {orders.length === 0 ? 'No Orders Placed Yet' : `No ${statusFilter} orders found`}
+            </h3>
             <p style={{ color: 'var(--text-muted)', marginBottom: 20 }}>
-              You haven&apos;t placed an order yet. Explore our festive Indian deals today!
+              {orders.length === 0
+                ? 'Explore our curated deals across Electronics, Fashion & Home Essentials today!'
+                : 'Try switching order status filters above to see your other orders.'}
             </p>
-            <button
-              onClick={() => setActivePage('home')}
-              className="btn-checkout"
-              style={{ maxWidth: 220, margin: '0 auto', display: 'block' }}
-            >
-              Start Shopping Now
-            </button>
+            {orders.length === 0 ? (
+              <button
+                onClick={() => setActivePage('home')}
+                className="btn-checkout"
+                style={{ maxWidth: 220, margin: '0 auto', display: 'block' }}
+              >
+                Start Shopping Now
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="vb-btn-secondary-outline"
+                onClick={() => setStatusFilter('all')}
+              >
+                Show All Orders
+              </button>
+            )}
           </div>
         ) : (
           <div className="orders-list">
-            {orders.map((ord, idx) => {
+            {filteredOrders.map((ord, idx) => {
               const orderDate = new Date(ord.createdAt || ord.created_at || Date.now()).toLocaleDateString('en-IN', {
                 day: 'numeric',
                 month: 'short',
@@ -125,6 +178,8 @@ export const OrdersPage = ({ embedded = false }) => {
               const orderStatus = ord.orderStatus || ord.order_status || 'pending';
               const isPaid = payStatus === 'paid';
               const isCancelledOrRejected = orderStatus === 'rejected' || orderStatus === 'cancelled';
+              const isExpanded = Boolean(expandedOrderIds[ord.id]);
+              const orderItems = Array.isArray(ord.items) ? ord.items : [];
 
               return (
                 <div className="order-tracking-card" key={ord.id || idx}>
@@ -136,7 +191,7 @@ export const OrdersPage = ({ embedded = false }) => {
                       </span>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                       <span
                         style={{
                           fontSize: 12,
@@ -158,7 +213,6 @@ export const OrdersPage = ({ embedded = false }) => {
                     </div>
                   </div>
 
-                  {/* Dynamic Amazon / Flipkart Tracking Stepper */}
                   {isCancelledOrRejected ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', marginTop: 12, borderRadius: 12, background: 'rgba(239, 68, 68, 0.08)', color: '#ef4444' }}>
                       <XCircle size={20} />
@@ -195,8 +249,7 @@ export const OrdersPage = ({ embedded = false }) => {
                     </div>
                   )}
 
-                  {/* Shipping Address & Details */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border-subtle)', flexWrap: 'wrap', gap: 15 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--border-subtle)', flexWrap: 'wrap', gap: 15 }}>
                     <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, maxWidth: 500 }}>
                       <MapPin size={18} color="var(--vibe-primary)" style={{ marginTop: 2, flexShrink: 0 }} />
                       <div>
@@ -209,13 +262,46 @@ export const OrdersPage = ({ embedded = false }) => {
                       </div>
                     </div>
 
-                    <div style={{ textAlign: 'right' }}>
-                      <p style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'capitalize' }}>
+                    <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+                      <p style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'capitalize', margin: 0 }}>
                         Status: <b>{orderStatus}</b>
                       </p>
-                      <p style={{ fontSize: 13, fontWeight: 700, color: '#10b981' }}>Est. Delivery: Within 24-48 Hours</p>
+                      <button
+                        type="button"
+                        className="vb-btn-secondary-outline"
+                        style={{ height: 32, padding: '0 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                        onClick={() => toggleDetails(ord.id)}
+                      >
+                        <span>{isExpanded ? 'Hide Details' : 'Order Details'}</span>
+                        {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                      </button>
                     </div>
                   </div>
+
+                  {isExpanded && (
+                    <div className="vb-order-details-drawer">
+                      <strong>Items ({orderItems.length})</strong>
+                      {orderItems.length === 0 ? (
+                        <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '6px 0 0' }}>
+                          Line item details are included with your order receipt.
+                        </p>
+                      ) : (
+                        <ul className="vb-order-items-list">
+                          {orderItems.map((it, itemIdx) => (
+                            <li key={`${ord.id}-it-${itemIdx}`}>
+                              <span>{it.title || `Item #${it.id}`} × {it.quantity}</span>
+                              <b>{formatPrice(Number(it.price || 0) * Number(it.quantity || 1))}</b>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {ord.paymentId && (
+                        <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
+                          Payment Ref: <code>{ord.paymentId}</code>
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}

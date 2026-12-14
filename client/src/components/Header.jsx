@@ -49,6 +49,7 @@ export const Header = () => {
     activePage,
     setActivePage,
     requireAuthForPage,
+    openAccountTab,
     openCategoryPage,
     deliveryLocation,
     isLocationModalOpen,
@@ -166,7 +167,7 @@ export const Header = () => {
                       <button
                         type="button"
                         onClick={() => {
-                          requireAuthForPage('account');
+                          openAccountTab('profile');
                           setProfileDropdownOpen(false);
                         }}
                       >
@@ -193,11 +194,20 @@ export const Header = () => {
                       <button
                         type="button"
                         onClick={() => {
-                          requireAuthForPage('addresses');
+                          openAccountTab('addresses');
                           setProfileDropdownOpen(false);
                         }}
                       >
-                        <MapPin size={14} /> Addresses
+                        <MapPin size={14} /> My Addresses
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          openAccountTab('security');
+                          setProfileDropdownOpen(false);
+                        }}
+                      >
+                        <ShieldCheck size={14} /> Security &amp; Settings
                       </button>
                       {user.role === 'admin' && (
                         <button

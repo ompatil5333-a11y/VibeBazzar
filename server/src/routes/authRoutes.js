@@ -1,5 +1,6 @@
 import express from 'express';
 import {
+  getAuthProviders,
   signUpCustomer,
   signInCustomer,
   resendConfirmation,
@@ -11,17 +12,25 @@ import {
   adminLogin,
   getMe,
   updateProfile,
+  changePassword,
+  deleteAccount,
   logoutSession,
   getAddresses,
   addAddress,
+  updateAddress,
   setDefaultAddress,
-  deleteAddress
+  deleteAddress,
+  getWishlist,
+  syncWishlist,
+  addWishlistItem,
+  removeWishlistItem
 } from '../controllers/authController.js';
 import { verifyToken } from '../middlewares/authMiddleware.js';
 
 const router = express.Router();
 
-// Supabase Email + Password Authentication Routes
+// Supabase Auth Configuration & Customer Email + Password Authentication Routes
+router.get('/providers', getAuthProviders);
 router.post('/signup', signUpCustomer);
 router.post('/signin', signInCustomer);
 router.post('/resend-confirmation', resendConfirmation);
@@ -35,12 +44,21 @@ router.post('/register', register);
 router.post('/login', login);
 router.post('/admin/login', adminLogin);
 
-// Protected Customer Profile & Address Book Routes
+// Protected Customer Profile, Security, Address Book & Wishlist Routes
 router.get('/me', verifyToken, getMe);
 router.put('/profile', verifyToken, updateProfile);
+router.post('/change-password', verifyToken, changePassword);
+router.delete('/account', verifyToken, deleteAccount);
+
 router.get('/addresses', verifyToken, getAddresses);
 router.post('/addresses', verifyToken, addAddress);
+router.put('/addresses/:id', verifyToken, updateAddress);
 router.patch('/addresses/:id/default', verifyToken, setDefaultAddress);
 router.delete('/addresses/:id', verifyToken, deleteAddress);
+
+router.get('/wishlist', verifyToken, getWishlist);
+router.post('/wishlist/sync', verifyToken, syncWishlist);
+router.post('/wishlist/:productId', verifyToken, addWishlistItem);
+router.delete('/wishlist/:productId', verifyToken, removeWishlistItem);
 
 export default router;

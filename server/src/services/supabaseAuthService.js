@@ -4,6 +4,8 @@ const RATE_WINDOW_MS = 15 * 60 * 1000;
 const rateBuckets = new Map();
 
 let testHandlers = null;
+let cachedProviders = null;
+let cachedProvidersAt = 0;
 
 const isTestRuntime = () =>
   process.env.NODE_ENV === 'test' || Boolean(process.env.NODE_TEST_CONTEXT);
@@ -81,7 +83,7 @@ const mapSupabaseError = (error, fallbackMessage) => {
     return {
       status: 409,
       code: 'DUPLICATE_EMAIL',
-      message: 'Email already registered. Please log in instead.'
+      message: 'An account with this email address already exists. Please sign in instead.'
     };
   }
 
@@ -89,7 +91,7 @@ const mapSupabaseError = (error, fallbackMessage) => {
     return {
       status: 401,
       code: 'INVALID_CREDENTIALS',
-      message: 'Invalid email address or password. Please check your credentials and try again.'
+      message: 'Invalid email address or password. Please check your credentials or use Forgot Password.'
     };
   }
 
@@ -98,7 +100,7 @@ const mapSupabaseError = (error, fallbackMessage) => {
       status: 403,
       code: 'EMAIL_NOT_CONFIRMED',
       message:
-        'Your email address is not confirmed yet. Click the verification link sent to your inbox, or click "Resend Verification Email" below.'
+        'Your email address is not verified yet. Please click the verification link in your inbox or resend it below.'
     };
   }
 
@@ -114,15 +116,62 @@ const mapSupabaseError = (error, fallbackMessage) => {
     return {
       status: 400,
       code: 'WEAK_PASSWORD',
-      message: error?.message || 'Invalid password: must be at least 6 characters long.'
+      message: 'Password must be at least 6 characters long.'
+    };
+  }
+
+  if (msg.includes('expired') || msg.includes('invalid token') || msg.includes('otp_expired')) {
+    return {
+      status: 401,
+      code: 'INVALID_LINK_SESSION',
+      message: 'This verification or reset link has expired. Please request a fresh one.'
     };
   }
 
   return {
-    status: error?.status && error.status >= 400 ? error.status : 400,
+    status: error?.status && error.status >= 400 && error.status < 500 ? error.status : 400,
     code: 'SUPABASE_AUTH_ERROR',
-    message: error?.message || fallbackMessage
+    message: fallbackMessage
   };
+};
+
+/**
+ * Queries live Supabase Auth settings to report configured OAuth providers (e.g., Google) cleanly.
+ */
+export const getSupabaseAuthProviders = async () => {
+  if (isTestRuntime() && testHandlers?.getProviders) {
+    return testHandlers.getProviders();
+  }
+
+  const now = Date.now();
+  if (cachedProviders && now - cachedProvidersAt < 5 * 60 * 1000) {
+    return cachedProviders;
+  }
+
+  const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
+  const anonKey = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  if (!url || !anonKey || url.includes('your-project-id')) {
+    return { email: true, google: false };
+  }
+
+  try {
+    const res = await fetch(`${url}/auth/v1/settings`, {
+      headers: { apikey: anonKey }
+    });
+    if (!res.ok) {
+      return { email: true, google: false };
+    }
+    const settings = await res.json();
+    cachedProviders = {
+      email: Boolean(settings?.external?.email ?? true),
+      google: Boolean(settings?.external?.google),
+      mailerAutoconfirm: Boolean(settings?.mailer_autoconfirm)
+    };
+    cachedProvidersAt = now;
+    return cachedProviders;
+  } catch {
+    return { email: true, google: false };
+  }
 };
 
 /**
@@ -144,7 +193,7 @@ export const supabaseSignUpWithEmail = async ({
       ok: false,
       status: 503,
       code: 'SUPABASE_NOT_CONFIGURED',
-      message: 'Supabase URL and Anon Key environment variables are not configured on the server.'
+      message: 'Authentication service is temporarily unavailable. Please try again later.'
     };
   }
 
@@ -163,7 +212,7 @@ export const supabaseSignUpWithEmail = async ({
     });
 
     if (error) {
-      return { ok: false, ...mapSupabaseError(error, 'Could not create account.') };
+      return { ok: false, ...mapSupabaseError(error, 'Could not create your account right now. Please try again.') };
     }
 
     // Supabase returns empty identities array when email already exists and confirm-email anti-enumeration is active
@@ -176,7 +225,7 @@ export const supabaseSignUpWithEmail = async ({
         ok: false,
         status: 409,
         code: 'DUPLICATE_EMAIL',
-        message: 'An account with this email address already exists. Please log in or reset your password.'
+        message: 'An account with this email address already exists. Please sign in or reset your password.'
       };
     }
 
@@ -187,11 +236,12 @@ export const supabaseSignUpWithEmail = async ({
       requiresEmailConfirmation: !data.session
     };
   } catch (networkErr) {
+    console.warn('Supabase signUp network error:', networkErr.message);
     return {
       ok: false,
       status: 503,
       code: 'NETWORK_ERROR',
-      message: `Unable to reach Supabase Authentication service: ${networkErr.message}`
+      message: 'Unable to reach our authentication service right now. Please check your connection and try again.'
     };
   }
 };
@@ -210,7 +260,7 @@ export const supabaseSignInWithPassword = async ({ email, password }) => {
       ok: false,
       status: 503,
       code: 'SUPABASE_NOT_CONFIGURED',
-      message: 'Supabase URL and Anon Key environment variables are not configured on the server.'
+      message: 'Authentication service is temporarily unavailable. Please try again later.'
     };
   }
 
@@ -223,7 +273,7 @@ export const supabaseSignInWithPassword = async ({ email, password }) => {
     if (error || !data?.user) {
       return {
         ok: false,
-        ...mapSupabaseError(error, 'Invalid email address or password.')
+        ...mapSupabaseError(error, 'Invalid email address or password. Please check your credentials and try again.')
       };
     }
 
@@ -233,11 +283,12 @@ export const supabaseSignInWithPassword = async ({ email, password }) => {
       supabaseSession: data.session || null
     };
   } catch (networkErr) {
+    console.warn('Supabase signIn network error:', networkErr.message);
     return {
       ok: false,
       status: 503,
       code: 'NETWORK_ERROR',
-      message: `Unable to reach Supabase Authentication service: ${networkErr.message}`
+      message: 'Unable to reach our authentication service right now. Please check your connection and try again.'
     };
   }
 };
@@ -256,7 +307,7 @@ export const supabaseRequestPasswordReset = async ({ email, redirectTo = '' }) =
       ok: false,
       status: 503,
       code: 'SUPABASE_NOT_CONFIGURED',
-      message: 'Supabase URL and Anon Key environment variables are not configured on the server.'
+      message: 'Authentication service is temporarily unavailable. Please try again later.'
     };
   }
 
@@ -268,17 +319,18 @@ export const supabaseRequestPasswordReset = async ({ email, redirectTo = '' }) =
     if (error) {
       return {
         ok: false,
-        ...mapSupabaseError(error, 'Unable to send password reset email right now.')
+        ...mapSupabaseError(error, 'Unable to send password reset email right now. Please try again.')
       };
     }
 
     return { ok: true };
   } catch (networkErr) {
+    console.warn('Supabase forgotPassword network error:', networkErr.message);
     return {
       ok: false,
       status: 503,
       code: 'NETWORK_ERROR',
-      message: `Unable to reach Supabase Authentication service: ${networkErr.message}`
+      message: 'Unable to reach our authentication service right now. Please try again.'
     };
   }
 };
@@ -297,7 +349,7 @@ export const supabaseResendConfirmationEmail = async ({ email, emailRedirectTo =
       ok: false,
       status: 503,
       code: 'SUPABASE_NOT_CONFIGURED',
-      message: 'Supabase URL and Anon Key environment variables are not configured on the server.'
+      message: 'Authentication service is temporarily unavailable. Please try again later.'
     };
   }
 
@@ -314,32 +366,39 @@ export const supabaseResendConfirmationEmail = async ({ email, emailRedirectTo =
     if (error) {
       return {
         ok: false,
-        ...mapSupabaseError(error, 'Unable to resend verification email right now.')
+        ...mapSupabaseError(error, 'Unable to resend verification email right now. Please try again.')
       };
     }
 
     return { ok: true };
   } catch (networkErr) {
+    console.warn('Supabase resend confirmation network error:', networkErr.message);
     return {
       ok: false,
       status: 503,
       code: 'NETWORK_ERROR',
-      message: `Unable to reach Supabase Authentication service: ${networkErr.message}`
+      message: 'Unable to reach our authentication service right now. Please try again.'
     };
   }
 };
 
 /**
- * Verifies a Supabase callback token (`accessToken` or PKCE `code`) for signup confirmation or recovery links.
+ * Verifies a Supabase callback token (`accessToken`, PKCE `code`, or `tokenHash`) for confirmation or recovery links.
  */
-export const supabaseVerifySessionCallback = async ({ accessToken = '', code = '', type = 'signup' }) => {
+export const supabaseVerifySessionCallback = async ({
+  accessToken = '',
+  code = '',
+  tokenHash = '',
+  type = 'signup'
+}) => {
   const cleanAccess = String(accessToken || '').trim();
   const cleanCode = String(code || '').trim();
-  const cleanType = ['signup', 'recovery', 'email', 'magiclink', 'invite'].includes(String(type || '').toLowerCase())
+  const cleanHash = String(tokenHash || '').trim();
+  const cleanType = ['signup', 'recovery', 'email', 'magiclink', 'invite', 'email_change'].includes(String(type || '').toLowerCase())
     ? String(type).toLowerCase()
     : 'signup';
 
-  if (!cleanAccess && !cleanCode) {
+  if (!cleanAccess && !cleanCode && !cleanHash) {
     return {
       ok: false,
       status: 400,
@@ -352,6 +411,7 @@ export const supabaseVerifySessionCallback = async ({ accessToken = '', code = '
     return testHandlers.verifyCallback({
       accessToken: cleanAccess,
       code: cleanCode,
+      tokenHash: cleanHash,
       type: cleanType
     });
   }
@@ -362,7 +422,7 @@ export const supabaseVerifySessionCallback = async ({ accessToken = '', code = '
       ok: false,
       status: 503,
       code: 'SUPABASE_NOT_CONFIGURED',
-      message: 'Supabase URL and Anon Key environment variables are not configured on the server.'
+      message: 'Authentication service is temporarily unavailable. Please try again later.'
     };
   }
 
@@ -374,10 +434,31 @@ export const supabaseVerifySessionCallback = async ({ accessToken = '', code = '
           ok: false,
           status: 401,
           code: 'INVALID_LINK_SESSION',
-          message: error?.message || 'Verification link has expired or is invalid.'
+          message: 'This verification link has expired or is invalid. Please request a new one.'
         };
       }
       return { ok: true, supabaseUser: data.user, linkType: cleanType };
+    }
+
+    if (cleanHash) {
+      const { data, error } = await supabaseAuth.auth.verifyOtp({
+        token_hash: cleanHash,
+        type: cleanType
+      });
+      if (error || !data?.user?.email) {
+        return {
+          ok: false,
+          status: 401,
+          code: 'INVALID_LINK_HASH',
+          message: 'This verification link has expired or has already been used.'
+        };
+      }
+      return {
+        ok: true,
+        supabaseUser: data.user,
+        supabaseSession: data.session || null,
+        linkType: cleanType
+      };
     }
 
     const { data, error } = await supabaseAuth.auth.exchangeCodeForSession(cleanCode);
@@ -386,7 +467,7 @@ export const supabaseVerifySessionCallback = async ({ accessToken = '', code = '
         ok: false,
         status: 401,
         code: 'INVALID_LINK_CODE',
-        message: error?.message || 'Verification link has expired or is invalid.'
+        message: 'This verification link has expired or is invalid. Please sign in or request a new link.'
       };
     }
     return {
@@ -396,21 +477,23 @@ export const supabaseVerifySessionCallback = async ({ accessToken = '', code = '
       linkType: cleanType
     };
   } catch (networkErr) {
+    console.warn('Supabase verifyCallback network error:', networkErr.message);
     return {
       ok: false,
       status: 503,
       code: 'NETWORK_ERROR',
-      message: `Unable to verify link with Supabase Authentication: ${networkErr.message}`
+      message: 'Unable to verify your link right now. Please try again.'
     };
   }
 };
 
 /**
- * Completes a Supabase password reset flow using the verified recovery token (`accessToken` or PKCE `code`).
+ * Completes a Supabase password reset flow using the verified recovery token (`accessToken`, PKCE `code`, or `tokenHash`).
  */
 export const supabaseCompletePasswordReset = async ({
   accessToken = '',
   code = '',
+  tokenHash = '',
   newPassword
 }) => {
   const pwdCheck = validatePasswordStrength(newPassword);
@@ -419,12 +502,13 @@ export const supabaseCompletePasswordReset = async ({
   }
 
   if (isTestRuntime() && testHandlers?.resetPassword) {
-    return testHandlers.resetPassword({ accessToken, code, newPassword });
+    return testHandlers.resetPassword({ accessToken, code, tokenHash, newPassword });
   }
 
   const verified = await supabaseVerifySessionCallback({
     accessToken,
     code,
+    tokenHash,
     type: 'recovery'
   });
   if (!verified.ok) {
@@ -438,7 +522,7 @@ export const supabaseCompletePasswordReset = async ({
       ok: false,
       status: 503,
       code: 'SUPABASE_NOT_CONFIGURED',
-      message: 'Supabase server configuration is incomplete.'
+      message: 'Password reset service is temporarily unavailable.'
     };
   }
 
@@ -457,11 +541,107 @@ export const supabaseCompletePasswordReset = async ({
       supabaseUser: data?.user || verified.supabaseUser
     };
   } catch (networkErr) {
+    console.warn('Supabase resetPassword network error:', networkErr.message);
     return {
       ok: false,
       status: 503,
       code: 'NETWORK_ERROR',
-      message: `Password update failed due to network error: ${networkErr.message}`
+      message: 'Unable to update password due to a connection issue. Please try again.'
     };
+  }
+};
+
+/**
+ * Changes an authenticated customer's password after verifying their current password cleanly.
+ */
+export const supabaseChangePassword = async ({ email, currentPassword, newPassword }) => {
+  const pwdCheck = validatePasswordStrength(newPassword);
+  if (!pwdCheck.valid) {
+    return { ok: false, status: 400, code: 'WEAK_PASSWORD', message: pwdCheck.message };
+  }
+
+  if (isTestRuntime() && testHandlers?.changePassword) {
+    return testHandlers.changePassword({ email, currentPassword, newPassword });
+  }
+
+  const verifyCurrent = await supabaseSignInWithPassword({ email, password: currentPassword });
+  if (!verifyCurrent.ok) {
+    return {
+      ok: false,
+      status: verifyCurrent.status === 503 ? 503 : 401,
+      code: 'INVALID_CURRENT_PASSWORD',
+      message:
+        verifyCurrent.status === 503
+          ? verifyCurrent.message
+          : 'Your current password is incorrect. Please check and try again.'
+    };
+  }
+
+  const supabaseAdmin = getSupabaseClient();
+  const uid = verifyCurrent.supabaseUser?.id;
+  if (!supabaseAdmin || !uid) {
+    return {
+      ok: false,
+      status: 503,
+      code: 'SUPABASE_NOT_CONFIGURED',
+      message: 'Password update service is temporarily unavailable.'
+    };
+  }
+
+  try {
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(uid, {
+      password: newPassword
+    });
+    if (error) {
+      return {
+        ok: false,
+        ...mapSupabaseError(error, 'Could not update password. Please try a stronger password.')
+      };
+    }
+    return { ok: true, supabaseUser: verifyCurrent.supabaseUser };
+  } catch (networkErr) {
+    console.warn('Supabase changePassword network error:', networkErr.message);
+    return {
+      ok: false,
+      status: 503,
+      code: 'NETWORK_ERROR',
+      message: 'Unable to update your password right now. Please try again.'
+    };
+  }
+};
+
+/**
+ * Deletes a Supabase Auth user when an authenticated customer confirms account deletion.
+ */
+export const supabaseDeleteAuthUser = async ({ supabaseUid, email }) => {
+  if (isTestRuntime() && testHandlers?.deleteUser) {
+    return testHandlers.deleteUser({ supabaseUid, email });
+  }
+
+  const supabaseAdmin = getSupabaseClient();
+  if (!supabaseAdmin) {
+    return { ok: false, message: 'Account service unavailable.' };
+  }
+
+  try {
+    let targetUid = supabaseUid;
+    if (!targetUid && email) {
+      const { data: listed } = await supabaseAdmin.auth.admin.listUsers({ perPage: 200 });
+      const found = listed?.users?.find(
+        (u) => String(u.email || '').toLowerCase() === String(email).toLowerCase()
+      );
+      targetUid = found?.id || null;
+    }
+    if (!targetUid) return { ok: true };
+
+    const { error } = await supabaseAdmin.auth.admin.deleteUser(targetUid);
+    if (error) {
+      console.warn('Supabase deleteUser notice:', error.message);
+      return { ok: false, message: 'Could not complete account removal.' };
+    }
+    return { ok: true };
+  } catch (err) {
+    console.warn('Supabase deleteUser error:', err.message);
+    return { ok: false, message: 'Could not complete account removal.' };
   }
 };

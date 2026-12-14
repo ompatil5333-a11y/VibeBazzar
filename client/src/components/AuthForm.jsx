@@ -17,6 +17,19 @@ import { useShop } from '../context/ShopContext';
 const API_URL = import.meta.env.VITE_API_URL || '';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+const evaluatePasswordStrength = (pwd = '') => {
+  if (!pwd) return { score: 0, label: '', color: '#cbd5e1' };
+  let score = 0;
+  if (pwd.length >= 6) score += 1;
+  if (pwd.length >= 8) score += 1;
+  if (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd)) score += 1;
+  if (/[0-9]/.test(pwd) || /[^A-Za-z0-9]/.test(pwd)) score += 1;
+  if (score <= 1) return { score: 1, label: 'Weak (use 6+ chars, letters & numbers)', color: '#dc2626' };
+  if (score <= 2) return { score: 2, label: 'Fair', color: '#d97706' };
+  if (score === 3) return { score: 3, label: 'Good', color: '#2563eb' };
+  return { score: 4, label: 'Strong', color: '#16a34a' };
+};
+
 export function AuthForm({
   embedded = false,
   compact = false,
@@ -53,6 +66,8 @@ export function AuthForm({
   const [loading, setLoading] = useState(false);
   const [resendLoading, setResendLoading] = useState(false);
   const [needsConfirmationEmail, setNeedsConfirmationEmail] = useState('');
+  const [showForgotHint, setShowForgotHint] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
   const [error, setError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
 
@@ -61,9 +76,21 @@ export function AuthForm({
     setShowConfirmPassword(false);
   }, [mode]);
 
+  useEffect(() => {
+    fetch(`${API_URL}/api/auth/providers`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.success && data.providers?.google) {
+          setGoogleEnabled(true);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const switchMode = (nextMode, { preserveInfo = false, keepNeedsConfirm = false } = {}) => {
     setAuthMode(nextMode);
     setError('');
+    setShowForgotHint(false);
     if (!preserveInfo) {
       setInfoMessage('');
     }
@@ -75,12 +102,14 @@ export function AuthForm({
   };
 
   const normalizeEmail = (val) => String(val || '').trim().toLowerCase();
+  const pwdStrength = evaluatePasswordStrength(password);
 
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setInfoMessage('');
     setNeedsConfirmationEmail('');
+    setShowForgotHint(false);
 
     const email = normalizeEmail(emailInput);
     if (!EMAIL_REGEX.test(email)) {
@@ -105,6 +134,8 @@ export function AuthForm({
       if (!response.ok) {
         if (response.status === 403 || data.code === 'EMAIL_NOT_CONFIRMED') {
           setNeedsConfirmationEmail(email);
+        } else if (response.status === 401 || data.code === 'INVALID_CREDENTIALS') {
+          setShowForgotHint(true);
         }
         setError(data.message || data.error || 'Login failed. Please check your credentials.');
         return;
@@ -113,7 +144,7 @@ export function AuthForm({
       await loginUser(data.user, data.token, rememberMe);
       if (onSuccess) onSuccess(data.user);
     } catch {
-      setError('Unable to reach server. Please check your internet connection.');
+      setError('Unable to reach our server right now. Please check your internet connection.');
     } finally {
       setLoading(false);
     }
@@ -123,6 +154,7 @@ export function AuthForm({
     e.preventDefault();
     setError('');
     setInfoMessage('');
+    setShowForgotHint(false);
 
     const trimmedName = fullName.trim();
     const email = normalizeEmail(emailInput);
@@ -160,6 +192,9 @@ export function AuthForm({
       const data = await response.json();
 
       if (!response.ok) {
+        if (data.code === 'DUPLICATE_EMAIL') {
+          setShowForgotHint(true);
+        }
         setError(data.message || data.error || 'Could not create account. Please try again.');
         return;
       }
@@ -168,7 +203,7 @@ export function AuthForm({
         setNeedsConfirmationEmail(email);
         setInfoMessage(
           data.message ||
-            `Account created! Please check ${email} and click the verification link before logging in.`
+            `Account created! Please check ${email} (including Spam) and click the verification link before logging in.`
         );
         switchMode('login', { preserveInfo: true, keepNeedsConfirm: true });
         return;
@@ -177,7 +212,7 @@ export function AuthForm({
       await loginUser(data.user, data.token, true);
       if (onSuccess) onSuccess(data.user);
     } catch {
-      setError('Network error while creating your account. Please retry.');
+      setError('Connection issue while creating your account. Please retry.');
     } finally {
       setLoading(false);
     }
@@ -249,7 +284,7 @@ export function AuthForm({
           `If an account exists for ${email}, a password reset link has been sent to your inbox.`
       );
     } catch {
-      setError('Network error while sending reset link. Please try again.');
+      setError('Connection issue while sending reset link. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -278,6 +313,7 @@ export function AuthForm({
         body: JSON.stringify({
           accessToken: recoverySession?.accessToken || '',
           code: recoverySession?.code || '',
+          tokenHash: recoverySession?.tokenHash || '',
           password,
           confirmPassword,
         }),
@@ -295,24 +331,24 @@ export function AuthForm({
       );
       switchMode('login', { preserveInfo: true });
     } catch {
-      setError('Network error while resetting password. Please try again.');
+      setError('Connection issue while resetting password. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
   const titleByMode = {
-    login: 'Welcome Back!',
+    login: 'Sign in to VibeBazzar',
     register: 'Create Your Account',
-    forgot: 'Forgot Password',
+    forgot: 'Password Assistance',
     reset: 'Set New Password',
   };
 
   const subtitleByMode = {
-    login: 'Login with your email and password to shop on VibeBazzar.',
-    register: 'Sign up for fast checkout, saved addresses, and order tracking.',
-    forgot: "Enter your email address and we'll send you a reset link.",
-    reset: 'Enter your new password below to regain access to your account.',
+    login: 'Access your orders, saved wishlist, cart & fast 1-click checkout.',
+    register: 'Join VibeBazzar for curated deals, instant tracking & saved addresses.',
+    forgot: 'Enter your registered email and we will send a password reset link.',
+    reset: 'Choose a strong new password to secure your VibeBazzar account.',
   };
 
   return (
@@ -362,6 +398,26 @@ export function AuthForm({
                   'Resend Verification Email'
                 )}
               </button>
+            )}
+            {showForgotHint && (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="vb-resend-confirm-btn"
+                  onClick={() => switchMode('forgot')}
+                >
+                  Reset / Set Password
+                </button>
+                {mode === 'register' && (
+                  <button
+                    type="button"
+                    className="vb-resend-confirm-btn"
+                    onClick={() => switchMode('login')}
+                  >
+                    Sign In Instead
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -443,7 +499,7 @@ export function AuthForm({
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
               />
-              <span>Remember Me</span>
+              <span>Keep me signed in (Remember Me)</span>
             </label>
 
             <button
@@ -458,8 +514,8 @@ export function AuthForm({
           <button type="submit" className="vb-auth-primary-btn" disabled={loading}>
             {loading ? (
               <>
-                <Loader2 size={17} className="animate-spin" />
-                <span>Logging in...</span>
+                <Loader2 size={17} className="vb-spin" />
+                <span>Signing in...</span>
               </>
             ) : (
               <>
@@ -468,6 +524,17 @@ export function AuthForm({
               </>
             )}
           </button>
+
+          {googleEnabled && (
+            <button
+              type="button"
+              className="vb-btn-secondary-outline"
+              style={{ width: '100%' }}
+              onClick={() => setInfoMessage('Redirecting to Google Sign-In...')}
+            >
+              Continue with Google
+            </button>
+          )}
 
           <div className="vb-auth-switch-row">
             <p>
@@ -537,6 +604,21 @@ export function AuthForm({
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
+            {password && (
+              <div className="vb-pwd-strength">
+                <div className="vb-pwd-strength-bars" aria-hidden="true">
+                  {[1, 2, 3, 4].map((step) => (
+                    <span
+                      key={step}
+                      style={{
+                        background: pwdStrength.score >= step ? pwdStrength.color : '#e2e8f0'
+                      }}
+                    />
+                  ))}
+                </div>
+                <span style={{ color: pwdStrength.color }}>{pwdStrength.label}</span>
+              </div>
+            )}
           </div>
 
           <div className="vb-auth-field">
@@ -568,7 +650,7 @@ export function AuthForm({
           <button type="submit" className="vb-auth-primary-btn" disabled={loading}>
             {loading ? (
               <>
-                <Loader2 size={17} className="animate-spin" />
+                <Loader2 size={17} className="vb-spin" />
                 <span>Creating Account...</span>
               </>
             ) : (
@@ -612,7 +694,7 @@ export function AuthForm({
           <button type="submit" className="vb-auth-primary-btn" disabled={loading}>
             {loading ? (
               <>
-                <Loader2 size={17} className="animate-spin" />
+                <Loader2 size={17} className="vb-spin" />
                 <span>Sending Reset Link...</span>
               </>
             ) : (
@@ -689,7 +771,7 @@ export function AuthForm({
           <button type="submit" className="vb-auth-primary-btn" disabled={loading}>
             {loading ? (
               <>
-                <Loader2 size={17} className="animate-spin" />
+                <Loader2 size={17} className="vb-spin" />
                 <span>Updating Password...</span>
               </>
             ) : (
