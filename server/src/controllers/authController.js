@@ -1616,9 +1616,10 @@ export const removeProfilePhoto = async (req, res) => {
     }
 
     const currentUrl = await readCurrentAvatarUrl(req.user);
-    await deleteProfilePhotoFromStorage({ reqUser: req.user, currentUrl });
-
-    const updatedUser = await persistUserAvatarUrl(req.user, '');
+    const [, updatedUser] = await Promise.all([
+      deleteProfilePhotoFromStorage({ reqUser: req.user, currentUrl }),
+      persistUserAvatarUrl(req.user, '')
+    ]);
     if (!updatedUser) {
       return res.status(404).json({ success: false, message: 'Customer profile not found.' });
     }

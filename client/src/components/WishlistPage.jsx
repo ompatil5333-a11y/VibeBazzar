@@ -52,7 +52,7 @@ export const WishlistPage = ({ embedded = false }) => {
             </button>
           </div>
         ) : (
-          <div className="product-grid">
+          <div className={embedded ? 'vb-lux-wishlist-grid' : 'product-grid'}>
             {wishlist.map((item) => (
               <div className="showcase" key={item.id}>
                 <div className="showcase-banner" onClick={() => openProductPage(item)} style={{ cursor: 'pointer' }}>

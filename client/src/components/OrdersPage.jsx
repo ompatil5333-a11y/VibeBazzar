@@ -10,14 +10,21 @@ const ORDER_FILTER_TABS = [
   { key: 'cancelled', label: 'Cancelled' }
 ];
 
-export const OrdersPage = ({ embedded = false }) => {
+export const OrdersPage = ({ embedded = false, prefetchedOrders, prefetchedLoading }) => {
   const { formatPrice, setActivePage, token, user } = useShop();
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const hasPrefetch = prefetchedOrders !== undefined;
+  const [orders, setOrders] = useState(prefetchedOrders || []);
+  const [loading, setLoading] = useState(hasPrefetch ? Boolean(prefetchedLoading) : true);
   const [statusFilter, setStatusFilter] = useState('all');
   const [expandedOrderIds, setExpandedOrderIds] = useState({});
 
   useEffect(() => {
+    if (hasPrefetch) {
+      setOrders(Array.isArray(prefetchedOrders) ? prefetchedOrders : []);
+      setLoading(Boolean(prefetchedLoading));
+      return;
+    }
+
     if (!token && !user) {
       setOrders([]);
       setLoading(false);
@@ -39,7 +46,7 @@ export const OrdersPage = ({ embedded = false }) => {
       })
       .catch((err) => console.error('Error fetching orders:', err))
       .finally(() => setLoading(false));
-  }, [token, user?.id]);
+  }, [token, user?.id, hasPrefetch, prefetchedOrders, prefetchedLoading]);
 
   const toggleDetails = (id) => {
     setExpandedOrderIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -133,8 +140,22 @@ export const OrdersPage = ({ embedded = false }) => {
             </button>
           </div>
         ) : loading ? (
-          <div style={{ textAlign: 'center', padding: '50px 0', color: 'var(--text-muted)' }}>
-            Loading your orders...
+          <div className="vb-lux-skeleton-stack" aria-label="Loading orders">
+            {[0, 1].map((idx) => (
+              <div key={idx} className="vb-lux-skeleton-card">
+                <div className="vb-lux-skeleton-row">
+                  <span className="vb-lux-shimmer" style={{ width: '130px', height: '22px' }} />
+                  <span className="vb-lux-shimmer" style={{ width: '90px', height: '22px' }} />
+                </div>
+                <div className="vb-lux-skeleton-track">
+                  <span className="vb-lux-shimmer" style={{ width: '100%', height: '14px' }} />
+                </div>
+                <div className="vb-lux-skeleton-row">
+                  <span className="vb-lux-shimmer" style={{ width: '210px', height: '14px' }} />
+                  <span className="vb-lux-shimmer" style={{ width: '100px', height: '30px' }} />
+                </div>
+              </div>
+            ))}
           </div>
         ) : filteredOrders.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '50px 20px', background: 'var(--bg-card)', borderRadius: 20, border: '1px solid var(--border-glass)' }}>

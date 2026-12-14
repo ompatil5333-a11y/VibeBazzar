@@ -236,7 +236,7 @@ export const ProfilePhotoCropModal = ({
             <div className="vb-photo-crop-ring" aria-hidden="true" />
           </div>
           <span className="vb-photo-drag-hint">
-            <Move size={13} /> Drag photo inside circle to reposition
+            <Move size={13} /> Drag inside circle to frame • Zoom {Math.round(zoom * 100)}%
           </span>
         </div>
 

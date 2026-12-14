@@ -151,6 +151,7 @@ export const Header = () => {
                     onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
                   >
                     <img
+                      key={`hdr-${user.profileImage || 'default'}`}
                       src={user.profileImage || '/assets/images/logo/vibe-3d-logo.jpg'}
                       alt={user.fullName || user.username || 'Profile'}
                       className="vb-header-avatar-thumb"
@@ -172,6 +173,7 @@ export const Header = () => {
                     <div className="vb-account-dropdown">
                       <div className="vb-dropdown-user vb-dropdown-user-with-avatar">
                         <img
+                          key={`dd-${user.profileImage || 'default'}`}
                           src={user.profileImage || '/assets/images/logo/vibe-3d-logo.jpg'}
                           alt={user.fullName || user.username || 'Profile'}
                           className="vb-dropdown-avatar-img"

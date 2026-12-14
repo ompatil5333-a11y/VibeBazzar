@@ -5,7 +5,7 @@ import { X, Sparkles } from 'lucide-react';
 export const NotificationToast = () => {
   const { toast, setToast, activePage } = useShop();
 
-  if (!toast || !toast.visible || activePage === 'login' || activePage === 'admin') return null;
+  if (!toast || !toast.visible || activePage === 'login' || activePage === 'admin' || activePage === 'account') return null;
 
   const closeToast = () => {
     setToast((prev) => ({ ...prev, visible: false }));
