@@ -64,8 +64,6 @@ export function AuthForm({
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const [loading, setLoading] = useState(false);
-  const [resendLoading, setResendLoading] = useState(false);
-  const [needsConfirmationEmail, setNeedsConfirmationEmail] = useState('');
   const [showForgotHint, setShowForgotHint] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const [error, setError] = useState('');
@@ -87,15 +85,12 @@ export function AuthForm({
       .catch(() => {});
   }, []);
 
-  const switchMode = (nextMode, { preserveInfo = false, keepNeedsConfirm = false } = {}) => {
+  const switchMode = (nextMode, { preserveInfo = false } = {}) => {
     setAuthMode(nextMode);
     setError('');
     setShowForgotHint(false);
     if (!preserveInfo) {
       setInfoMessage('');
-    }
-    if (!keepNeedsConfirm) {
-      setNeedsConfirmationEmail('');
     }
     setPassword('');
     setConfirmPassword('');
@@ -108,7 +103,6 @@ export function AuthForm({
     e.preventDefault();
     setError('');
     setInfoMessage('');
-    setNeedsConfirmationEmail('');
     setShowForgotHint(false);
 
     const email = normalizeEmail(emailInput);
@@ -132,9 +126,7 @@ export function AuthForm({
       const data = await response.json();
 
       if (!response.ok) {
-        if (response.status === 403 || data.code === 'EMAIL_NOT_CONFIRMED') {
-          setNeedsConfirmationEmail(email);
-        } else if (response.status === 401 || data.code === 'INVALID_CREDENTIALS') {
+        if (response.status === 401 || response.status === 403 || data.code === 'INVALID_CREDENTIALS') {
           setShowForgotHint(true);
         }
         setError(data.message || data.error || 'Login failed. Please check your credentials.');
@@ -199,57 +191,19 @@ export function AuthForm({
         return;
       }
 
-      if (data.requiresEmailConfirmation || !data.token) {
-        setNeedsConfirmationEmail(email);
-        setInfoMessage(
-          data.message ||
-            `Account created! Please check ${email} (including Spam) and click the verification link before logging in.`
-        );
-        switchMode('login', { preserveInfo: true, keepNeedsConfirm: true });
+      if (data.token && data.user) {
+        setInfoMessage('Account Created Successfully! Signing you in...');
+        await loginUser(data.user, data.token, true);
+        if (onSuccess) onSuccess(data.user);
         return;
       }
 
-      await loginUser(data.user, data.token, true);
-      if (onSuccess) onSuccess(data.user);
+      setInfoMessage('Account created! Please sign in with your email and password.');
+      switchMode('login', { preserveInfo: true });
     } catch {
       setError('Connection issue while creating your account. Please retry.');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleResendConfirmation = async () => {
-    const targetEmail = normalizeEmail(needsConfirmationEmail || emailInput);
-    if (!EMAIL_REGEX.test(targetEmail)) {
-      setError('Please enter a valid email address first.');
-      return;
-    }
-
-    setResendLoading(true);
-    setError('');
-    try {
-      const response = await fetch(`${API_URL}/api/auth/resend-confirmation`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ email: targetEmail }),
-      });
-      const data = await response.json();
-
-      if (!response.ok) {
-        setError(data.message || data.error || 'Could not resend verification email.');
-        return;
-      }
-
-      setInfoMessage(
-        data.message ||
-          `Verification link sent to ${targetEmail}. Please check your inbox and spam folder.`
-      );
-      setNeedsConfirmationEmail('');
-    } catch {
-      setError('Unable to reach server while resending verification email.');
-    } finally {
-      setResendLoading(false);
     }
   };
 
@@ -383,22 +337,6 @@ export function AuthForm({
           <AlertCircle size={16} />
           <div className="vb-auth-alert-body">
             <span>{error}</span>
-            {needsConfirmationEmail && mode === 'login' && (
-              <button
-                type="button"
-                className="vb-resend-confirm-btn"
-                onClick={handleResendConfirmation}
-                disabled={resendLoading || loading}
-              >
-                {resendLoading ? (
-                  <>
-                    <Loader2 size={14} className="vb-spin" /> Sending Verification Link...
-                  </>
-                ) : (
-                  'Resend Verification Email'
-                )}
-              </button>
-            )}
             {showForgotHint && (
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button
@@ -428,22 +366,6 @@ export function AuthForm({
           <CheckCircle2 size={16} />
           <div className="vb-auth-alert-body">
             <span>{infoMessage}</span>
-            {needsConfirmationEmail && mode === 'login' && (
-              <button
-                type="button"
-                className="vb-resend-confirm-btn"
-                onClick={handleResendConfirmation}
-                disabled={resendLoading || loading}
-              >
-                {resendLoading ? (
-                  <>
-                    <Loader2 size={14} className="vb-spin" /> Resending...
-                  </>
-                ) : (
-                  'Resend Verification Email'
-                )}
-              </button>
-            )}
           </div>
         </div>
       )}

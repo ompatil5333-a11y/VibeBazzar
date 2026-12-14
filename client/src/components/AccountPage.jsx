@@ -20,7 +20,10 @@ import {
   Lock,
   Settings,
   Eye,
-  EyeOff
+  EyeOff,
+  ShoppingBag,
+  Plus as PlusIcon,
+  Minus
 } from 'lucide-react';
 
 const AVATAR_PRESETS = [
@@ -46,6 +49,13 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
     openProductPage,
     formatPrice,
     wishlistCount,
+    cart,
+    cartCount,
+    cartTotal,
+    updateQuantity,
+    removeFromCart,
+    openProtectedCheckout,
+    setActivePage,
     deliveryLocation,
     setDeliveryLocation,
     setIsLocationModalOpen,
@@ -399,11 +409,12 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
   };
 
   const TABS = [
-    { key: 'profile', label: 'Profile Info', Icon: User },
+    { key: 'profile', label: 'My Profile', Icon: User },
     { key: 'orders', label: 'My Orders', Icon: Package },
-    { key: 'addresses', label: `Address Book (${addresses.length})`, Icon: MapPin },
-    { key: 'wishlist', label: `Wishlist (${wishlistCount})`, Icon: Heart },
-    { key: 'security', label: 'Security', Icon: Lock },
+    { key: 'addresses', label: `Saved Addresses (${addresses.length})`, Icon: MapPin },
+    { key: 'wishlist', label: `My Wishlist (${wishlistCount})`, Icon: Heart },
+    { key: 'cart', label: `My Cart (${cartCount})`, Icon: ShoppingBag },
+    { key: 'security', label: 'Change Password', Icon: Lock },
     { key: 'settings', label: 'Account Settings', Icon: Settings },
     { key: 'recent', label: `Recently Viewed (${recentlyViewed.length})`, Icon: Clock }
   ];
@@ -828,6 +839,118 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                   <p>Saved items synced with your account. Move items directly to your cart anytime.</p>
                 </div>
                 <WishlistPage embedded />
+              </div>
+            )}
+
+            {/* D2. MY CART */}
+            {activeTab === 'cart' && (
+              <div className="vb-account-panel">
+                <div className="vb-account-panel-head vb-panel-head-row">
+                  <div>
+                    <h2>My Shopping Cart ({cartCount})</h2>
+                    <p>Synced to your account across sessions &amp; devices.</p>
+                  </div>
+                  {cart.length > 0 && (
+                    <button
+                      type="button"
+                      className="vb-auth-primary-btn"
+                      style={{ width: 'auto', height: 40, padding: '0 18px' }}
+                      onClick={openProtectedCheckout}
+                    >
+                      Proceed to Checkout ({formatPrice(cartTotal)})
+                    </button>
+                  )}
+                </div>
+
+                {cart.length === 0 ? (
+                  <div className="vb-account-empty">
+                    <ShoppingBag size={42} />
+                    <h3>Your shopping cart is empty</h3>
+                    <p>Explore today&apos;s top offers and add items directly to your cart.</p>
+                    <button
+                      type="button"
+                      className="vb-auth-primary-btn"
+                      style={{ maxWidth: 200, margin: '12px auto 0' }}
+                      onClick={() => setActivePage('home')}
+                    >
+                      Explore Deals
+                    </button>
+                  </div>
+                ) : (
+                  <div className="vb-account-cart-list" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    {cart.map((item) => (
+                      <div
+                        key={item.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 14,
+                          padding: 12,
+                          borderRadius: 12,
+                          border: '1px solid var(--vb-card-border)',
+                          flexWrap: 'wrap'
+                        }}
+                      >
+                        <div
+                          style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 200, flex: 1, cursor: 'pointer' }}
+                          onClick={() => openProductPage(item)}
+                        >
+                          <img
+                            src={item.imageDefault || '/images/placeholder-product.svg'}
+                            alt={item.title}
+                            loading="lazy"
+                            style={{ width: 64, height: 64, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }}
+                            onError={(e) => {
+                              e.target.src = '/images/placeholder-product.svg';
+                            }}
+                          />
+                          <div>
+                            <strong style={{ fontSize: 14, display: 'block' }}>{item.title}</strong>
+                            <span style={{ fontSize: 12.5, color: 'var(--vb-text-muted)' }}>
+                              {formatPrice(item.price)} each
+                            </span>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                          <div className="qty-box">
+                            <button
+                              type="button"
+                              className="qty-btn-mini"
+                              onClick={() => updateQuantity(item.id, -1)}
+                              aria-label="Decrease quantity"
+                            >
+                              <Minus size={12} />
+                            </button>
+                            <span className="qty-num">{item.quantity}</span>
+                            <button
+                              type="button"
+                              className="qty-btn-mini"
+                              onClick={() => updateQuantity(item.id, 1)}
+                              aria-label="Increase quantity"
+                            >
+                              <PlusIcon size={12} />
+                            </button>
+                          </div>
+
+                          <strong style={{ minWidth: 74, textAlign: 'right', fontSize: 14 }}>
+                            {formatPrice(item.price * item.quantity)}
+                          </strong>
+
+                          <button
+                            type="button"
+                            className="vb-address-del-btn"
+                            onClick={() => removeFromCart(item.id)}
+                            aria-label={`Remove ${item.title} from cart`}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 

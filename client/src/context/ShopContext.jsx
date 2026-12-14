@@ -24,7 +24,14 @@ export const ShopProvider = ({ children }) => {
   const [token, setToken] = useState(() => readStoredItem('vibe_token'));
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [authMode, setAuthMode] = useState('login'); // 'login' | 'register' | 'forgot' | 'reset'
+  const [authMode, setAuthMode] = useState(() => {
+    try {
+      const p = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+      return p === '/signup' || p === '/register' ? 'register' : 'login';
+    } catch {
+      return 'login';
+    }
+  }); // 'login' | 'register' | 'forgot' | 'reset'
   const [recoverySession, setRecoverySession] = useState(null);
   const [pendingAuthRedirect, setPendingAuthRedirect] = useState(null);
   const [authPromptMessage, setAuthPromptMessage] = useState('');

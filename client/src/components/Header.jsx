@@ -203,11 +203,20 @@ export const Header = () => {
                       <button
                         type="button"
                         onClick={() => {
+                          openAccountTab('cart');
+                          setProfileDropdownOpen(false);
+                        }}
+                      >
+                        <ShoppingCart size={14} /> My Cart ({cartCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
                           openAccountTab('security');
                           setProfileDropdownOpen(false);
                         }}
                       >
-                        <ShieldCheck size={14} /> Security &amp; Settings
+                        <ShieldCheck size={14} /> Change Password
                       </button>
                       {user.role === 'admin' && (
                         <button

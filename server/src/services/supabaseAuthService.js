@@ -176,6 +176,7 @@ export const getSupabaseAuthProviders = async () => {
 
 /**
  * Registers a new customer account via Supabase Auth Email + Password (`signUp`).
+ * Establishes an active session directly without requiring email confirmation or OTP verification.
  */
 export const supabaseSignUpWithEmail = async ({
   fullName,
@@ -198,6 +199,49 @@ export const supabaseSignUpWithEmail = async ({
   }
 
   try {
+    const providers = await getSupabaseAuthProviders();
+    const supabaseAdmin = getSupabaseClient();
+
+    // If "Confirm email" is still enabled on the hosted Supabase Dashboard and server-side service role key is present,
+    // create the user with `email_confirm: true` so no verification email/rate-limit is triggered, then sign in with password.
+    if (!providers?.mailerAutoconfirm && supabaseAdmin) {
+      const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { full_name: fullName }
+      });
+
+      if (createErr) {
+        return {
+          ok: false,
+          ...mapSupabaseError(createErr, 'Could not create your account right now. Please try again.')
+        };
+      }
+
+      const { data: signInData, error: signInErr } = await supabaseAuth.auth.signInWithPassword({
+        email,
+        password
+      });
+
+      if (signInErr || !signInData?.user) {
+        return {
+          ok: true,
+          supabaseUser: created.user,
+          supabaseSession: null,
+          requiresEmailConfirmation: false
+        };
+      }
+
+      return {
+        ok: true,
+        supabaseUser: signInData.user,
+        supabaseSession: signInData.session || null,
+        requiresEmailConfirmation: false
+      };
+    }
+
+    // Standard Supabase `signUp()` when Confirm Email is disabled
     const options = {
       data: { full_name: fullName }
     };
@@ -215,7 +259,7 @@ export const supabaseSignUpWithEmail = async ({
       return { ok: false, ...mapSupabaseError(error, 'Could not create your account right now. Please try again.') };
     }
 
-    // Supabase returns empty identities array when email already exists and confirm-email anti-enumeration is active
+    // Supabase returns empty identities array when email already exists
     if (
       data?.user &&
       Array.isArray(data.user.identities) &&
@@ -229,11 +273,25 @@ export const supabaseSignUpWithEmail = async ({
       };
     }
 
+    // Fallback safety: if no session returned despite autoconfirm expectation, confirm & establish session cleanly
+    if (!data.session && data.user?.id && supabaseAdmin) {
+      await supabaseAdmin.auth.admin.updateUserById(data.user.id, { email_confirm: true });
+      const { data: signInData } = await supabaseAuth.auth.signInWithPassword({ email, password });
+      if (signInData?.user) {
+        return {
+          ok: true,
+          supabaseUser: signInData.user,
+          supabaseSession: signInData.session || null,
+          requiresEmailConfirmation: false
+        };
+      }
+    }
+
     return {
       ok: true,
       supabaseUser: data.user,
       supabaseSession: data.session || null,
-      requiresEmailConfirmation: !data.session
+      requiresEmailConfirmation: false
     };
   } catch (networkErr) {
     console.warn('Supabase signUp network error:', networkErr.message);
