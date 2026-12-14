@@ -3,11 +3,9 @@ import { useShop } from '../context/ShopContext';
 import {
   ChevronLeft,
   ChevronRight,
-  Sparkles,
   ArrowRight,
   ShieldCheck,
   Truck,
-  Cpu,
   Snowflake,
   Flame
 } from 'lucide-react';
@@ -15,27 +13,21 @@ import {
 const HERO_SLIDES = [
   {
     id: 1,
-    type: 'fashion',
-    tag: 'Great Indian Vibe Sale',
-    title: 'Upgrade Your Wardrobe & Daily Style',
-    subtitle: 'Up to 60% Off on Fashion, Jackets, Kurtas & Footwear • Express Delivery in Jalgaon',
-    cta: 'Shop Fashion',
-    secondaryCta: 'Shop Now',
+    type: 'artwork',
+    title: 'Fall Collection — New Arrivals 40% Off',
     targetCategory: 'fashion',
-    image: '/assets/images/banner-1.jpg'
+    image: '/assets/images/banner-fall-collection.jpg',
+    bgGradient: 'linear-gradient(90deg, #FAEFDB 0%, #EFE2CE 50%, #E3D4BD 100%)',
+    isLight: true
   },
   {
     id: 2,
-    type: 'tech-upgrade',
-    tag: 'TECHNOLOGY COLLECTION',
-    headlineWords: ['Upgrade', 'Your', 'World'],
-    subheadline: 'Discover Technology That Makes Life Better.',
-    subtitle: 'Explore the latest smartphones, laptops, audio devices and smart accessories at exciting prices.',
-    cta: 'Explore Electronics',
-    secondaryCta: 'View Trending Deals',
-    targetCategory: 'electronics',
-    image: '/assets/images/banner-upgrade-world.webp',
-    highlights: ['Up to 45% Off Tech', 'No-Cost EMI', 'Free Express Delivery']
+    type: 'artwork',
+    title: 'VibeBazzar New Arrivals — Fresh Lifestyle Drops',
+    targetCategory: 'fashion',
+    image: '/assets/images/banner-new-arrivals.jpg',
+    bgGradient: 'linear-gradient(90deg, #F9D7BC 0%, #FBE4CD 50%, #FCEDDA 100%)',
+    isLight: true
   },
   {
     id: 3,
@@ -49,17 +41,9 @@ const HERO_SLIDES = [
     targetPage: 'deals',
     secondaryCategory: 'appliances',
     image: '/assets/images/banner-winter-blast.webp',
-    highlights: ['Up to 70% Off Winterwear', 'Extra 10% Bank Offer', 'Free Express Delivery']
+    highlights: ['Up to 70% Off Winterwear', 'Extra 10% Bank Offer', 'Free Express Delivery'],
+    isLight: false
   }
-];
-
-const FLOATING_TECH_ITEMS = [
-  { key: 'laptop', src: '/assets/images/hero-tech-laptop.webp', alt: 'Slim Laptop', depth: 1.4, cls: 'vb-tech-float--laptop' },
-  { key: 'phone', src: '/assets/images/hero-tech-phone.webp', alt: '5G Smartphone', depth: 1.9, cls: 'vb-tech-float--phone' },
-  { key: 'headphones', src: '/assets/images/hero-tech-headphones.webp', alt: 'Wireless Headphones', depth: 1.6, cls: 'vb-tech-float--headphones' },
-  { key: 'watch', src: '/assets/images/hero-tech-watch.webp', alt: 'Smartwatch', depth: 2.1, cls: 'vb-tech-float--watch' },
-  { key: 'speaker', src: '/assets/images/hero-tech-speaker.webp', alt: 'Bluetooth Speaker', depth: 1.5, cls: 'vb-tech-float--speaker' },
-  { key: 'mouse', src: '/assets/images/hero-tech-mouse.webp', alt: 'Gaming Mouse', depth: 2.0, cls: 'vb-tech-float--mouse' }
 ];
 
 export const Banner = () => {
@@ -116,15 +100,6 @@ export const Banner = () => {
   const handleSecondaryCta = (slide) => {
     if (slide.secondaryCategory) {
       openCategoryPage(slide.secondaryCategory);
-      return;
-    }
-    if (slide.type === 'tech-upgrade') {
-      const trendingEl = document.getElementById('trending-section');
-      if (trendingEl) {
-        trendingEl.scrollIntoView({ behavior: 'smooth' });
-        return;
-      }
-      setActivePage('deals');
       return;
     }
     const dealsEl = document.getElementById('todays-deals-section');
@@ -201,8 +176,8 @@ export const Banner = () => {
       <div
         ref={sliderRef}
         className={`vb-hero-slider ${
-          activeSlideObj?.type === 'tech-upgrade'
-            ? 'is-tech-active'
+          activeSlideObj?.type === 'artwork'
+            ? 'is-artwork-active'
             : activeSlideObj?.type === 'winter-sale'
             ? 'is-winter-active'
             : ''
@@ -281,152 +256,33 @@ export const Banner = () => {
             );
           }
 
-          if (slide.type === 'tech-upgrade') {
-            return (
-              <div
-                key={slide.id}
-                className={`vb-hero-slide vb-hero-slide--tech ${isActive ? 'is-active' : ''}`}
-                aria-hidden={!isActive}
-              >
-                {/* Wide 16:5 Soft Cream Commercial Backdrop Image */}
-                <img
-                  src={slide.image}
-                  alt="Upgrade Your World Technology Collection backdrop"
-                  className="vb-hero-img vb-hero-img--tech"
-                />
-
-                {/* Animated Geometric Background Shapes (0.5s reveal + slow orbit) */}
-                <div className="vb-tech-geo-layer" aria-hidden="true">
-                  <span className="vb-tech-shape vb-tech-shape--ring" />
-                  <span className="vb-tech-shape vb-tech-shape--orb" />
-                  <span className="vb-tech-shape vb-tech-shape--pill" />
-                </div>
-
-                {/* Desktop/Mobile Split Composition */}
-                <div className="vb-hero-tech-grid">
-                  {/* LEFT SIDE: Typography, Highlights & CTAs */}
-                  <div className="vb-hero-content vb-hero-content--tech">
-                    <span className="vb-hero-badge vb-hero-badge--tech">
-                      <Cpu size={13} />
-                      {slide.tag}
-                    </span>
-
-                    <h1 className="vb-hero-title vb-hero-title--tech" aria-label="Upgrade Your World">
-                      {slide.headlineWords.map((word, wIdx) => (
-                        <span
-                          key={word}
-                          className="vb-word-reveal"
-                          style={{ '--word-idx': wIdx }}
-                        >
-                          {word}{' '}
-                        </span>
-                      ))}
-                    </h1>
-
-                    <p className="vb-hero-subheadline--tech">{slide.subheadline}</p>
-                    <p className="vb-hero-subtitle vb-hero-subtitle--tech">{slide.subtitle}</p>
-
-                    <div className="vb-hero-cta-row vb-hero-cta-row--tech">
-                      <button
-                        type="button"
-                        className="vb-hero-cta vb-hero-cta--tech"
-                        tabIndex={isActive ? 0 : -1}
-                        onClick={() => handleSlideCta(slide)}
-                      >
-                        <span>{slide.cta}</span>
-                        <ArrowRight size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        className="vb-hero-cta-secondary vb-hero-cta-secondary--tech"
-                        tabIndex={isActive ? 0 : -1}
-                        onClick={() => handleSecondaryCta(slide)}
-                      >
-                        {slide.secondaryCta}
-                      </button>
-                    </div>
-
-                    <div className="vb-tech-highlights">
-                      <span><Sparkles size={12} /> {slide.highlights[0]}</span>
-                      <span><ShieldCheck size={12} /> {slide.highlights[1]}</span>
-                      <span><Truck size={12} /> {slide.highlights[2]}</span>
-                    </div>
-                  </div>
-
-                  {/* RIGHT SIDE: Stylish Male Tech Visual & Floating 3D Products */}
-                  <div className="vb-hero-tech-stage" aria-hidden="true">
-                    <div className="vb-tech-stage-glow" />
-
-                    <div className="vb-tech-character-wrap">
-                      <img
-                        src="/assets/images/hero-tech-character.webp"
-                        alt="Stylish young customer exploring futuristic technology"
-                        className="vb-tech-character-img"
-                      />
-                    </div>
-
-                    {FLOATING_TECH_ITEMS.map((item) => (
-                      <div
-                        key={item.key}
-                        className={`vb-tech-float ${item.cls}`}
-                        style={{ '--depth': item.depth }}
-                      >
-                        <img src={item.src} alt={item.alt} className="vb-tech-float-img" />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            );
-          }
-
           return (
             <div
               key={slide.id}
-              className={`vb-hero-slide vb-hero-slide--fashion ${isActive ? 'is-active' : ''}`}
+              className={`vb-hero-slide vb-hero-slide--artwork ${isActive ? 'is-active' : ''}`}
+              style={{ background: slide.bgGradient }}
               aria-hidden={!isActive}
             >
-              <img
-                src={slide.image}
-                alt={slide.title}
-                className="vb-hero-img"
-              />
-              <div className="vb-hero-scrim" />
-
-              <div className="vb-hero-content">
-                <span className="vb-hero-badge">
-                  <Sparkles size={13} />
-                  {slide.tag}
-                </span>
-                <h1 className="vb-hero-title">{slide.title}</h1>
-                <p className="vb-hero-subtitle">{slide.subtitle}</p>
-                <div className="vb-hero-cta-row">
-                  <button
-                    type="button"
-                    className="vb-hero-cta"
-                    tabIndex={isActive ? 0 : -1}
-                    onClick={() => handleSlideCta(slide)}
-                  >
-                    <span>{slide.cta}</span>
-                    <ArrowRight size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="vb-hero-cta-secondary"
-                    tabIndex={isActive ? 0 : -1}
-                    onClick={() => handleSecondaryCta(slide)}
-                  >
-                    {slide.secondaryCta}
-                  </button>
-                </div>
-              </div>
+              <button
+                type="button"
+                className="vb-hero-artwork-trigger"
+                tabIndex={isActive ? 0 : -1}
+                onClick={() => handleSlideCta(slide)}
+                aria-label={slide.title}
+              >
+                <img
+                  src={slide.image}
+                  alt={slide.title}
+                  className="vb-hero-img vb-hero-img--artwork"
+                />
+              </button>
             </div>
           );
         })}
 
         <button
           type="button"
-          className={`vb-hero-arrow vb-hero-arrow--prev ${activeSlideObj?.type === 'tech-upgrade' ? 'is-light-slide' : ''}`}
+          className={`vb-hero-arrow vb-hero-arrow--prev ${activeSlideObj?.isLight ? 'is-light-slide' : ''}`}
           onClick={prevSlide}
           aria-label="Previous promotional slide"
         >
@@ -435,7 +291,7 @@ export const Banner = () => {
 
         <button
           type="button"
-          className={`vb-hero-arrow vb-hero-arrow--next ${activeSlideObj?.type === 'tech-upgrade' ? 'is-light-slide' : ''}`}
+          className={`vb-hero-arrow vb-hero-arrow--next ${activeSlideObj?.isLight ? 'is-light-slide' : ''}`}
           onClick={nextSlide}
           aria-label="Next promotional slide"
         >
@@ -443,7 +299,7 @@ export const Banner = () => {
         </button>
 
         <div
-          className={`vb-hero-dots ${activeSlideObj?.type === 'tech-upgrade' ? 'is-light-slide' : ''}`}
+          className={`vb-hero-dots ${activeSlideObj?.isLight ? 'is-light-slide' : ''}`}
           role="tablist"
           aria-label="Slide selector"
         >
@@ -453,7 +309,7 @@ export const Banner = () => {
               type="button"
               role="tab"
               aria-selected={idx === currentSlide}
-              aria-label={`Go to slide ${idx + 1}: ${slide.type === 'tech-upgrade' ? 'Upgrade Your World' : slide.title}`}
+              aria-label={`Go to slide ${idx + 1}: ${slide.title}`}
               className={`vb-hero-dot ${idx === currentSlide ? 'active' : ''}`}
               onClick={() => setCurrentSlide(idx)}
             />

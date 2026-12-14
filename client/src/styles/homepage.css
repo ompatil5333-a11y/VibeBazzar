@@ -6642,3 +6642,86 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Full-Artwork Hero Banners (Slides 1 & 2) */
+.vb-hero-section:has(.is-artwork-active) {
+  background: linear-gradient(135deg, #faefdb 0%, #f5e3ca 100%);
+  transition: background 0.55s ease;
+}
+
+.vb-hero-slider.is-artwork-active {
+  height: 460px;
+}
+
+.vb-hero-slide--artwork {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.vb-hero-artwork-trigger {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vb-hero-img--artwork {
+  position: relative;
+  inset: auto;
+  width: auto;
+  max-width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 3.5%, #000 96.5%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 3.5%, #000 96.5%, transparent 100%);
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vb-hero-artwork-trigger:hover .vb-hero-img--artwork {
+  transform: scale(1.012);
+}
+
+@media (max-width: 1120px) {
+  .vb-hero-slider.is-artwork-active {
+    height: 380px;
+  }
+}
+
+@media (max-width: 768px) {
+  .vb-hero-slider.is-artwork-active {
+    height: auto;
+    aspect-ratio: 2 / 1;
+  }
+  .vb-hero-slider.is-artwork-active .vb-hero-img--artwork {
+    width: 100%;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .vb-hero-slider.is-artwork-active .vb-hero-arrow {
+    width: 24px;
+    height: 34px;
+    opacity: 0.76;
+  }
+  .vb-hero-slider.is-artwork-active .vb-hero-dots {
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .vb-hero-slider.is-artwork-active .vb-hero-dot {
+    height: 7px;
+    width: 7px;
+  }
+  .vb-hero-slider.is-artwork-active .vb-hero-dot.active {
+    width: 20px;
+  }
+}
