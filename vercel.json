@@ -2,7 +2,13 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
     "client": {
-      "root": "client"
+      "root": "client",
+      "rewrites": [
+        {
+          "source": "/((?!assets/|images/).*)",
+          "destination": "/index.html"
+        }
+      ]
     },
     "server": {
       "root": "server",
