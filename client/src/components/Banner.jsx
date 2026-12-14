@@ -24,12 +24,12 @@ const HERO_SLIDES = [
   {
     id: 2,
     type: 'artwork',
-    title: 'VibeBazzar New Arrivals — Fresh Lifestyle Drops',
+    fullRatio: true,
+    title: 'Vibe Bazaar — Shop The New Arrivals',
     targetCategory: 'fashion',
     image: '/assets/images/banner-new-arrivals.jpg',
-    wideImage: '/assets/images/banner-new-arrivals-wide.jpg',
-    bgGradient: 'linear-gradient(90deg, #F9D7BC 0%, #FBE4CD 50%, #FCEDDA 100%)',
-    isLight: true
+    bgGradient: 'linear-gradient(90deg, #9C8163 0%, #B89D7D 50%, #8C7458 100%)',
+    isLight: false
   },
   {
     id: 3,
@@ -179,7 +179,7 @@ export const Banner = () => {
         ref={sliderRef}
         className={`vb-hero-slider ${
           activeSlideObj?.type === 'artwork'
-            ? 'is-artwork-active'
+            ? `is-artwork-active ${activeSlideObj?.fullRatio ? 'is-full-2x1' : ''}`
             : activeSlideObj?.type === 'winter-sale'
             ? 'is-winter-active'
             : ''

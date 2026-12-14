@@ -6658,6 +6658,15 @@
   max-height: 685px;
 }
 
+.vb-hero-slider.is-artwork-active.is-full-2x1 {
+  aspect-ratio: 2 / 1;
+  max-height: 740px;
+}
+
+.vb-hero-slider.is-artwork-active.is-full-2x1 .vb-hero-img--artwork {
+  object-position: center 75%;
+}
+
 .vb-hero-slide--artwork {
   position: absolute;
   inset: 0;
