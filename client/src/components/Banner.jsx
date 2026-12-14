@@ -17,6 +17,7 @@ const HERO_SLIDES = [
     title: 'Fall Collection — New Arrivals 40% Off',
     targetCategory: 'fashion',
     image: '/assets/images/banner-fall-collection.jpg',
+    wideImage: '/assets/images/banner-fall-collection-wide.jpg',
     bgGradient: 'linear-gradient(90deg, #FAEFDB 0%, #EFE2CE 50%, #E3D4BD 100%)',
     isLight: true
   },
@@ -26,6 +27,7 @@ const HERO_SLIDES = [
     title: 'VibeBazzar New Arrivals — Fresh Lifestyle Drops',
     targetCategory: 'fashion',
     image: '/assets/images/banner-new-arrivals.jpg',
+    wideImage: '/assets/images/banner-new-arrivals-wide.jpg',
     bgGradient: 'linear-gradient(90deg, #F9D7BC 0%, #FBE4CD 50%, #FCEDDA 100%)',
     isLight: true
   },
@@ -263,19 +265,28 @@ export const Banner = () => {
               style={{ background: slide.bgGradient }}
               aria-hidden={!isActive}
             >
-              <button
-                type="button"
+              <div
+                role="button"
                 className="vb-hero-artwork-trigger"
                 tabIndex={isActive ? 0 : -1}
                 onClick={() => handleSlideCta(slide)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleSlideCta(slide);
+                  }
+                }}
                 aria-label={slide.title}
               >
-                <img
-                  src={slide.image}
-                  alt={slide.title}
-                  className="vb-hero-img vb-hero-img--artwork"
-                />
-              </button>
+                <picture className="vb-hero-artwork-picture">
+                  <source media="(min-width: 769px)" srcSet={slide.wideImage || slide.image} />
+                  <img
+                    src={slide.image}
+                    alt={slide.title}
+                    className="vb-hero-img vb-hero-img--artwork"
+                  />
+                </picture>
+              </div>
             </div>
           );
         })}

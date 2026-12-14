@@ -1115,7 +1115,8 @@
 
 .vb-hero-slider {
   position: relative;
-  max-width: 1500px;
+  width: 100%;
+  max-width: 100%;
   margin: 0 auto;
   height: 430px;
   overflow: hidden;
@@ -6650,40 +6651,44 @@
 }
 
 .vb-hero-slider.is-artwork-active {
-  height: 460px;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 1440 / 512;
+  max-height: 685px;
 }
 
 .vb-hero-slide--artwork {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
 }
 
 .vb-hero-artwork-trigger {
   position: relative;
   z-index: 2;
+  display: block;
   width: 100%;
   height: 100%;
-  padding: 0;
-  border: none;
-  background: transparent;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+}
+
+.vb-hero-artwork-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .vb-hero-img--artwork {
   position: relative;
   inset: auto;
-  width: auto;
-  max-width: 100%;
+  display: block;
+  width: 100%;
   height: 100%;
-  object-fit: contain;
-  object-position: center;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 3.5%, #000 96.5%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 3.5%, #000 96.5%, transparent 100%);
+  object-fit: cover;
+  object-position: center center;
   transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -6693,7 +6698,8 @@
 
 @media (max-width: 1120px) {
   .vb-hero-slider.is-artwork-active {
-    height: 380px;
+    height: auto;
+    aspect-ratio: 1440 / 512;
   }
 }
 
@@ -6701,16 +6707,33 @@
   .vb-hero-slider.is-artwork-active {
     height: auto;
     aspect-ratio: 2 / 1;
+    max-height: none;
   }
   .vb-hero-slider.is-artwork-active .vb-hero-img--artwork {
     width: 100%;
-    -webkit-mask-image: none;
-    mask-image: none;
+    height: 100%;
+    object-fit: cover;
   }
   .vb-hero-slider.is-artwork-active .vb-hero-arrow {
+    top: auto;
+    bottom: 6px;
+    transform: none;
     width: 24px;
-    height: 34px;
-    opacity: 0.76;
+    height: 24px;
+    border-radius: 999px;
+    background: rgba(19, 25, 33, 0.58);
+    border: none;
+    opacity: 0.85;
+  }
+  .vb-hero-slider.is-artwork-active .vb-hero-arrow svg {
+    width: 15px;
+    height: 15px;
+  }
+  .vb-hero-slider.is-artwork-active .vb-hero-arrow--prev {
+    left: 10px;
+  }
+  .vb-hero-slider.is-artwork-active .vb-hero-arrow--next {
+    right: 10px;
   }
   .vb-hero-slider.is-artwork-active .vb-hero-dots {
     bottom: 8px;
