@@ -28,6 +28,11 @@ import {
   supabaseChangePassword,
   supabaseDeleteAuthUser
 } from '../services/supabaseAuthService.js';
+import {
+  parseAndValidateProfileImageData,
+  uploadProfilePhotoToStorage,
+  deleteProfilePhotoFromStorage
+} from '../services/profileStorageService.js';
 
 const DEFAULT_COMM_PREFS = {
   orderUpdates: true,
@@ -176,7 +181,7 @@ const verifyEnvAdminCredentials = async (loginId, password) => {
 const lookupUserByEmail = async (cleanEmail) => {
   try {
     const dbRes = await pool.query(
-      'SELECT id, username, email, full_name, phone, address, created_at FROM users WHERE LOWER(email) = $1 LIMIT 1',
+      'SELECT id, username, email, full_name, phone, address, profile_image, created_at FROM users WHERE LOWER(email) = $1 LIMIT 1',
       [cleanEmail]
     );
     return { source: 'pg', user: dbRes.rows[0] || null };
@@ -188,7 +193,7 @@ const lookupUserByEmail = async (cleanEmail) => {
   if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
     const { data, error } = await supabase
       .from('users')
-      .select('id, username, email, full_name, phone, address, created_at')
+      .select('id, username, email, full_name, phone, address, profile_image, created_at')
       .ilike('email', cleanEmail)
       .limit(1)
       .maybeSingle();
@@ -236,7 +241,7 @@ const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser, emai
           ? resolvedName
           : existing.full_name;
       const updRes = await pool.query(
-        'UPDATE users SET full_name = $1 WHERE id = $2 RETURNING id, username, email, full_name, phone, address, created_at',
+        'UPDATE users SET full_name = $1 WHERE id = $2 RETURNING id, username, email, full_name, phone, address, profile_image, created_at',
         [nextName, existing.id]
       );
       userRow = updRes.rows[0];
@@ -248,7 +253,7 @@ const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser, emai
       const insRes = await pool.query(
         `INSERT INTO users (username, email, password_hash, full_name, phone, address)
          VALUES ($1, $2, $3, $4, '', '')
-         RETURNING id, username, email, full_name, phone, address, created_at`,
+         RETURNING id, username, email, full_name, phone, address, profile_image, created_at`,
         [uniqueUsername, cleanEmail, randomPassHash, resolvedName]
       );
       userRow = insRes.rows[0];
@@ -263,7 +268,7 @@ const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser, emai
   if (!pgAvailable && supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
     const { data: existingSb } = await supabase
       .from('users')
-      .select('id, username, email, full_name, phone, address, created_at')
+      .select('id, username, email, full_name, phone, address, profile_image, created_at')
       .ilike('email', cleanEmail)
       .limit(1)
       .maybeSingle();
@@ -277,7 +282,7 @@ const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser, emai
         .from('users')
         .update({ full_name: nextName })
         .eq('id', existingSb.id)
-        .select('id, username, email, full_name, phone, address, created_at')
+        .select('id, username, email, full_name, phone, address, profile_image, created_at')
         .single();
       userRow = updSb || existingSb;
     } else {
@@ -295,7 +300,7 @@ const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser, emai
           phone: '',
           address: ''
         })
-        .select('id, username, email, full_name, phone, address, created_at')
+        .select('id, username, email, full_name, phone, address, profile_image, created_at')
         .single();
       if (!insErr && insSb) {
         userRow = insSb;
@@ -1193,7 +1198,7 @@ export const getMe = async (req, res) => {
       }
       return formatUserPayload({
         ...baseRow,
-        avatar_url: avatar_url || baseRow.profile_image || '',
+        avatar_url: baseRow.profile_image || avatar_url || '',
         preferences,
         role: req.user.role,
         supabaseUid: req.user.supabaseUid
@@ -1202,7 +1207,7 @@ export const getMe = async (req, res) => {
 
     try {
       const dbRes = await pool.query(
-        'SELECT id, username, email, full_name, phone, address, created_at FROM users WHERE id = $1',
+        'SELECT id, username, email, full_name, phone, address, profile_image, created_at FROM users WHERE id = $1',
         [userId]
       );
       if (dbRes.rows.length > 0) {
@@ -1216,7 +1221,7 @@ export const getMe = async (req, res) => {
     if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
       const { data: byId } = await supabase
         .from('users')
-        .select('id, username, email, full_name, phone, address, created_at')
+        .select('id, username, email, full_name, phone, address, profile_image, created_at')
         .eq('id', userId)
         .maybeSingle();
       if (byId) {
@@ -1225,7 +1230,7 @@ export const getMe = async (req, res) => {
       if (req.user.email) {
         const { data: byEmail } = await supabase
           .from('users')
-          .select('id, username, email, full_name, phone, address, created_at')
+          .select('id, username, email, full_name, phone, address, profile_image, created_at')
           .ilike('email', req.user.email)
           .limit(1)
           .maybeSingle();
@@ -1274,10 +1279,14 @@ export const updateProfile = async (req, res) => {
     const syncSupabaseMeta = async (updatedUser) => {
       if (!supabase || !req.user.supabaseUid || process.env.NODE_ENV === 'test' || process.env.NODE_TEST_CONTEXT) return;
       try {
+        const nextAvatar =
+          cleanProfileImage !== null ? cleanProfileImage : updatedUser.profileImage || '';
+        const { data: existingAuth } = await supabase.auth.admin.getUserById(req.user.supabaseUid).catch(() => ({ data: null }));
         await supabase.auth.admin.updateUserById(req.user.supabaseUid, {
           user_metadata: {
+            ...(existingAuth?.user?.user_metadata || {}),
             full_name: updatedUser.fullName,
-            avatar_url: cleanProfileImage ?? updatedUser.profileImage,
+            avatar_url: nextAvatar,
             preferences: cleanPrefs || updatedUser.preferences || DEFAULT_COMM_PREFS
           }
         });
@@ -1290,7 +1299,7 @@ export const updateProfile = async (req, res) => {
               full_name: updatedUser.fullName,
               email: updatedUser.email,
               phone: updatedUser.phone || '',
-              avatar_url: cleanProfileImage ?? updatedUser.profileImage ?? '',
+              avatar_url: nextAvatar,
               preferences: cleanPrefs || updatedUser.preferences || DEFAULT_COMM_PREFS,
               updated_at: new Date().toISOString()
             },
@@ -1306,16 +1315,18 @@ export const updateProfile = async (req, res) => {
         `UPDATE users
          SET full_name = COALESCE($1, full_name),
              phone = COALESCE($2, phone),
-             address = COALESCE($3, address)
-         WHERE id = $4
-         RETURNING id, username, email, full_name, phone, address, created_at`,
-        [cleanFullName, cleanPhone, cleanAddress, userId]
+             address = COALESCE($3, address),
+             profile_image = COALESCE($4, profile_image)
+         WHERE id = $5
+         RETURNING id, username, email, full_name, phone, address, profile_image, created_at`,
+        [cleanFullName, cleanPhone, cleanAddress, cleanProfileImage, userId]
       );
 
       if (updateRes.rows.length > 0) {
+        const row = updateRes.rows[0];
         const formatted = formatUserPayload({
-          ...updateRes.rows[0],
-          profileImage: cleanProfileImage ?? '',
+          ...row,
+          profileImage: cleanProfileImage !== null ? cleanProfileImage : (row.profile_image || ''),
           preferences: cleanPrefs || undefined,
           role: req.user.role,
           supabaseUid: req.user.supabaseUid
@@ -1333,17 +1344,18 @@ export const updateProfile = async (req, res) => {
       if (cleanFullName !== null) patch.full_name = cleanFullName;
       if (cleanPhone !== null) patch.phone = cleanPhone;
       if (cleanAddress !== null) patch.address = cleanAddress;
+      if (cleanProfileImage !== null) patch.profile_image = cleanProfileImage;
       if (Object.keys(patch).length > 0) {
         const { data, error } = await supabase
           .from('users')
           .update(patch)
           .eq('id', userId)
-          .select('id, username, email, full_name, phone, address, created_at')
+          .select('id, username, email, full_name, phone, address, profile_image, created_at')
           .maybeSingle();
         if (!error && data) {
           const formatted = formatUserPayload({
             ...data,
-            profileImage: cleanProfileImage ?? '',
+            profileImage: cleanProfileImage !== null ? cleanProfileImage : (data.profile_image || ''),
             preferences: cleanPrefs || undefined,
             role: req.user.role,
             supabaseUid: req.user.supabaseUid
@@ -1351,16 +1363,16 @@ export const updateProfile = async (req, res) => {
           await syncSupabaseMeta(formatted);
           return res.json({ success: true, message: 'Profile updated in Supabase!', user: formatted });
         }
-      } else if (cleanProfileImage !== null || cleanPrefs !== null) {
+      } else if (cleanPrefs !== null) {
         const { data } = await supabase
           .from('users')
-          .select('id, username, email, full_name, phone, address, created_at')
+          .select('id, username, email, full_name, phone, address, profile_image, created_at')
           .eq('id', userId)
           .maybeSingle();
         if (data) {
           const formatted = formatUserPayload({
             ...data,
-            profileImage: cleanProfileImage ?? '',
+            profileImage: data.profile_image || '',
             preferences: cleanPrefs || undefined,
             role: req.user.role,
             supabaseUid: req.user.supabaseUid
@@ -1389,6 +1401,240 @@ export const updateProfile = async (req, res) => {
     return res.status(404).json({ success: false, message: 'User not found.' });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/**
+ * Helper: Read existing avatar URL for a customer across PG -> Supabase REST -> memory.
+ */
+const readCurrentAvatarUrl = async (reqUser) => {
+  const userId = reqUser.id;
+  try {
+    const dbRes = await pool.query('SELECT profile_image FROM users WHERE id = $1', [userId]);
+    if (dbRes.rows.length > 0 && dbRes.rows[0].profile_image) {
+      return dbRes.rows[0].profile_image;
+    }
+  } catch (dbErr) {
+    if (!isDbConnectionError(dbErr)) throw dbErr;
+  }
+
+  const supabase = getSupabaseClient();
+  if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+    const { data: userRow } = await supabase
+      .from('users')
+      .select('profile_image')
+      .eq('id', userId)
+      .maybeSingle();
+    if (userRow?.profile_image) return userRow.profile_image;
+    if (reqUser.supabaseUid) {
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('avatar_url')
+        .eq('id', reqUser.supabaseUid)
+        .maybeSingle();
+      if (prof?.avatar_url) return prof.avatar_url;
+    }
+  }
+
+  const mem = fallbackUsers.find((u) => u.id === userId);
+  return mem?.profileImage || '';
+};
+
+/**
+ * Helper: Persist updated avatar URL in users table, Supabase profiles table, and Auth user_metadata.
+ */
+const persistUserAvatarUrl = async (reqUser, nextAvatarUrl) => {
+  const userId = reqUser.id;
+  const supabase = getSupabaseClient();
+  let formatted = null;
+
+  const syncAvatarMeta = async (resolvedUser) => {
+    if (!supabase || !reqUser.supabaseUid || process.env.NODE_ENV === 'test' || process.env.NODE_TEST_CONTEXT) {
+      return;
+    }
+    try {
+      const { data: existingAuth } = await supabase.auth.admin.getUserById(reqUser.supabaseUid).catch(() => ({ data: null }));
+      await Promise.allSettled([
+        supabase.auth.admin.updateUserById(reqUser.supabaseUid, {
+          user_metadata: {
+            ...(existingAuth?.user?.user_metadata || {}),
+            full_name: resolvedUser.fullName,
+            avatar_url: nextAvatarUrl
+          }
+        }),
+        supabase
+          .from('profiles')
+          .upsert(
+            {
+              id: reqUser.supabaseUid,
+              user_id: resolvedUser.id || userId,
+              full_name: resolvedUser.fullName,
+              email: resolvedUser.email,
+              phone: resolvedUser.phone || '',
+              avatar_url: nextAvatarUrl,
+              updated_at: new Date().toISOString()
+            },
+            { onConflict: 'id' }
+          )
+      ]);
+    } catch {
+      // Non-blocking sync
+    }
+  };
+
+  try {
+    const updateRes = await pool.query(
+      `UPDATE users
+       SET profile_image = $1
+       WHERE id = $2
+       RETURNING id, username, email, full_name, phone, address, profile_image, created_at`,
+      [nextAvatarUrl, userId]
+    );
+    if (updateRes.rows.length > 0) {
+      formatted = formatUserPayload({
+        ...updateRes.rows[0],
+        profileImage: nextAvatarUrl,
+        role: reqUser.role,
+        supabaseUid: reqUser.supabaseUid
+      });
+      await syncAvatarMeta(formatted);
+      return formatted;
+    }
+  } catch (dbErr) {
+    if (!isDbConnectionError(dbErr)) throw dbErr;
+  }
+
+  if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+    let targetRow = null;
+    const { data: byId, error: byIdErr } = await supabase
+      .from('users')
+      .update({ profile_image: nextAvatarUrl })
+      .eq('id', userId)
+      .select('id, username, email, full_name, phone, address, profile_image, created_at')
+      .maybeSingle();
+    if (!byIdErr && byId) {
+      targetRow = byId;
+    } else if (reqUser.email) {
+      const { data: byEmail } = await supabase
+        .from('users')
+        .update({ profile_image: nextAvatarUrl })
+        .ilike('email', reqUser.email)
+        .select('id, username, email, full_name, phone, address, profile_image, created_at')
+        .maybeSingle();
+      if (byEmail) targetRow = byEmail;
+    }
+
+    if (targetRow) {
+      formatted = formatUserPayload({
+        ...targetRow,
+        profileImage: nextAvatarUrl,
+        role: reqUser.role,
+        supabaseUid: reqUser.supabaseUid
+      });
+      await syncAvatarMeta(formatted);
+      return formatted;
+    }
+  }
+
+  const idx = fallbackUsers.findIndex((u) => u.id === userId);
+  if (idx !== -1) {
+    fallbackUsers[idx].profileImage = nextAvatarUrl;
+    fallbackUsers[idx].updatedAt = new Date().toISOString();
+    return formatUserPayload(fallbackUsers[idx]);
+  }
+
+  return null;
+};
+
+/**
+ * POST /api/auth/profile-photo
+ * Validates JPG/JPEG/PNG/WEBP image (max 5 MB), uploads to Supabase Storage bucket `profile-images`,
+ * replaces any previously uploaded owned photo, and persists the public URL on the user's profile.
+ */
+export const uploadProfilePhoto = async (req, res) => {
+  try {
+    if (req.user.id === 0 && req.user.role === 'admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Admin profile photos cannot be uploaded from the customer portal.'
+      });
+    }
+
+    const parsed = parseAndValidateProfileImageData(req.body?.imageData);
+    if (!parsed.valid) {
+      return res.status(400).json({ success: false, message: parsed.message });
+    }
+
+    const previousUrl = await readCurrentAvatarUrl(req.user);
+    const uploadRes = await uploadProfilePhotoToStorage({
+      reqUser: req.user,
+      buffer: parsed.buffer,
+      mimeType: parsed.mimeType,
+      ext: parsed.ext,
+      previousUrl
+    });
+
+    if (!uploadRes.ok) {
+      return res.status(uploadRes.status || 500).json({
+        success: false,
+        message: uploadRes.message || 'Unable to upload profile photo right now.'
+      });
+    }
+
+    const updatedUser = await persistUserAvatarUrl(req.user, uploadRes.url);
+    if (!updatedUser) {
+      return res.status(404).json({ success: false, message: 'Customer profile not found.' });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Profile photo uploaded and saved successfully!',
+      profileImage: uploadRes.url,
+      user: updatedUser
+    });
+  } catch (err) {
+    console.warn('uploadProfilePhoto error:', err.message);
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to upload profile photo right now. Please try again.'
+    });
+  }
+};
+
+/**
+ * DELETE /api/auth/profile-photo
+ * Deletes the user's owned image from Supabase Storage bucket `profile-images`
+ * and resets their profile avatar back to the default VibeBazzar avatar.
+ */
+export const removeProfilePhoto = async (req, res) => {
+  try {
+    if (req.user.id === 0 && req.user.role === 'admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Admin profile photos cannot be modified from the customer portal.'
+      });
+    }
+
+    const currentUrl = await readCurrentAvatarUrl(req.user);
+    await deleteProfilePhotoFromStorage({ reqUser: req.user, currentUrl });
+
+    const updatedUser = await persistUserAvatarUrl(req.user, '');
+    if (!updatedUser) {
+      return res.status(404).json({ success: false, message: 'Customer profile not found.' });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Profile photo removed.',
+      profileImage: '',
+      user: updatedUser
+    });
+  } catch (err) {
+    console.warn('removeProfilePhoto error:', err.message);
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to remove profile photo right now.'
+    });
   }
 };
 

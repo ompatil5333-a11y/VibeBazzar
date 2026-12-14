@@ -147,22 +147,42 @@ export const Header = () => {
                 <div style={{ position: 'relative' }}>
                   <button
                     type="button"
-                    className="vb-nav-action-btn"
+                    className="vb-nav-action-btn vb-nav-action-with-avatar"
                     onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
                   >
-                    <span className="vb-action-line1">
-                      Hello, {(user.fullName || user.username || 'Shopper').split(' ')[0]}
-                    </span>
-                    <span className="vb-action-line2">
-                      My Account <ChevronDown size={12} style={{ display: 'inline' }} />
+                    <img
+                      src={user.profileImage || '/assets/images/logo/vibe-3d-logo.jpg'}
+                      alt={user.fullName || user.username || 'Profile'}
+                      className="vb-header-avatar-thumb"
+                      onError={(e) => {
+                        e.currentTarget.src = '/assets/images/logo/vibe-3d-logo.jpg';
+                      }}
+                    />
+                    <span className="vb-action-text-stack">
+                      <span className="vb-action-line1">
+                        Hello, {(user.fullName || user.username || 'Shopper').split(' ')[0]}
+                      </span>
+                      <span className="vb-action-line2">
+                        My Account <ChevronDown size={12} style={{ display: 'inline' }} />
+                      </span>
                     </span>
                   </button>
 
                   {profileDropdownOpen && (
                     <div className="vb-account-dropdown">
-                      <div className="vb-dropdown-user">
-                        <strong>{user.fullName || user.username}</strong>
-                        <span>{user.phone || user.email}</span>
+                      <div className="vb-dropdown-user vb-dropdown-user-with-avatar">
+                        <img
+                          src={user.profileImage || '/assets/images/logo/vibe-3d-logo.jpg'}
+                          alt={user.fullName || user.username || 'Profile'}
+                          className="vb-dropdown-avatar-img"
+                          onError={(e) => {
+                            e.currentTarget.src = '/assets/images/logo/vibe-3d-logo.jpg';
+                          }}
+                        />
+                        <div style={{ minWidth: 0 }}>
+                          <strong>{user.fullName || user.username}</strong>
+                          <span>{user.phone || user.email}</span>
+                        </div>
                       </div>
                       <button
                         type="button"

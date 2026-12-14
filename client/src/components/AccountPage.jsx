@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useShop } from '../context/ShopContext';
 import { OrdersPage } from './OrdersPage';
 import { WishlistPage } from './WishlistPage';
+import { ProfilePhotoCropModal } from './ProfilePhotoCropModal';
 import {
   User,
   Package,
@@ -23,14 +24,20 @@ import {
   EyeOff,
   ShoppingBag,
   Plus as PlusIcon,
-  Minus
+  Minus,
+  Camera,
+  Loader2
 } from 'lucide-react';
+
+const DEFAULT_AVATAR = '/assets/images/logo/vibe-3d-logo.jpg';
+const MAX_PROFILE_PHOTO_BYTES = 5 * 1024 * 1024;
+const ALLOWED_PROFILE_PHOTO_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
 
 const AVATAR_PRESETS = [
   '/images/products/fashion/mens-winter-bomber-jacket.webp',
   '/images/products/accessories/midnight-square-smartwatch.webp',
   '/images/products/electronics/sony-anc-headphones.webp',
-  '/assets/images/logo/vibe-3d-logo.jpg'
+  DEFAULT_AVATAR
 ];
 
 const DEFAULT_PREFS = {
@@ -67,14 +74,21 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
   const [activeTab, setActiveTab] = useState(resolvedInitialTab);
 
   // A. Profile State
+  const photoInputRef = useRef(null);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [profileForm, setProfileForm] = useState({
     fullName: user?.fullName || '',
     phone: (user?.phone || '').replace(/^\+91/, ''),
-    profileImage: user?.profileImage || AVATAR_PRESETS[3]
+    profileImage: user?.profileImage || DEFAULT_AVATAR
   });
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileStatus, setProfileStatus] = useState(null);
+  const [pendingPhotoSrc, setPendingPhotoSrc] = useState('');
+  const [pendingPhotoName, setPendingPhotoName] = useState('');
+  const [showCropModal, setShowCropModal] = useState(false);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [photoRemoving, setPhotoRemoving] = useState(false);
+  const [photoError, setPhotoError] = useState('');
 
   // C. Address Book State
   const [addresses, setAddresses] = useState([]);
@@ -191,6 +205,126 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
       setProfileStatus({ type: 'error', text: 'Network error while updating profile.' });
     } finally {
       setProfileSaving(false);
+    }
+  };
+
+  const hasCustomAvatar = Boolean(user?.profileImage && user.profileImage !== DEFAULT_AVATAR);
+
+  const handleOpenFilePicker = () => {
+    setPhotoError('');
+    setProfileStatus(null);
+    if (photoInputRef.current) {
+      photoInputRef.current.value = '';
+      photoInputRef.current.click();
+    }
+  };
+
+  const handlePhotoFileSelected = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const mime = String(file.type || '').toLowerCase();
+    const extMatch = /\.(jpe?g|png|webp)$/i.test(file.name || '');
+    if ((!mime && !extMatch) || (mime && !ALLOWED_PROFILE_PHOTO_TYPES.has(mime))) {
+      setProfileStatus({
+        type: 'error',
+        text: 'Unsupported image format. Please choose a JPG, JPEG, PNG, or WEBP file.'
+      });
+      return;
+    }
+
+    if (file.size > MAX_PROFILE_PHOTO_BYTES) {
+      setProfileStatus({
+        type: 'error',
+        text: 'Image file is larger than 5 MB. Please select a photo under 5 MB.'
+      });
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string' && reader.result.startsWith('data:image/')) {
+        setPendingPhotoSrc(reader.result);
+        setPendingPhotoName(file.name || 'profile-photo');
+        setPhotoError('');
+        setShowCropModal(true);
+      } else {
+        setProfileStatus({ type: 'error', text: 'Could not read the selected image file.' });
+      }
+    };
+    reader.onerror = () => {
+      setProfileStatus({ type: 'error', text: 'Failed to load image preview. Please try another file.' });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleConfirmCroppedPhoto = async (croppedDataUrl) => {
+    setPhotoUploading(true);
+    setPhotoError('');
+    setProfileStatus(null);
+    try {
+      const res = await fetch('/api/auth/profile-photo', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ imageData: croppedDataUrl })
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.user) {
+        updateCurrentUser(data.user);
+        setProfileForm((prev) => ({
+          ...prev,
+          profileImage: data.user.profileImage || DEFAULT_AVATAR
+        }));
+        setShowCropModal(false);
+        setPendingPhotoSrc('');
+        setProfileStatus({
+          type: 'success',
+          text: 'Profile photo uploaded and updated across your VibeBazzar account.'
+        });
+      } else {
+        setPhotoError(data.message || 'Unable to upload profile photo. Please try again.');
+      }
+    } catch {
+      setPhotoError('Network error while uploading profile photo. Please try again.');
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    setPhotoRemoving(true);
+    setProfileStatus(null);
+    try {
+      const res = await fetch('/api/auth/profile-photo', {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.user) {
+        updateCurrentUser(data.user);
+        setProfileForm((prev) => ({ ...prev, profileImage: DEFAULT_AVATAR }));
+        setProfileStatus({
+          type: 'success',
+          text: 'Profile photo removed. Default VibeBazzar avatar restored.'
+        });
+      } else {
+        setProfileStatus({
+          type: 'error',
+          text: data.message || 'Could not remove profile photo right now.'
+        });
+      }
+    } catch {
+      setProfileStatus({
+        type: 'error',
+        text: 'Network error while removing profile photo.'
+      });
+    } finally {
+      setPhotoRemoving(false);
     }
   };
 
@@ -503,19 +637,79 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
                 <form onSubmit={handleSaveProfile} className="vb-profile-form">
                   <div className="vb-profile-avatar-picker">
                     <span>Profile Avatar</span>
-                    <div className="vb-avatar-preset-row">
-                      {AVATAR_PRESETS.map((src) => (
-                        <button
-                          key={src}
-                          type="button"
-                          disabled={!isEditingProfile}
-                          className={`vb-avatar-preset ${profileForm.profileImage === src ? 'is-selected' : ''}`}
-                          onClick={() => setProfileForm((p) => ({ ...p, profileImage: src }))}
-                        >
-                          <img src={src} alt="Avatar preset" />
-                        </button>
-                      ))}
+                    <div className="vb-avatar-upload-bar">
+                      <div className="vb-avatar-live-ring">
+                        <img
+                          src={user.profileImage || DEFAULT_AVATAR}
+                          alt={user.fullName || 'Customer Profile Avatar'}
+                          className="vb-profile-avatar-live"
+                          onError={(e) => {
+                            e.currentTarget.src = DEFAULT_AVATAR;
+                          }}
+                        />
+                        {photoUploading && (
+                          <div className="vb-avatar-uploading-overlay" aria-label="Uploading photo">
+                            <Loader2 size={20} className="vb-spin" />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="vb-avatar-upload-controls">
+                        <input
+                          ref={photoInputRef}
+                          type="file"
+                          accept="image/jpeg,image/jpg,image/png,image/webp"
+                          onChange={handlePhotoFileSelected}
+                          className="vb-sr-only"
+                          aria-label="Select profile photo from device"
+                        />
+                        <div className="vb-avatar-action-buttons">
+                          <button
+                            type="button"
+                            className="vb-avatar-upload-btn"
+                            onClick={handleOpenFilePicker}
+                            disabled={photoUploading || photoRemoving}
+                          >
+                            <Camera size={14} />
+                            <span>{hasCustomAvatar ? 'Change Photo' : 'Upload Photo'}</span>
+                          </button>
+                          {hasCustomAvatar && (
+                            <button
+                              type="button"
+                              className="vb-avatar-remove-btn"
+                              onClick={handleRemovePhoto}
+                              disabled={photoUploading || photoRemoving}
+                            >
+                              {photoRemoving ? (
+                                <Loader2 size={14} className="vb-spin" />
+                              ) : (
+                                <Trash2 size={14} />
+                              )}
+                              <span>{photoRemoving ? 'Removing...' : 'Remove Photo'}</span>
+                            </button>
+                          )}
+                        </div>
+                        <p className="vb-avatar-helper-text">
+                          JPG, PNG, or WEBP up to 5 MB • Crop &amp; reposition before saving
+                        </p>
+                      </div>
                     </div>
+
+                    {isEditingProfile && (
+                      <div className="vb-avatar-preset-row" style={{ marginTop: 10 }}>
+                        {AVATAR_PRESETS.map((src) => (
+                          <button
+                            key={src}
+                            type="button"
+                            className={`vb-avatar-preset ${profileForm.profileImage === src ? 'is-selected' : ''}`}
+                            onClick={() => setProfileForm((p) => ({ ...p, profileImage: src }))}
+                            title="Quick avatar option"
+                          >
+                            <img src={src} alt="Avatar preset" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="vb-profile-grid">
@@ -1231,6 +1425,23 @@ export const AccountPage = ({ initialTab = 'profile' }) => {
           </div>
         </div>
       </div>
+
+      {showCropModal && pendingPhotoSrc && (
+        <ProfilePhotoCropModal
+          imageSrc={pendingPhotoSrc}
+          initialFileName={pendingPhotoName}
+          uploading={photoUploading}
+          errorMessage={photoError}
+          onClose={() => {
+            if (!photoUploading) {
+              setShowCropModal(false);
+              setPendingPhotoSrc('');
+              setPhotoError('');
+            }
+          }}
+          onConfirmUpload={handleConfirmCroppedPhoto}
+        />
+      )}
     </section>
   );
 };

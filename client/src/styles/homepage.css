@@ -6293,3 +6293,352 @@
     flex-shrink: 0;
   }
 }
+
+/* Profile Photo Upload, Circular Preview, Header Avatar & Crop Modal */
+.vb-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.vb-spin {
+  animation: vbSpinAnim 0.85s linear infinite;
+}
+
+@keyframes vbSpinAnim {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vb-nav-action-with-avatar {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.vb-action-text-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.2;
+}
+
+.vb-header-avatar-thumb {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid #f97316;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.vb-dropdown-user-with-avatar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vb-dropdown-avatar-img {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid #f97316;
+  background: #fff7ed;
+  flex-shrink: 0;
+}
+
+.vb-avatar-upload-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.vb-avatar-live-ring {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 2.5px solid #f97316;
+  padding: 2px;
+  background: #ffffff;
+  box-shadow: 0 4px 12px rgba(249, 115, 22, 0.16);
+  flex-shrink: 0;
+}
+
+.vb-profile-avatar-live {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+.vb-avatar-uploading-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.55);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vb-avatar-upload-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vb-avatar-action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vb-avatar-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #f97316;
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.vb-avatar-upload-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(234, 88, 12, 0.25);
+}
+
+.vb-avatar-upload-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.vb-avatar-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #dc2626;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.vb-avatar-remove-btn:hover:not(:disabled) {
+  background: #fee2e2;
+}
+
+.vb-avatar-remove-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.vb-avatar-helper-text {
+  margin: 0;
+  font-size: 12px;
+  color: var(--vb-text-muted);
+}
+
+.vb-photo-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(4px);
+  z-index: 2600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.vb-photo-modal-card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--vb-card-bg, #ffffff);
+  color: var(--vb-text, #0f172a);
+  border: 1px solid var(--vb-card-border, #e2e8f0);
+  border-radius: 18px;
+  padding: 20px;
+  box-shadow: 0 24px 54px rgba(15, 23, 42, 0.35);
+}
+
+.vb-photo-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.vb-photo-modal-head h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.vb-photo-modal-head p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--vb-text-muted);
+}
+
+.vb-photo-modal-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--vb-card-border, #e2e8f0);
+  background: transparent;
+  color: var(--vb-text, #0f172a);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.vb-photo-stage-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.vb-photo-crop-stage {
+  position: relative;
+  width: 248px;
+  height: 248px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #0f172a;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.22);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.vb-photo-crop-stage:active {
+  cursor: grabbing;
+}
+
+.vb-photo-crop-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.vb-photo-crop-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid #f97316;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+}
+
+.vb-photo-drag-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--vb-text-muted);
+}
+
+.vb-photo-controls {
+  margin-bottom: 18px;
+}
+
+.vb-photo-zoom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vb-photo-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--vb-card-border, #e2e8f0);
+  background: transparent;
+  color: var(--vb-text, #0f172a);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.vb-photo-icon-btn:hover:not(:disabled) {
+  border-color: #f97316;
+  color: #f97316;
+}
+
+.vb-photo-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.vb-photo-zoom-slider {
+  flex: 1;
+  accent-color: #f97316;
+  cursor: pointer;
+}
+
+.vb-photo-modal-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 10px;
+}
+
+.vb-photo-save-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 44px;
+}
+
+@media (max-width: 480px) {
+  .vb-header-avatar-thumb {
+    width: 24px;
+    height: 24px;
+  }
+  .vb-photo-modal-card {
+    padding: 16px;
+  }
+  .vb-photo-crop-stage {
+    width: 220px;
+    height: 220px;
+  }
+  .vb-photo-modal-actions {
+    grid-template-columns: 1fr;
+  }
+}

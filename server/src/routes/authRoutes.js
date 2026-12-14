@@ -12,6 +12,8 @@ import {
   adminLogin,
   getMe,
   updateProfile,
+  uploadProfilePhoto,
+  removeProfilePhoto,
   changePassword,
   deleteAccount,
   logoutSession,
@@ -47,6 +49,8 @@ router.post('/admin/login', adminLogin);
 // Protected Customer Profile, Security, Address Book & Wishlist Routes
 router.get('/me', verifyToken, getMe);
 router.put('/profile', verifyToken, updateProfile);
+router.post('/profile-photo', verifyToken, uploadProfilePhoto);
+router.delete('/profile-photo', verifyToken, removeProfilePhoto);
 router.post('/change-password', verifyToken, changePassword);
 router.delete('/account', verifyToken, deleteAccount);
 

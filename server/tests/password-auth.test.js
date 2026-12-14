@@ -7,6 +7,11 @@ import {
   setSupabaseAuthHandlersForTests,
   resetAuthRateLimitsForTests
 } from '../src/services/supabaseAuthService.js';
+import {
+  setProfileStorageHandlersForTests,
+  parseAndValidateProfileImageData,
+  MAX_AVATAR_BYTES
+} from '../src/services/profileStorageService.js';
 import { resetAuthFallbackForTests } from '../src/controllers/authController.js';
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret_for_password_auth_suite';
@@ -18,6 +23,7 @@ let server;
 let baseUrl;
 const testEmail = `neha.patil.${Date.now()}.${crypto.randomInt(100, 999)}@example.com`;
 const supabaseMockStore = new Map(); // email -> { id, fullName, password, confirmed }
+const mockUploadedStorage = new Map(); // objectPath -> { mimeType, bytes }
 
 before(async () => {
   setSupabaseAuthHandlersForTests({
@@ -119,6 +125,29 @@ before(async () => {
 
   resetAuthRateLimitsForTests();
   resetAuthFallbackForTests();
+  mockUploadedStorage.clear();
+
+  setProfileStorageHandlersForTests({
+    upload: async ({ folder, objectPath, buffer, mimeType, previousUrl }) => {
+      if (previousUrl && previousUrl.includes(`/profile-images/${folder}/`)) {
+        const prevPath = previousUrl.split('/profile-images/')[1];
+        mockUploadedStorage.delete(prevPath);
+      }
+      mockUploadedStorage.set(objectPath, { mimeType, bytes: buffer.length });
+      return {
+        ok: true,
+        url: `https://mock-supabase.local/storage/v1/object/public/profile-images/${objectPath}`,
+        objectPath
+      };
+    },
+    remove: async ({ folder, currentUrl }) => {
+      if (currentUrl && currentUrl.includes(`/profile-images/${folder}/`)) {
+        const objPath = currentUrl.split('/profile-images/')[1];
+        mockUploadedStorage.delete(objPath);
+      }
+      return { ok: true };
+    }
+  });
 
   await new Promise((resolve) => {
     server = app.listen(0, () => {
@@ -130,6 +159,8 @@ before(async () => {
 
 after(async () => {
   setSupabaseAuthHandlersForTests(null);
+  setProfileStorageHandlersForTests(null);
+  mockUploadedStorage.clear();
   try {
     await pool.query('DELETE FROM users WHERE LOWER(email) = LOWER($1)', [testEmail]);
   } catch {}
@@ -468,5 +499,105 @@ describe('VibeBazzar Supabase Email & Password Authentication Suite', () => {
       body: JSON.stringify({ confirmText: 'DELETE' })
     });
     assert.equal(okDel.status, 200);
+  });
+
+  test('11. Profile Photo upload validates MIME/size, uploads, replaces, preserves across profile edits, and removes cleanly', async () => {
+    const email = `avatar.user.${Date.now()}@example.com`;
+    const signup = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Rohan Joshi',
+        email,
+        password: 'AvatarPass#123',
+        confirmPassword: 'AvatarPass#123'
+      })
+    });
+    assert.equal(signup.status, 201);
+    const tok = (await signup.json()).token;
+
+    // 1. Reject unsupported SVG / invalid magic bytes & oversize (> 5 MB)
+    const badMime = await fetch(`${baseUrl}/api/auth/profile-photo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+      body: JSON.stringify({ imageData: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' })
+    });
+    assert.equal(badMime.status, 400);
+
+    const fakePngHeader = Buffer.from('not_really_a_png_file', 'utf8').toString('base64');
+    const badMagic = await fetch(`${baseUrl}/api/auth/profile-photo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+      body: JSON.stringify({ imageData: `data:image/png;base64,${fakePngHeader}` })
+    });
+    assert.equal(badMagic.status, 400);
+
+    const hugeBuf = Buffer.alloc(MAX_AVATAR_BYTES + 128, 0);
+    hugeBuf[0] = 0x89; hugeBuf[1] = 0x50; hugeBuf[2] = 0x4e; hugeBuf[3] = 0x47;
+    const hugeCheck = parseAndValidateProfileImageData(`data:image/png;base64,${hugeBuf.toString('base64')}`);
+    assert.equal(hugeCheck.valid, false);
+    assert.match(hugeCheck.message, /5 MB/i);
+
+    // 2. Upload valid 1x1 PNG
+    const validPngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const uploadRes = await fetch(`${baseUrl}/api/auth/profile-photo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+      body: JSON.stringify({ imageData: `data:image/png;base64,${validPngBase64}` })
+    });
+    assert.equal(uploadRes.status, 200);
+    const uploadJson = await uploadRes.json();
+    assert.equal(uploadJson.success, true);
+    assert.match(uploadJson.profileImage, /\/profile-images\/.+\.png$/);
+    assert.equal(mockUploadedStorage.size, 1);
+
+    // 3. Updating Full Name without specifying profileImage preserves uploaded photo
+    const renameRes = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+      body: JSON.stringify({ fullName: 'Rohan Kulkarni' })
+    });
+    assert.equal(renameRes.status, 200);
+    const renameJson = await renameRes.json();
+    assert.equal(renameJson.user.fullName, 'Rohan Kulkarni');
+    assert.equal(renameJson.user.profileImage, uploadJson.profileImage);
+
+    // 4. Replace photo with valid WEBP magic bytes (previous object removed from storage)
+    const webpBuf = Buffer.from('RIFF\x18\x00\x00\x00WEBPVP8 ', 'latin1');
+    const replaceRes = await fetch(`${baseUrl}/api/auth/profile-photo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+      body: JSON.stringify({ imageData: `data:image/webp;base64,${webpBuf.toString('base64')}` })
+    });
+    assert.equal(replaceRes.status, 200);
+    const replaceJson = await replaceRes.json();
+    assert.match(replaceJson.profileImage, /\/profile-images\/.+\.webp$/);
+    assert.notEqual(replaceJson.profileImage, uploadJson.profileImage);
+    assert.equal(mockUploadedStorage.size, 1);
+
+    // 5. GET /api/auth/me returns persistent profile photo
+    const meRes = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${tok}` }
+    });
+    assert.equal(meRes.status, 200);
+    assert.equal((await meRes.json()).user.profileImage, replaceJson.profileImage);
+
+    // 6. Remove photo clears storage object & resets profileImage to ''
+    const delRes = await fetch(`${baseUrl}/api/auth/profile-photo`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${tok}` }
+    });
+    assert.equal(delRes.status, 200);
+    const delJson = await delRes.json();
+    assert.equal(delJson.profileImage, '');
+    assert.equal(delJson.user.profileImage, '');
+    assert.equal(mockUploadedStorage.size, 0);
+
+    const meAfterDel = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${tok}` }
+    });
+    assert.equal(meAfterDel.status, 200);
+    assert.equal((await meAfterDel.json()).user.profileImage, '');
   });
 });

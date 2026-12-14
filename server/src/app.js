@@ -34,6 +34,7 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use('/api/auth/profile-photo', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '1mb' }));
 
 // Static Public & Dist Assets (Dist first for compiled bundles)
