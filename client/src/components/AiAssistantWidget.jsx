@@ -1,0 +1,993 @@
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import {
+  Sparkles,
+  X,
+  Send,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  ShoppingBag,
+  Heart,
+  Package,
+  Scale,
+  Check,
+  RotateCcw,
+  Maximize2,
+  Minimize2,
+  ArrowUpRight,
+  LogIn,
+  ShieldCheck,
+  HelpCircle,
+  Star
+} from 'lucide-react';
+import { useShop } from '../context/ShopContext';
+
+const STARTER_PROMPTS = {
+  en: [
+    'Best headphones under ₹2,000',
+    'Compare Puma vs Adidas shoes',
+    'Track my latest order',
+    'What is your return policy?',
+    'Recommend products for me'
+  ],
+  hi: [
+    '₹2,000 के अंदर बेस्ट हेडफोन दिखाओ',
+    'Puma vs Adidas compare करो',
+    'मेरा ऑर्डर कहाँ है?',
+    'रिटर्न और रिफंड पॉलिसी बताओ',
+    'मेरे लिए बेस्ट प्रोडक्ट्स सुझाएं'
+  ]
+};
+
+const WELCOME_MESSAGES = {
+  en: 'Hi! I am **VibeAI**, your smart VibeBazzar assistant. Ask me in **English or Hindi**, compare products, check real order updates, or add items to your cart & wishlist!',
+  hi: 'नमस्ते! मैं **VibeAI** हूं, आपका VibeBazzar स्मार्ट असिस्टेंट। मुझसे **हिंदी या अंग्रेजी** में पूछें — प्रोडक्ट खोजें, तुलना करें, ऑर्डर ट्रैक करें, या कार्ट और विशलिस्ट में जोड़ें!'
+};
+
+function renderFormattedText(text = '') {
+  const parts = String(text).split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+function createWelcomeMessage(lang = 'en') {
+  return {
+    id: `welcome-${lang}`,
+    role: 'assistant',
+    language: lang,
+    text: WELCOME_MESSAGES[lang] || WELCOME_MESSAGES.en,
+    followUps: STARTER_PROMPTS[lang] || STARTER_PROMPTS.en,
+    createdAt: Date.now()
+  };
+}
+
+export const AiAssistantWidget = () => {
+  const {
+    user,
+    token,
+    cart,
+    wishlist,
+    recentlyViewed,
+    activePage,
+    formatPrice,
+    addToCart,
+    removeFromCart,
+    clearCart,
+    toggleWishlist,
+    isInWishlist,
+    openProductPage,
+    openSearchPage,
+    openCategoryPage,
+    setActivePage,
+    setIsCartOpen,
+    requireAuthForPage
+  } = useShop();
+
+  const [isOpen, setIsOpen] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [language, setLanguage] = useState('en'); // 'en' | 'hi'
+  const [messages, setMessages] = useState(() => [createWelcomeMessage('en')]);
+  const [inputValue, setInputValue] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorBanner, setErrorBanner] = useState('');
+  const [autoSpeak, setAutoSpeak] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [speakingId, setSpeakingId] = useState(null);
+  const [aiStatus, setAiStatus] = useState({ provider: 'grounded_engine', externalAiConfigured: false });
+  const [compareBasket, setCompareBasket] = useState([]);
+  const [convContext, setConvContext] = useState({
+    lastProductIds: [],
+    lastCategory: 'all',
+    lastBrand: '',
+    lastQuery: '',
+    lastMaxObservedPrice: null,
+    pendingAction: null
+  });
+
+  const messagesEndRef = useRef(null);
+  const inputRef = useRef(null);
+  const recognitionRef = useRef(null);
+
+  const speechSupported = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+  }, []);
+
+  const ttsSupported = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return Boolean(window.speechSynthesis);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    fetch('/api/assistant/status', {
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    })
+      .then((r) => r.json())
+      .then((res) => {
+        if (res?.success && res.assistant) {
+          setAiStatus(res.assistant);
+        }
+      })
+      .catch(() => {});
+  }, [isOpen, token]);
+
+  useEffect(() => {
+    if (isOpen && messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages, isLoading, isOpen]);
+
+  useEffect(() => {
+    if (isOpen) {
+      const timer = setTimeout(() => inputRef.current?.focus(), 220);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    const onEsc = (e) => {
+      if (e.key === 'Escape' && isOpen) setIsOpen(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [isOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        try { recognitionRef.current.stop(); } catch {}
+      }
+      if (typeof window !== 'undefined' && window.speechSynthesis) {
+        try { window.speechSynthesis.cancel(); } catch {}
+      }
+    };
+  }, []);
+
+  if (activePage === 'admin') return null;
+
+  const speakText = (rawText, msgLang = language, msgId = null) => {
+    if (!ttsSupported) return;
+    try {
+      window.speechSynthesis.cancel();
+      if (msgId && speakingId === msgId) {
+        setSpeakingId(null);
+        return;
+      }
+      const clean = String(rawText || '').replace(/\*\*/g, '').replace(/[#_`]/g, '');
+      const utter = new SpeechSynthesisUtterance(clean);
+      utter.lang = msgLang === 'hi' ? 'hi-IN' : 'en-IN';
+      utter.rate = 1.02;
+      utter.onend = () => setSpeakingId(null);
+      utter.onerror = () => setSpeakingId(null);
+      setSpeakingId(msgId);
+      window.speechSynthesis.speak(utter);
+    } catch {
+      setSpeakingId(null);
+    }
+  };
+
+  const executeConfirmedAction = (pendingAction) => {
+    if (!pendingAction || !pendingAction.type) return '';
+
+    const prod = pendingAction.product;
+    switch (pendingAction.type) {
+      case 'CART_ADD':
+        if (prod) {
+          addToCart(prod, pendingAction.quantity || 1);
+          return language === 'hi'
+            ? `**${prod.title}** आपके कार्ट में जोड़ दिया गया है!`
+            : `Added **${prod.title}** to your VibeBazzar cart!`;
+        }
+        return '';
+      case 'CART_REMOVE':
+        if (prod) {
+          removeFromCart(prod.id);
+          return language === 'hi'
+            ? `**${prod.title}** आपके कार्ट से हटा दिया गया है।`
+            : `Removed **${prod.title}** from your shopping cart.`;
+        }
+        return '';
+      case 'CART_CLEAR':
+        clearCart();
+        return language === 'hi' ? 'आपका कार्ट खाली कर दिया गया है।' : 'Your shopping cart has been cleared.';
+      case 'WISHLIST_ADD':
+        if (prod && !isInWishlist(prod.id)) {
+          toggleWishlist(prod);
+        }
+        return prod
+          ? (language === 'hi' ? `**${prod.title}** आपकी विशलिस्ट में सेव हो गया है!` : `Saved **${prod.title}** to your wishlist!`)
+          : '';
+      case 'WISHLIST_REMOVE':
+        if (prod && isInWishlist(prod.id)) {
+          toggleWishlist(prod);
+        }
+        return prod
+          ? (language === 'hi' ? `**${prod.title}** आपकी विशलिस्ट से हटा दिया गया है।` : `Removed **${prod.title}** from your wishlist.`)
+          : '';
+      default:
+        return '';
+    }
+  };
+
+  const handleConfirmCardAction = (msgId, pendingAction, approved) => {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === msgId ? { ...m, pendingActionResolved: approved ? 'confirmed' : 'cancelled' } : m
+      )
+    );
+    setConvContext((prev) => ({ ...prev, pendingAction: null }));
+
+    if (!approved) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `sys-${Date.now()}`,
+          role: 'assistant',
+          language,
+          text: language === 'hi' ? 'क्रिया रद्द कर दी गई है।' : 'Action cancelled cleanly. Let me know what else you need!',
+          createdAt: Date.now()
+        }
+      ]);
+      return;
+    }
+
+    const confirmationText = executeConfirmedAction(pendingAction);
+    if (confirmationText) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `sys-${Date.now()}`,
+          role: 'assistant',
+          language,
+          text: confirmationText,
+          actions: pendingAction.type?.startsWith('CART')
+            ? [{ type: 'OPEN_CART', label: language === 'hi' ? 'कार्ट देखें' : 'View Cart Drawer' }]
+            : [{ type: 'OPEN_WISHLIST', label: language === 'hi' ? 'विशलिस्ट खोलें' : 'View Wishlist' }],
+          createdAt: Date.now()
+        }
+      ]);
+    }
+  };
+
+  const queueQuickCartConfirmation = (product) => {
+    if (!product) return;
+    if ((product.stock ?? 0) <= 0) {
+      setErrorBanner(language === 'hi' ? 'यह प्रोडक्ट अभी स्टॉक में नहीं है।' : `"${product.title}" is currently out of stock.`);
+      return;
+    }
+    const action = { type: 'CART_ADD', product, quantity: 1 };
+    setConvContext((prev) => ({ ...prev, pendingAction: action }));
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `confirm-prompt-${Date.now()}`,
+        role: 'assistant',
+        language,
+        text: language === 'hi'
+          ? `कृपया पुष्टि करें: **${product.title}** (${formatINRPrice(product.price)}) को कार्ट में जोड़ें?`
+          : `Confirm adding **${product.title}** (${formatPrice(product.price)}) to your shopping cart:`,
+        pendingAction: action,
+        createdAt: Date.now()
+      }
+    ]);
+  };
+
+  function formatINRPrice(val) {
+    return formatPrice ? formatPrice(val) : `₹${Math.round(Number(val) || 0).toLocaleString('en-IN')}`;
+  }
+
+  const toggleCompareCandidate = (product) => {
+    setCompareBasket((prev) => {
+      if (prev.some((p) => p.id === product.id)) {
+        return prev.filter((p) => p.id !== product.id);
+      }
+      if (prev.length >= 3) {
+        return [...prev.slice(1), product];
+      }
+      return [...prev, product];
+    });
+  };
+
+  const triggerSelectedComparison = async () => {
+    if (compareBasket.length < 2 || isLoading) return;
+    const names = compareBasket.map((p) => p.title).join(' vs ');
+    await sendMessage(`Compare ${compareBasket.map((p) => p.brand).join(' vs ')}`, {
+      overrideContext: {
+        ...convContext,
+        lastProductIds: compareBasket.map((p) => p.id)
+      },
+      displayText: `Compare: ${names}`
+    });
+    setCompareBasket([]);
+  };
+
+  const sendMessage = async (rawText, opts = {}) => {
+    const trimmed = String(rawText || inputValue).trim();
+    if (!trimmed || isLoading) return;
+
+    setErrorBanner('');
+    setInputValue('');
+    const userMsg = {
+      id: `user-${Date.now()}`,
+      role: 'user',
+      text: opts.displayText || trimmed,
+      language,
+      createdAt: Date.now()
+    };
+    setMessages((prev) => [...prev, userMsg]);
+    setIsLoading(true);
+
+    try {
+      const compactHistory = messages.slice(-6).map((m) => ({
+        role: m.role,
+        text: m.text
+      }));
+
+      const res = await fetch('/api/assistant/chat', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({
+          message: trimmed,
+          language,
+          history: compactHistory,
+          context: opts.overrideContext || convContext,
+          clientContext: {
+            cart: cart.slice(0, 12).map((c) => ({
+              id: c.id,
+              title: c.title,
+              brand: c.brand,
+              category: c.category,
+              price: c.price,
+              quantity: c.quantity,
+              imageDefault: c.imageDefault
+            })),
+            wishlist: wishlist.slice(0, 12).map((w) => ({
+              id: w.id,
+              title: w.title,
+              brand: w.brand,
+              category: w.category,
+              price: w.price,
+              imageDefault: w.imageDefault
+            })),
+            recentlyViewed: recentlyViewed.slice(0, 8).map((r) => ({
+              id: r.id,
+              title: r.title,
+              brand: r.brand,
+              category: r.category
+            }))
+          }
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.message || 'Unable to reach VibeAI right now.');
+      }
+
+      if (data.contextUpdate) {
+        setConvContext(data.contextUpdate);
+      }
+
+      let extraNote = '';
+      if (data.executePendingAction) {
+        extraNote = executeConfirmedAction(data.executePendingAction);
+      }
+
+      const assistantMsgId = `bot-${Date.now()}`;
+      const replyText = extraNote || data.reply || '';
+
+      const botMsg = {
+        id: assistantMsgId,
+        role: 'assistant',
+        language: data.language || language,
+        text: replyText,
+        products: data.products || [],
+        comparison: data.comparison || null,
+        orders: data.orders || null,
+        pendingAction: data.pendingAction || null,
+        actions: data.actions || [],
+        followUps: data.followUps || [],
+        requiresAuth: Boolean(data.requiresAuth),
+        createdAt: Date.now()
+      };
+
+      setMessages((prev) => [...prev, botMsg]);
+
+      if (autoSpeak && replyText) {
+        speakText(replyText, botMsg.language, assistantMsgId);
+      }
+    } catch (err) {
+      setErrorBanner(err.message || 'Network issue. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleActionButton = (act) => {
+    if (!act) return;
+    switch (act.type) {
+      case 'OPEN_LOGIN':
+        requireAuthForPage('orders', 'Sign in to view your personal order tracking updates.');
+        setIsOpen(false);
+        break;
+      case 'OPEN_ORDERS':
+        setActivePage('orders');
+        setIsOpen(false);
+        break;
+      case 'OPEN_CART':
+        setIsCartOpen(true);
+        break;
+      case 'OPEN_WISHLIST':
+        setActivePage('wishlist');
+        setIsOpen(false);
+        break;
+      case 'OPEN_SUPPORT':
+        setActivePage('support');
+        setIsOpen(false);
+        break;
+      case 'OPEN_SEARCH':
+        if (act.value) openSearchPage(act.value);
+        setIsOpen(false);
+        break;
+      case 'OPEN_CATEGORY':
+        if (act.value) openCategoryPage(act.value);
+        setIsOpen(false);
+        break;
+      default:
+        break;
+    }
+  };
+
+  const toggleVoiceInput = () => {
+    if (!speechSupported) {
+      setErrorBanner(
+        language === 'hi'
+          ? 'इस ब्राउज़र में वॉइस इनपुट समर्थित नहीं है। कृपया Chrome या Edge उपयोग करें।'
+          : 'Voice input is not supported in this browser. Please type your query or try Chrome/Edge.'
+      );
+      return;
+    }
+
+    if (isListening && recognitionRef.current) {
+      try { recognitionRef.current.stop(); } catch {}
+      setIsListening(false);
+      return;
+    }
+
+    setErrorBanner('');
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const rec = new SpeechRec();
+    rec.lang = language === 'hi' ? 'hi-IN' : 'en-IN';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+
+    rec.onstart = () => setIsListening(true);
+    rec.onend = () => setIsListening(false);
+    rec.onerror = (ev) => {
+      setIsListening(false);
+      if (ev?.error === 'not-allowed') {
+        setErrorBanner(
+          language === 'hi'
+            ? 'माइक्रोफ़ोन अनुमति अस्वीकार की गई।'
+            : 'Microphone permission was denied. Please allow mic access to use voice chat.'
+        );
+      }
+    };
+    rec.onresult = (event) => {
+      const transcript = event?.results?.[0]?.[0]?.transcript || '';
+      if (transcript.trim()) {
+        setInputValue(transcript.trim());
+        sendMessage(transcript.trim());
+      }
+    };
+
+    recognitionRef.current = rec;
+    try {
+      rec.start();
+    } catch {
+      setIsListening(false);
+    }
+  };
+
+  const switchLanguage = (nextLang) => {
+    setLanguage(nextLang);
+    setMessages((prev) => {
+      if (prev.length === 1 && prev[0].id.startsWith('welcome-')) {
+        return [createWelcomeMessage(nextLang)];
+      }
+      return prev;
+    });
+  };
+
+  const resetConversation = () => {
+    setConvContext({
+      lastProductIds: [],
+      lastCategory: 'all',
+      lastBrand: '',
+      lastQuery: '',
+      lastMaxObservedPrice: null,
+      pendingAction: null
+    });
+    setCompareBasket([]);
+    setErrorBanner('');
+    setMessages([createWelcomeMessage(language)]);
+  };
+
+  return (
+    <>
+      {/* Floating AI Assistant Trigger */}
+      {!isOpen && (
+        <button
+          type="button"
+          className={`vb-ai-fab ${activePage === 'account' ? 'is-above-mobile-dock' : ''}`}
+          onClick={() => setIsOpen(true)}
+          aria-label="Open VibeAI Shopping Assistant"
+        >
+          <span className="vb-ai-fab-ring" aria-hidden="true" />
+          <span className="vb-ai-fab-orb">
+            <Sparkles size={20} />
+          </span>
+          <span className="vb-ai-fab-label">
+            <strong>VibeAI</strong>
+            <small>{language === 'hi' ? 'शॉपिंग मदद' : 'Assistant'}</small>
+          </span>
+        </button>
+      )}
+
+      {/* Floating Chat Drawer */}
+      {isOpen && (
+        <aside
+          className={`vb-ai-drawer ${isExpanded ? 'is-expanded' : ''}`}
+          role="dialog"
+          aria-label="VibeBazzar AI Shopping Assistant"
+        >
+          {/* Header */}
+          <header className="vb-ai-header">
+            <div className="vb-ai-header-id">
+              <div className="vb-ai-header-orb">
+                <Sparkles size={18} />
+              </div>
+              <div>
+                <div className="vb-ai-header-title">
+                  <strong>VibeAI Assistant</strong>
+                  <span className="vb-ai-live-dot" title={aiStatus.externalAiConfigured ? `AI: ${aiStatus.provider}` : 'Live Catalog Engine'} />
+                </div>
+                <span className="vb-ai-header-sub">
+                  {language === 'hi'
+                    ? 'प्रोडक्ट, ऑर्डर, तुलना और सहायता'
+                    : user ? `Helping ${user.username} • Live DB` : 'Smart Discovery • EN & हिन्दी'}
+                </span>
+              </div>
+            </div>
+
+            <div className="vb-ai-header-tools">
+              <div className="vb-ai-lang-pill" role="group" aria-label="Chat language">
+                <button
+                  type="button"
+                  className={language === 'en' ? 'is-active' : ''}
+                  onClick={() => switchLanguage('en')}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  className={language === 'hi' ? 'is-active' : ''}
+                  onClick={() => switchLanguage('hi')}
+                >
+                  हिं
+                </button>
+              </div>
+
+              {ttsSupported && (
+                <button
+                  type="button"
+                  className={`vb-ai-icon-btn ${autoSpeak ? 'is-on' : ''}`}
+                  onClick={() => {
+                    if (autoSpeak && window.speechSynthesis) window.speechSynthesis.cancel();
+                    setAutoSpeak((v) => !v);
+                  }}
+                  title={autoSpeak ? 'Mute auto voice replies' : 'Enable voice replies'}
+                  aria-label="Toggle text to speech"
+                >
+                  {autoSpeak ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="vb-ai-icon-btn vb-ai-expand-btn"
+                onClick={() => setIsExpanded((v) => !v)}
+                title={isExpanded ? 'Compact view' : 'Expand chat window'}
+                aria-label="Toggle wide chat window"
+              >
+                {isExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              </button>
+
+              <button
+                type="button"
+                className="vb-ai-icon-btn"
+                onClick={resetConversation}
+                title="Reset conversation"
+                aria-label="Reset conversation"
+              >
+                <RotateCcw size={15} />
+              </button>
+
+              <button
+                type="button"
+                className="vb-ai-icon-btn vb-ai-close-btn"
+                onClick={() => setIsOpen(false)}
+                title="Close assistant"
+                aria-label="Close AI Shopping Assistant"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          </header>
+
+          {/* Optional Compare Selection Bar */}
+          {compareBasket.length > 0 && (
+            <div className="vb-ai-compare-bar">
+              <span>
+                <Scale size={14} />
+                {compareBasket.length}/3 {language === 'hi' ? 'तुलना के लिए चुने गए' : 'selected for comparison'}
+              </span>
+              <div className="vb-ai-compare-bar-btns">
+                <button type="button" className="vb-ai-clear-cmp" onClick={() => setCompareBasket([])}>
+                  {language === 'hi' ? 'साफ़ करें' : 'Clear'}
+                </button>
+                <button
+                  type="button"
+                  className="vb-ai-run-cmp"
+                  disabled={compareBasket.length < 2 || isLoading}
+                  onClick={triggerSelectedComparison}
+                >
+                  {language === 'hi' ? 'तुलना करें' : 'Compare Now'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Message Stream */}
+          <div className="vb-ai-messages">
+            {messages.map((msg, mIdx) => {
+              const isLastBot = msg.role === 'assistant' && mIdx === messages.length - 1;
+              return (
+                <div key={msg.id} className={`vb-ai-msg vb-ai-msg--${msg.role}`}>
+                  <div className="vb-ai-bubble">
+                    <div className="vb-ai-bubble-top">
+                      <p>{renderFormattedText(msg.text)}</p>
+                      {msg.role === 'assistant' && ttsSupported && (
+                        <button
+                          type="button"
+                          className={`vb-ai-speak-btn ${speakingId === msg.id ? 'is-speaking' : ''}`}
+                          onClick={() => speakText(msg.text, msg.language, msg.id)}
+                          aria-label="Read message aloud"
+                          title="Listen"
+                        >
+                          <Volume2 size={13} />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Product Discovery / Recommendation Cards */}
+                    {Array.isArray(msg.products) && msg.products.length > 0 && !msg.comparison && !msg.pendingAction && (
+                      <div className="vb-ai-prod-grid">
+                        {msg.products.map((p) => {
+                          const wished = isInWishlist(p.id);
+                          const cmpSelected = compareBasket.some((c) => c.id === p.id);
+                          const outOfStock = (p.stock ?? 0) <= 0;
+                          return (
+                            <div key={p.id} className="vb-ai-prod-card">
+                              <div
+                                className="vb-ai-prod-thumb"
+                                onClick={() => openProductPage(p)}
+                              >
+                                <img
+                                  src={p.imageDefault || '/images/placeholder-product.svg'}
+                                  alt={p.title}
+                                  loading="lazy"
+                                  onError={(e) => {
+                                    e.currentTarget.src = '/images/placeholder-product.svg';
+                                  }}
+                                />
+                                {p.discountPercent > 0 && (
+                                  <span className="vb-ai-prod-disc">-{p.discountPercent}%</span>
+                                )}
+                              </div>
+                              <div className="vb-ai-prod-body">
+                                <span className="vb-ai-prod-brand">{p.brand}</span>
+                                <h4 onClick={() => openProductPage(p)}>{p.title}</h4>
+                                <div className="vb-ai-prod-meta">
+                                  <span className="vb-ai-prod-rating">
+                                    <Star size={11} fill="currentColor" /> {Number(p.rating || 4.5).toFixed(1)}
+                                  </span>
+                                  <span className={`vb-ai-prod-stock ${outOfStock ? 'is-out' : ''}`}>
+                                    {outOfStock ? (language === 'hi' ? 'स्टॉक खत्म' : 'Out of Stock') : 'In Stock'}
+                                  </span>
+                                </div>
+                                <div className="vb-ai-prod-price-row">
+                                  <strong>{formatINRPrice(p.price)}</strong>
+                                  {p.originalPrice > p.price && (
+                                    <span>{formatINRPrice(p.originalPrice)}</span>
+                                  )}
+                                </div>
+                                <div className="vb-ai-prod-btns">
+                                  <button
+                                    type="button"
+                                    className="vb-ai-cart-btn"
+                                    disabled={outOfStock}
+                                    onClick={() => queueQuickCartConfirmation(p)}
+                                  >
+                                    <ShoppingBag size={12} /> {language === 'hi' ? 'कार्ट' : 'Add'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`vb-ai-wish-btn ${wished ? 'is-wished' : ''}`}
+                                    onClick={() => toggleWishlist(p)}
+                                    aria-label="Save to wishlist"
+                                    title={wished ? 'In Wishlist' : 'Save to Wishlist'}
+                                  >
+                                    <Heart size={12} fill={wished ? 'currentColor' : 'none'} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`vb-ai-cmp-btn ${cmpSelected ? 'is-picked' : ''}`}
+                                    onClick={() => toggleCompareCandidate(p)}
+                                    aria-label="Compare product"
+                                    title={cmpSelected ? 'Selected to compare' : 'Select to compare'}
+                                  >
+                                    <Scale size={12} />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Product Comparison Matrix */}
+                    {msg.comparison && Array.isArray(msg.comparison.products) && (
+                      <div className="vb-ai-compare-card">
+                        <div className="vb-ai-compare-scroll">
+                          <table>
+                            <thead>
+                              <tr>
+                                <th>{language === 'hi' ? 'विवरण' : 'Spec'}</th>
+                                {msg.comparison.products.map((cp) => (
+                                  <th key={cp.id}>
+                                    <button type="button" className="vb-ai-cmp-prod-head" onClick={() => openProductPage(cp)}>
+                                      <img
+                                        src={cp.imageDefault || '/images/placeholder-product.svg'}
+                                        alt={cp.title}
+                                        onError={(e) => { e.currentTarget.src = '/images/placeholder-product.svg'; }}
+                                      />
+                                      <span>{cp.title}</span>
+                                    </button>
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {msg.comparison.rows.map((row) => (
+                                <tr key={row.label}>
+                                  <td>{row.label}</td>
+                                  {row.values.map((val, vi) => (
+                                    <td key={vi}>{val}</td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Pending Cart / Wishlist Confirmation Card */}
+                    {msg.pendingAction && !msg.pendingActionResolved && (
+                      <div className="vb-ai-confirm-card">
+                        {msg.pendingAction.product && (
+                          <div className="vb-ai-confirm-prod">
+                            <img
+                              src={msg.pendingAction.product.imageDefault || '/images/placeholder-product.svg'}
+                              alt={msg.pendingAction.product.title}
+                              onError={(e) => { e.currentTarget.src = '/images/placeholder-product.svg'; }}
+                            />
+                            <div>
+                              <strong>{msg.pendingAction.product.title}</strong>
+                              <span>{formatINRPrice(msg.pendingAction.product.price)} • {msg.pendingAction.product.brand}</span>
+                            </div>
+                          </div>
+                        )}
+                        <div className="vb-ai-confirm-btns">
+                          <button
+                            type="button"
+                            className="vb-ai-confirm-yes"
+                            onClick={() => handleConfirmCardAction(msg.id, msg.pendingAction, true)}
+                          >
+                            <Check size={14} /> {language === 'hi' ? 'पुष्टि करें' : 'Confirm'}
+                          </button>
+                          <button
+                            type="button"
+                            className="vb-ai-confirm-no"
+                            onClick={() => handleConfirmCardAction(msg.id, msg.pendingAction, false)}
+                          >
+                            <X size={14} /> {language === 'hi' ? 'रद्द करें' : 'Cancel'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Real Authenticated Order Status Cards */}
+                    {Array.isArray(msg.orders) && msg.orders.length > 0 && (
+                      <div className="vb-ai-orders-stack">
+                        {msg.orders.map((ord) => (
+                          <div key={ord.id} className="vb-ai-order-card">
+                            <div className="vb-ai-order-top">
+                              <code>#{ord.id}</code>
+                              <span className={`vb-ai-order-pill is-${String(ord.orderStatus).toLowerCase()}`}>
+                                {ord.orderStatus}
+                              </span>
+                            </div>
+                            <div className="vb-ai-order-meta">
+                              <span>{formatINRPrice(ord.totalAmount)} • {ord.paymentStatus}</span>
+                              <span>
+                                {new Date(ord.createdAt).toLocaleDateString('en-IN', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric'
+                                })}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Contextual Navigation / Auth Actions */}
+                    {Array.isArray(msg.actions) && msg.actions.length > 0 && (
+                      <div className="vb-ai-action-row">
+                        {msg.actions.map((act, ai) => (
+                          <button
+                            key={ai}
+                            type="button"
+                            className={`vb-ai-action-btn ${act.type === 'OPEN_LOGIN' ? 'is-primary' : ''}`}
+                            onClick={() => handleActionButton(act)}
+                          >
+                            {act.type === 'OPEN_LOGIN' ? <LogIn size={13} /> : act.type === 'OPEN_ORDERS' ? <Package size={13} /> : act.type === 'OPEN_SUPPORT' ? <HelpCircle size={13} /> : <ArrowUpRight size={13} />}
+                            <span>{act.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Follow-up Suggestion Chips */}
+                  {isLastBot && Array.isArray(msg.followUps) && msg.followUps.length > 0 && !isLoading && (
+                    <div className="vb-ai-chips">
+                      {msg.followUps.map((chip) => (
+                        <button
+                          key={chip}
+                          type="button"
+                          className="vb-ai-chip"
+                          onClick={() => sendMessage(chip)}
+                        >
+                          {chip}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {isLoading && (
+              <div className="vb-ai-msg vb-ai-msg--assistant">
+                <div className="vb-ai-bubble vb-ai-typing-bubble">
+                  <div className="vb-ai-typing" aria-label="VibeAI is typing">
+                    <span /><span /><span />
+                  </div>
+                  <small>{language === 'hi' ? 'सोच रहा है...' : 'Searching live catalog...'}</small>
+                </div>
+              </div>
+            )}
+
+            <div ref={messagesEndRef} />
+          </div>
+
+          {errorBanner && (
+            <div className="vb-ai-error-bar" role="alert">
+              <span>{errorBanner}</span>
+              <button type="button" onClick={() => setErrorBanner('')} aria-label="Dismiss error">
+                <X size={13} />
+              </button>
+            </div>
+          )}
+
+          {/* Input Bar */}
+          <form
+            className="vb-ai-input-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              sendMessage();
+            }}
+          >
+            <button
+              type="button"
+              className={`vb-ai-mic-btn ${isListening ? 'is-listening' : ''}`}
+              onClick={toggleVoiceInput}
+              title={isListening ? 'Stop voice input' : `Speak in ${language === 'hi' ? 'Hindi' : 'English'}`}
+              aria-label="Voice input"
+            >
+              {isListening ? <MicOff size={17} /> : <Mic size={17} />}
+            </button>
+
+            <input
+              ref={inputRef}
+              type="text"
+              maxLength={500}
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              placeholder={
+                isListening
+                  ? (language === 'hi' ? 'सुन रहा हूं...' : 'Listening...')
+                  : (language === 'hi' ? 'हेडफोन, ऑर्डर या पॉलिसी पूछें...' : 'Ask for products, comparisons, orders...')
+              }
+              aria-label="Ask VibeAI Shopping Assistant"
+            />
+
+            <button
+              type="submit"
+              className="vb-ai-send-btn"
+              disabled={!inputValue.trim() || isLoading}
+              aria-label="Send message"
+            >
+              <Send size={16} />
+            </button>
+          </form>
+
+          <div className="vb-ai-foot-note">
+            <ShieldCheck size={12} />
+            <span>
+              {language === 'hi'
+                ? 'रियल डेटाबेस मूल्य और सुरक्षित ऑर्डर एक्सेस'
+                : 'Live catalog prices & privacy-protected order tracking'}
+            </span>
+          </div>
+        </aside>
+      )}
+    </>
+  );
+};

@@ -1166,10 +1166,10 @@ footer {
 /* 5. Notification Toast - Floating Dynamic Island / Mac Notification Center */
 .notification-toast {
   position: fixed !important;
-  bottom: 24px !important;
+  bottom: 94px !important;
   right: 24px !important;
   left: auto !important;
-  z-index: 9999 !important;
+  z-index: 9450 !important;
   background: var(--bg-surface-elevated) !important;
   backdrop-filter: blur(24px) saturate(190%) !important;
   -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
@@ -2468,7 +2468,7 @@ footer {
   .notification-toast {
     left: 12px !important;
     right: 12px !important;
-    bottom: 16px !important;
+    bottom: 84px !important;
     max-width: calc(100% - 24px) !important;
     padding: 10px 14px !important;
     border-radius: 14px !important;

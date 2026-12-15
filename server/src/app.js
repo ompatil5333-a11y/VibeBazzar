@@ -11,6 +11,8 @@ import newsletterRoutes from './routes/newsletterRoutes.js';
 import paymentRoutes from './routes/paymentRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import locationRoutes from './routes/locationRoutes.js';
+import assistantRoutes from './routes/assistantRoutes.js';
+import { getExternalAiProviderStatus } from './services/aiAssistantService.js';
 import { pool } from './config/db.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -80,6 +82,10 @@ app.get('/api/health', async (req, res) => {
       provider: 'Razorpay',
       ready: Boolean(keyId && process.env.RAZORPAY_KEY_SECRET),
       mode: keyId.startsWith('rzp_test_') ? 'test_sandbox' : (keyId ? 'live' : 'unconfigured')
+    },
+    assistant: {
+      provider: getExternalAiProviderStatus().provider,
+      externalLlmConfigured: getExternalAiProviderStatus().configured
     }
   });
 });
@@ -93,6 +99,7 @@ app.use('/api/newsletter', newsletterRoutes);
 app.use('/api/payment', paymentRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/location', locationRoutes);
+app.use('/api/assistant', assistantRoutes);
 
 // SPA fallback for HTML5 routing
 app.get('*', (req, res, next) => {

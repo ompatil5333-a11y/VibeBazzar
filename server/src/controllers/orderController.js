@@ -457,6 +457,71 @@ export const createOrder = async (req, res) => {
   }
 };
 
+export const fetchOrdersForUser = async (userId, specificOrderId = null) => {
+  const numericUid = Number(userId);
+  if (!numericUid || Number.isNaN(numericUid)) return [];
+
+  try {
+    let query = 'SELECT * FROM orders WHERE user_id = $1';
+    const params = [numericUid];
+    if (specificOrderId) {
+      query += ' AND LOWER(id) = LOWER($2)';
+      params.push(String(specificOrderId).trim());
+    }
+    query += ' ORDER BY created_at DESC LIMIT 10';
+    const dbRes = await pool.query(query, params);
+    return await Promise.all(
+      dbRes.rows.map(async (o) => {
+        const itemRes = await pool.query('SELECT * FROM order_items WHERE order_id = $1', [o.id]);
+        const items = itemRes.rows.map((i) => ({
+          id: i.product_id,
+          title: i.product_title,
+          quantity: i.quantity,
+          price: parseFloat(i.unit_price)
+        }));
+        return formatOrderRow(o, items);
+      })
+    );
+  } catch (dbErr) {
+    if (!isDbConnectionError(dbErr)) throw dbErr;
+  }
+
+  const supabase = getSupabaseClient();
+  if (supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+    try {
+      let q = supabase.from('orders').select('*').eq('user_id', numericUid).order('created_at', { ascending: false }).limit(10);
+      if (specificOrderId) {
+        q = q.ilike('id', String(specificOrderId).trim());
+      }
+      const { data: sbOrders, error: sbErr } = await q;
+      if (!sbErr && Array.isArray(sbOrders)) {
+        const orderIds = sbOrders.map((o) => o.id);
+        const itemsByOrder = new Map();
+        if (orderIds.length > 0) {
+          const { data: sbItems } = await supabase.from('order_items').select('*').in('order_id', orderIds);
+          for (const row of sbItems || []) {
+            const arr = itemsByOrder.get(row.order_id) || [];
+            arr.push({
+              id: row.product_id,
+              title: row.product_title,
+              quantity: row.quantity,
+              price: parseFloat(row.unit_price)
+            });
+            itemsByOrder.set(row.order_id, arr);
+          }
+        }
+        return sbOrders.map((o) => formatOrderRow(o, itemsByOrder.get(o.id) || []));
+      }
+    } catch {
+      // Fall back cleanly
+    }
+  }
+
+  return fallbackOrders
+    .filter((o) => Number(o.userId) === numericUid && (!specificOrderId || String(o.id).toLowerCase() === String(specificOrderId).trim().toLowerCase()))
+    .slice(0, 10);
+};
+
 export const getOrders = async (req, res) => {
   try {
     const isAdmin = (req.user.role || '').toLowerCase() === 'admin';

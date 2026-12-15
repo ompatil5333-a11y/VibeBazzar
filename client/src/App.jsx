@@ -21,6 +21,7 @@ import { CheckoutModal } from './components/CheckoutModal';
 import { AuthModal } from './components/AuthModal';
 import { NewsletterModal } from './components/NewsletterModal';
 import { NotificationToast } from './components/NotificationToast';
+import { AiAssistantWidget } from './components/AiAssistantWidget';
 
 // Dedicated Phase 2 Catalog, Search & Product Details Pages
 import { CategoryPage } from './components/CategoryPage';
@@ -231,6 +232,7 @@ export function App() {
       <CheckoutModal />
       <NewsletterModal />
       <NotificationToast />
+      <AiAssistantWidget />
     </div>
   );
 }
