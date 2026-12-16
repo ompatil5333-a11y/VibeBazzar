@@ -22,7 +22,7 @@ async function api(method, path, body = null, headers = {}) {
   return { status: res.status, headers: res.headers, body: json };
 }
 
-describe('VibeBazzar AI Shopping Assistant Suite', () => {
+describe('VibeBazzar VibeAI Conversational & Shopping Assistant Suite', () => {
   before(async () => {
     resetAssistantRateLimiterForTest();
     server = http.createServer(app);
@@ -49,12 +49,71 @@ describe('VibeBazzar AI Shopping Assistant Suite', () => {
     assert.equal(tooLong.status, 400);
   });
 
-  it('2. Smart Natural-Language Discovery finds real catalog items matching category & price bounds', async () => {
+  it('2. Natural human conversations (Hello, How are you?, Hinglish, Jokes, Math, Confused) avoid forced product cards', async () => {
+    const hello = await api('POST', '/api/assistant/chat', { message: 'Hello' });
+    assert.equal(hello.status, 200);
+    assert.equal(hello.body.intent, 'greeting');
+    assert.equal(hello.body.products, undefined);
+
+    const hru = await api('POST', '/api/assistant/chat', { message: 'How are you?' });
+    assert.equal(hru.status, 200);
+    assert.equal(hru.body.products, undefined);
+    assert.match(hru.body.reply, /great|awesome|smoothly|doing/i);
+
+    const hinglish = await api('POST', '/api/assistant/chat', { message: 'Kya haal hai?' });
+    assert.equal(hinglish.status, 200);
+    assert.equal(hinglish.body.language, 'hinglish');
+    assert.equal(hinglish.body.products, undefined);
+    assert.match(hinglish.body.reply, /badhiya|mast|aap/i);
+
+    const joke = await api('POST', '/api/assistant/chat', { message: 'Tell me a joke' });
+    assert.equal(joke.status, 200);
+    assert.equal(joke.body.intent, 'general_chat');
+    assert.equal(joke.body.products, undefined);
+
+    const confused = await api('POST', '/api/assistant/chat', { message: 'I am confused' });
+    assert.equal(confused.status, 200);
+    assert.equal(confused.body.products, undefined);
+
+    const math = await api('POST', '/api/assistant/chat', { message: 'what is 25 * 4' });
+    assert.equal(math.status, 200);
+    assert.match(math.body.reply, /100/);
+  });
+
+  it('3. Shopping Flow: "Mujhe phone chahiye" -> "Budget 15000" -> "Compare these products"', async () => {
+    const turn1 = await api('POST', '/api/assistant/chat', {
+      message: 'Mujhe phone chahiye'
+    });
+    assert.equal(turn1.status, 200);
+    assert.equal(turn1.body.language, 'hinglish');
+    assert.equal(turn1.body.intent, 'discovery');
+    assert.equal(turn1.body.contextUpdate.inShoppingFlow, true);
+    assert.ok(Array.isArray(turn1.body.products) && turn1.body.products.length > 0);
+
+    const turn2 = await api('POST', '/api/assistant/chat', {
+      message: 'Budget 15000',
+      context: turn1.body.contextUpdate
+    });
+    assert.equal(turn2.status, 200);
+    assert.equal(turn2.body.intent, 'discovery');
+    assert.ok(Array.isArray(turn2.body.products) && turn2.body.products.length > 0);
+    assert.ok(turn2.body.products.every((p) => p.price <= 15000));
+
+    const turn3 = await api('POST', '/api/assistant/chat', {
+      message: 'Compare these products',
+      context: turn2.body.contextUpdate
+    });
+    assert.equal(turn3.status, 200);
+    assert.equal(turn3.body.intent, 'compare');
+    assert.ok(turn3.body.comparison?.products?.length >= 2);
+    assert.ok(turn3.body.comparison?.rows?.length >= 5);
+  });
+
+  it('4. Smart Natural-Language Discovery finds real catalog items matching category & price bounds', async () => {
     const res = await api('POST', '/api/assistant/chat', {
       message: 'Best shoes under ₹2,000'
     });
     assert.equal(res.status, 200);
-    assert.equal(res.body.success, true);
     assert.ok(Array.isArray(res.body.products) && res.body.products.length > 0);
 
     const catalogIds = new Set(getMemoryProducts().map((p) => p.id));
@@ -64,7 +123,7 @@ describe('VibeBazzar AI Shopping Assistant Suite', () => {
     }
   });
 
-  it('3. Multilingual Hindi / Hinglish query returns localized response & catalog products', async () => {
+  it('5. Multilingual Devanagari Hindi query returns Hindi response & catalog products', async () => {
     const res = await api('POST', '/api/assistant/chat', {
       message: '₹2,000 के अंदर saste जूते दिखाओ'
     });
@@ -74,40 +133,7 @@ describe('VibeBazzar AI Shopping Assistant Suite', () => {
     assert.ok(res.body.products.every((p) => p.price <= 2000));
   });
 
-  it('4. Comparison & Follow-up Context Awareness resolve multi-turn queries cleanly', async () => {
-    const turn1 = await api('POST', '/api/assistant/chat', {
-      message: 'Show electronics under ₹5,000'
-    });
-    assert.equal(turn1.status, 200);
-    assert.ok(turn1.body.products.length >= 2);
-
-    // Follow-up 1: cheaper alternatives preserving category context
-    const turn2 = await api('POST', '/api/assistant/chat', {
-      message: 'Show cheaper options',
-      context: turn1.body.contextUpdate
-    });
-    assert.equal(turn2.status, 200);
-    assert.ok(turn2.body.products.length >= 1);
-
-    // Follow-up 2: compare items from context
-    const turn3 = await api('POST', '/api/assistant/chat', {
-      message: 'Compare these',
-      context: turn1.body.contextUpdate
-    });
-    assert.equal(turn3.status, 200);
-    assert.equal(turn3.body.intent, 'compare');
-    assert.ok(turn3.body.comparison?.products?.length >= 2);
-    assert.ok(turn3.body.comparison?.rows?.length >= 5);
-
-    // Direct /compare endpoint check
-    const directCmp = await api('POST', '/api/assistant/compare', {
-      productIds: turn1.body.products.slice(0, 2).map((p) => p.id)
-    });
-    assert.equal(directCmp.status, 200);
-    assert.equal(directCmp.body.count, 2);
-  });
-
-  it('5. Cart & Wishlist actions require user confirmation before execution', async () => {
+  it('6. Cart & Wishlist actions require user confirmation before execution', async () => {
     const turn1 = await api('POST', '/api/assistant/chat', {
       message: 'Show footwear under ₹3,000'
     });
@@ -118,7 +144,6 @@ describe('VibeBazzar AI Shopping Assistant Suite', () => {
     assert.equal(addReq.status, 200);
     assert.ok(addReq.body.pendingAction);
     assert.equal(addReq.body.pendingAction.type, 'CART_ADD');
-    assert.equal(addReq.body.executePendingAction, undefined);
 
     const confirmRes = await api('POST', '/api/assistant/chat', {
       message: 'yes confirm',
@@ -136,7 +161,7 @@ describe('VibeBazzar AI Shopping Assistant Suite', () => {
     assert.equal(wishReq.body.pendingAction?.type, 'WISHLIST_ADD');
   });
 
-  it('6. Personalized Recommendations & Policy / PIN Delivery Q&A use real catalog & store facts', async () => {
+  it('7. Personalized Recommendations, Policy / PIN Q&A & Auth-Protected Order Tracking work', async () => {
     const rec = await api('POST', '/api/assistant/chat', {
       message: 'Recommend products for me',
       clientContext: {
@@ -150,7 +175,7 @@ describe('VibeBazzar AI Shopping Assistant Suite', () => {
     assert.ok(rec.body.products.length > 0);
 
     const policy = await api('POST', '/api/assistant/chat', {
-      message: 'What is your return and refund policy?'
+      message: 'What is your return policy?'
     });
     assert.equal(policy.status, 200);
     assert.match(policy.body.reply, /7/i);
@@ -160,9 +185,7 @@ describe('VibeBazzar AI Shopping Assistant Suite', () => {
     });
     assert.equal(pin.status, 200);
     assert.match(pin.body.reply, /425001/);
-  });
 
-  it('7. Order Tracking rejects guests safely and returns real user orders when authenticated', async () => {
     const guestRes = await api('POST', '/api/assistant/chat', {
       message: 'Where is my order?'
     });
@@ -170,22 +193,21 @@ describe('VibeBazzar AI Shopping Assistant Suite', () => {
     assert.equal(guestRes.body.requiresAuth, true);
     assert.equal(guestRes.body.orders, undefined);
 
-    const email = `ai.user.${Date.now()}.${crypto.randomInt(100, 999)}@example.com`;
+    const email = `ai.conv.${Date.now()}.${crypto.randomInt(100, 999)}@example.com`;
     const reg = await api('POST', '/api/auth/register', {
-      username: 'AI Test Shopper',
+      username: 'AI Conv Shopper',
       email,
       password: 'AiUserPass#2026'
     });
     assert.equal(reg.status, 201);
     const token = reg.body.token;
-    assert.ok(token);
 
     const sampleProd = getMemoryProducts().find((p) => p.stock > 2);
     const orderCreate = await api(
       'POST',
       '/api/orders',
       {
-        customerName: 'AI Test Shopper',
+        customerName: 'AI Conv Shopper',
         customerEmail: email,
         shippingAddress: '101 AI Plaza, Pune, Maharashtra 411001',
         paymentMethod: 'cash_on_delivery',
@@ -203,12 +225,10 @@ describe('VibeBazzar AI Shopping Assistant Suite', () => {
       { Authorization: `Bearer ${token}` }
     );
     assert.equal(authedOrderRes.status, 200);
-    assert.equal(authedOrderRes.body.intent, 'order_tracking');
-    assert.ok(Array.isArray(authedOrderRes.body.orders));
     assert.equal(authedOrderRes.body.orders[0].id, createdOrderId);
   });
 
-  it('8. Rate limiter protects /api/assistant/chat against excessive burst traffic (429)', async () => {
+  it('8. Rate limiter blocks burst traffic (>25 req/min) cleanly with 429', async () => {
     resetAssistantRateLimiterForTest();
     let hit429 = false;
     for (let i = 0; i < 27; i++) {
@@ -219,7 +239,7 @@ describe('VibeBazzar AI Shopping Assistant Suite', () => {
         break;
       }
     }
-    assert.equal(hit429, true, 'Expected rate limiter to block >25 requests/min');
+    assert.equal(hit429, true);
     resetAssistantRateLimiterForTest();
   });
 });

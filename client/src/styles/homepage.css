@@ -10156,3 +10156,193 @@ html.dark .vb-ai-foot-note {
     transition: none !important;
   }
 }
+
+/* ChatGPT-like streaming cursor, message toolbar, and history panel additions */
+.vb-ai-stream-cursor {
+  display: inline-block;
+  width: 6px;
+  height: 13px;
+  margin-left: 3px;
+  vertical-align: middle;
+  border-radius: 2px;
+  background: #3B82F6;
+  animation: vbAiTypingDot 0.9s infinite ease-in-out;
+}
+
+.vb-ai-msg-toolbar {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.25);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vb-ai-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #64748B;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.vb-ai-tool-btn:hover {
+  background: rgba(59, 130, 246, 0.1);
+  color: #2563EB;
+}
+
+.vb-ai-tool-btn.is-copied {
+  color: #059669;
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.vb-ai-tool-btn.is-speaking {
+  color: #2563EB;
+  background: rgba(59, 130, 246, 0.14);
+}
+
+.vb-ai-history-panel {
+  background: #FFFFFF;
+  border-bottom: 1px solid #E2E8F0;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 10px 14px;
+}
+
+[data-theme="dark"] .vb-ai-history-panel,
+html.dark .vb-ai-history-panel {
+  background: #172033;
+  border-bottom-color: rgba(148, 163, 184, 0.18);
+}
+
+.vb-ai-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.vb-ai-history-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  background: rgba(59, 130, 246, 0.1);
+  color: #2563EB;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.vb-ai-history-empty {
+  margin: 4px 0;
+  font-size: 12px;
+  color: #64748B;
+}
+
+.vb-ai-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vb-ai-history-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: #F8FAFC;
+  cursor: pointer;
+}
+
+[data-theme="dark"] .vb-ai-history-item,
+html.dark .vb-ai-history-item {
+  background: #111827;
+}
+
+.vb-ai-history-item.is-current,
+.vb-ai-history-item:hover {
+  border-color: rgba(59, 130, 246, 0.42);
+  background: rgba(59, 130, 246, 0.08);
+}
+
+.vb-ai-history-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.vb-ai-history-meta strong {
+  display: block;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vb-ai-history-meta span {
+  font-size: 10.5px;
+  color: #64748B;
+}
+
+.vb-ai-history-del {
+  border: 0;
+  background: transparent;
+  color: #64748B;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+}
+
+/* Responsive tweaks for expanded ChatGPT header toolbar */
+.vb-ai-drawer {
+  width: min(468px, calc(100vw - 28px));
+}
+
+@media (max-width: 640px) {
+  .vb-ai-header {
+    padding: 10px 11px;
+    gap: 6px;
+  }
+  .vb-ai-header-orb {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+  .vb-ai-header-title {
+    font-size: 13px;
+  }
+  .vb-ai-header-sub {
+    display: none;
+  }
+  .vb-ai-lang-pill button {
+    padding: 3px 6px;
+    font-size: 10px;
+  }
+  .vb-ai-header-tools {
+    gap: 4px;
+  }
+  .vb-ai-icon-btn {
+    width: 26px;
+    height: 26px;
+  }
+  .vb-ai-icon-btn[aria-label="Clear current chat"] {
+    display: none;
+  }
+}
+
+.vb-ai-history-del:hover {
+  color: #EF4444;
+}

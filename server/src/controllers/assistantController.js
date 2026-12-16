@@ -79,7 +79,8 @@ export const chatWithAssistant = async (req, res) => {
       language = 'auto',
       history = [],
       context = {},
-      clientContext = {}
+      clientContext = {},
+      regenerate = false
     } = req.body || {};
 
     if (typeof message !== 'string' || !message.trim()) {
@@ -98,11 +99,11 @@ export const chatWithAssistant = async (req, res) => {
 
     const safeHistory = Array.isArray(history)
       ? history
-          .slice(-6)
+          .slice(-10)
           .filter((h) => h && typeof h === 'object')
           .map((h) => ({
             role: h.role === 'assistant' ? 'assistant' : 'user',
-            text: String(h.text || '').slice(0, 350)
+            text: String(h.text || '').slice(0, 400)
           }))
       : [];
 
@@ -116,7 +117,8 @@ export const chatWithAssistant = async (req, res) => {
       history: safeHistory,
       context: safeContext,
       clientContext: safeClientCtx,
-      user: req.user || null
+      user: req.user || null,
+      regenerate: Boolean(regenerate)
     });
 
     return res.json({

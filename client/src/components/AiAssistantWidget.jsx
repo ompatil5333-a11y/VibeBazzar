@@ -12,37 +12,60 @@ import {
   Package,
   Scale,
   Check,
-  RotateCcw,
+  Copy,
+  RefreshCw,
+  SquarePen,
+  Trash2,
+  History,
   Maximize2,
   Minimize2,
   ArrowUpRight,
   LogIn,
   ShieldCheck,
   HelpCircle,
-  Star
+  Star,
+  MessageSquare
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 
 const STARTER_PROMPTS = {
-  en: [
+  auto: [
+    'Hello! How are you?',
+    'Tell me a joke',
+    'Mujhe phone chahiye',
     'Best headphones under ₹2,000',
+    'What is your return policy?'
+  ],
+  en: [
+    'Hello! How are you?',
+    'Tell me something interesting',
+    'Best shoes under ₹2,000',
     'Compare Puma vs Adidas shoes',
-    'Track my latest order',
-    'What is your return policy?',
-    'Recommend products for me'
+    'Track my latest order'
   ],
   hi: [
+    'नमस्ते! आप कैसे हैं?',
+    'कोई मज़ेदार चुटकुला सुनाओ',
     '₹2,000 के अंदर बेस्ट हेडफोन दिखाओ',
-    'Puma vs Adidas compare करो',
     'मेरा ऑर्डर कहाँ है?',
-    'रिटर्न और रिफंड पॉलिसी बताओ',
-    'मेरे लिए बेस्ट प्रोडक्ट्स सुझाएं'
+    'रिटर्न और रिफंड पॉलिसी बताओ'
   ]
 };
 
 const WELCOME_MESSAGES = {
-  en: 'Hi! I am **VibeAI**, your smart VibeBazzar assistant. Ask me in **English or Hindi**, compare products, check real order updates, or add items to your cart & wishlist!',
-  hi: 'नमस्ते! मैं **VibeAI** हूं, आपका VibeBazzar स्मार्ट असिस्टेंट। मुझसे **हिंदी या अंग्रेजी** में पूछें — प्रोडक्ट खोजें, तुलना करें, ऑर्डर ट्रैक करें, या कार्ट और विशलिस्ट में जोड़ें!'
+  auto: 'Hey there! I am **VibeAI** 😊 Ask me anything — casual questions, quick math, shopping advice, or live VibeBazzar product deals, comparisons, and order tracking in **English, Hinglish, or Hindi**!',
+  en: 'Hey there! I am **VibeAI** 😊 Ask me anything — everyday questions, quick calculations, product comparisons, live VibeBazzar deals, or order tracking!',
+  hi: 'नमस्ते! मैं **VibeAI** हूँ 😊 मुझसे कुछ भी पूछें — सामान्य सवाल, सलाह, या VibeBazzar पर प्रोडक्ट सर्च, तुलना, ऑर्डर ट्रैकिंग व कार्ट सहायता!'
+};
+
+const INITIAL_CONTEXT = {
+  inShoppingFlow: false,
+  lastProductIds: [],
+  lastCategory: 'all',
+  lastBrand: '',
+  lastQuery: '',
+  lastMaxObservedPrice: null,
+  pendingAction: null
 };
 
 function renderFormattedText(text = '') {
@@ -55,15 +78,30 @@ function renderFormattedText(text = '') {
   });
 }
 
-function createWelcomeMessage(lang = 'en') {
+function createWelcomeMessage(lang = 'auto') {
   return {
-    id: `welcome-${lang}`,
+    id: `welcome-${lang}-${Date.now()}`,
     role: 'assistant',
-    language: lang,
-    text: WELCOME_MESSAGES[lang] || WELCOME_MESSAGES.en,
-    followUps: STARTER_PROMPTS[lang] || STARTER_PROMPTS.en,
+    language: lang === 'hi' ? 'hi' : 'en',
+    text: WELCOME_MESSAGES[lang] || WELCOME_MESSAGES.auto,
+    followUps: STARTER_PROMPTS[lang] || STARTER_PROMPTS.auto,
+    isWelcome: true,
     createdAt: Date.now()
   };
+}
+
+function createSessionId() {
+  return `chat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function loadSavedSessions(storageKey) {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.slice(0, 15) : [];
+  } catch {
+    return [];
+  }
 }
 
 export const AiAssistantWidget = () => {
@@ -88,30 +126,32 @@ export const AiAssistantWidget = () => {
     requireAuthForPage
   } = useShop();
 
+  const storageKey = `vibe_ai_sessions_${user?.id || 'guest'}`;
+
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
-  const [language, setLanguage] = useState('en'); // 'en' | 'hi'
-  const [messages, setMessages] = useState(() => [createWelcomeMessage('en')]);
+  const [showHistory, setShowHistory] = useState(false);
+  const [language, setLanguage] = useState('auto'); // 'auto' | 'en' | 'hi'
+  const [sessionId, setSessionId] = useState(() => createSessionId());
+  const [sessions, setSessions] = useState(() => loadSavedSessions(storageKey));
+  const [messages, setMessages] = useState(() => [createWelcomeMessage('auto')]);
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorBanner, setErrorBanner] = useState('');
   const [autoSpeak, setAutoSpeak] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [speakingId, setSpeakingId] = useState(null);
+  const [copiedId, setCopiedId] = useState(null);
   const [aiStatus, setAiStatus] = useState({ provider: 'grounded_engine', externalAiConfigured: false });
   const [compareBasket, setCompareBasket] = useState([]);
-  const [convContext, setConvContext] = useState({
-    lastProductIds: [],
-    lastCategory: 'all',
-    lastBrand: '',
-    lastQuery: '',
-    lastMaxObservedPrice: null,
-    pendingAction: null
-  });
+  const [convContext, setConvContext] = useState(INITIAL_CONTEXT);
+  const [streamingMsgId, setStreamingMsgId] = useState(null);
+  const [streamCharCount, setStreamCharCount] = useState(0);
 
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
   const recognitionRef = useRef(null);
+  const streamTimerRef = useRef(null);
 
   const speechSupported = useMemo(() => {
     if (typeof window === 'undefined') return false;
@@ -122,6 +162,70 @@ export const AiAssistantWidget = () => {
     if (typeof window === 'undefined') return false;
     return Boolean(window.speechSynthesis);
   }, []);
+
+  // Reload saved conversations cleanly if user signs in/out
+  useEffect(() => {
+    setSessions(loadSavedSessions(storageKey));
+  }, [storageKey]);
+
+  // Persist current conversation whenever user has sent >= 1 message
+  useEffect(() => {
+    const firstUserMsg = messages.find((m) => m.role === 'user');
+    if (!firstUserMsg) return;
+
+    const cleanTitle = firstUserMsg.text.slice(0, 42);
+    const snapshot = {
+      id: sessionId,
+      title: cleanTitle,
+      updatedAt: Date.now(),
+      language,
+      messages: messages.slice(-24),
+      convContext
+    };
+
+    setSessions((prev) => {
+      const rest = prev.filter((s) => s.id !== sessionId);
+      const next = [snapshot, ...rest].slice(0, 15);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, [messages, convContext, sessionId, language, storageKey]);
+
+  // Progressive ChatGPT-style streaming text reveal animation
+  useEffect(() => {
+    if (!streamingMsgId) return undefined;
+    const target = messages.find((m) => m.id === streamingMsgId);
+    if (!target || !target.text) {
+      setStreamingMsgId(null);
+      return undefined;
+    }
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (reducedMotion) {
+      setStreamCharCount(target.text.length);
+      setStreamingMsgId(null);
+      return undefined;
+    }
+
+    const totalLen = target.text.length;
+    if (streamCharCount >= totalLen) {
+      setStreamingMsgId(null);
+      return undefined;
+    }
+
+    streamTimerRef.current = setTimeout(() => {
+      const step = Math.max(2, Math.ceil(totalLen / 34));
+      setStreamCharCount((prev) => Math.min(totalLen, prev + step));
+    }, 20);
+
+    return () => clearTimeout(streamTimerRef.current);
+  }, [streamingMsgId, streamCharCount, messages]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -142,14 +246,14 @@ export const AiAssistantWidget = () => {
     if (isOpen && messagesEndRef.current) {
       messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [messages, isLoading, isOpen]);
+  }, [messages, isLoading, isOpen, streamCharCount]);
 
   useEffect(() => {
-    if (isOpen) {
-      const timer = setTimeout(() => inputRef.current?.focus(), 220);
+    if (isOpen && !showHistory) {
+      const timer = setTimeout(() => inputRef.current?.focus(), 200);
       return () => clearTimeout(timer);
     }
-  }, [isOpen]);
+  }, [isOpen, showHistory]);
 
   useEffect(() => {
     const onEsc = (e) => {
@@ -161,6 +265,7 @@ export const AiAssistantWidget = () => {
 
   useEffect(() => {
     return () => {
+      clearTimeout(streamTimerRef.current);
       if (recognitionRef.current) {
         try { recognitionRef.current.stop(); } catch {}
       }
@@ -172,6 +277,11 @@ export const AiAssistantWidget = () => {
 
   if (activePage === 'admin') return null;
 
+  const finishActiveStreamImmediately = () => {
+    clearTimeout(streamTimerRef.current);
+    setStreamingMsgId(null);
+  };
+
   const speakText = (rawText, msgLang = language, msgId = null) => {
     if (!ttsSupported) return;
     try {
@@ -182,7 +292,7 @@ export const AiAssistantWidget = () => {
       }
       const clean = String(rawText || '').replace(/\*\*/g, '').replace(/[#_`]/g, '');
       const utter = new SpeechSynthesisUtterance(clean);
-      utter.lang = msgLang === 'hi' ? 'hi-IN' : 'en-IN';
+      utter.lang = msgLang === 'hi' || msgLang === 'hinglish' ? 'hi-IN' : 'en-IN';
       utter.rate = 1.02;
       utter.onend = () => setSpeakingId(null);
       utter.onerror = () => setSpeakingId(null);
@@ -193,9 +303,41 @@ export const AiAssistantWidget = () => {
     }
   };
 
+  const copyMessageText = async (msg) => {
+    const clean = String(msg?.text || '').replace(/\*\*/g, '');
+    let ok = false;
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(clean);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = clean;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        ok = false;
+      }
+    }
+    setCopiedId(msg.id);
+    setTimeout(() => setCopiedId((prev) => (prev === msg.id ? null : prev)), 1800);
+  };
+
+  const formatINRPrice = (val) => (
+    formatPrice ? formatPrice(val) : `₹${Math.round(Number(val) || 0).toLocaleString('en-IN')}`
+  );
+
   const executeConfirmedAction = (pendingAction) => {
     if (!pendingAction || !pendingAction.type) return '';
-
     const prod = pendingAction.product;
     switch (pendingAction.type) {
       case 'CART_ADD':
@@ -218,16 +360,12 @@ export const AiAssistantWidget = () => {
         clearCart();
         return language === 'hi' ? 'आपका कार्ट खाली कर दिया गया है।' : 'Your shopping cart has been cleared.';
       case 'WISHLIST_ADD':
-        if (prod && !isInWishlist(prod.id)) {
-          toggleWishlist(prod);
-        }
+        if (prod && !isInWishlist(prod.id)) toggleWishlist(prod);
         return prod
           ? (language === 'hi' ? `**${prod.title}** आपकी विशलिस्ट में सेव हो गया है!` : `Saved **${prod.title}** to your wishlist!`)
           : '';
       case 'WISHLIST_REMOVE':
-        if (prod && isInWishlist(prod.id)) {
-          toggleWishlist(prod);
-        }
+        if (prod && isInWishlist(prod.id)) toggleWishlist(prod);
         return prod
           ? (language === 'hi' ? `**${prod.title}** आपकी विशलिस्ट से हटा दिया गया है।` : `Removed **${prod.title}** from your wishlist.`)
           : '';
@@ -251,7 +389,7 @@ export const AiAssistantWidget = () => {
           id: `sys-${Date.now()}`,
           role: 'assistant',
           language,
-          text: language === 'hi' ? 'क्रिया रद्द कर दी गई है।' : 'Action cancelled cleanly. Let me know what else you need!',
+          text: language === 'hi' ? 'क्रिया रद्द कर दी गई है।' : 'Cancelled cleanly! Let me know what else you need.',
           createdAt: Date.now()
         }
       ]);
@@ -292,16 +430,12 @@ export const AiAssistantWidget = () => {
         language,
         text: language === 'hi'
           ? `कृपया पुष्टि करें: **${product.title}** (${formatINRPrice(product.price)}) को कार्ट में जोड़ें?`
-          : `Confirm adding **${product.title}** (${formatPrice(product.price)}) to your shopping cart:`,
+          : `Confirm adding **${product.title}** (${formatINRPrice(product.price)}) to your shopping cart:`,
         pendingAction: action,
         createdAt: Date.now()
       }
     ]);
   };
-
-  function formatINRPrice(val) {
-    return formatPrice ? formatPrice(val) : `₹${Math.round(Number(val) || 0).toLocaleString('en-IN')}`;
-  }
 
   const toggleCompareCandidate = (product) => {
     setCompareBasket((prev) => {
@@ -321,6 +455,7 @@ export const AiAssistantWidget = () => {
     await sendMessage(`Compare ${compareBasket.map((p) => p.brand).join(' vs ')}`, {
       overrideContext: {
         ...convContext,
+        inShoppingFlow: true,
         lastProductIds: compareBasket.map((p) => p.id)
       },
       displayText: `Compare: ${names}`
@@ -332,20 +467,34 @@ export const AiAssistantWidget = () => {
     const trimmed = String(rawText || inputValue).trim();
     if (!trimmed || isLoading) return;
 
+    finishActiveStreamImmediately();
+    setShowHistory(false);
     setErrorBanner('');
     setInputValue('');
-    const userMsg = {
-      id: `user-${Date.now()}`,
-      role: 'user',
-      text: opts.displayText || trimmed,
-      language,
-      createdAt: Date.now()
-    };
-    setMessages((prev) => [...prev, userMsg]);
+
+    const isRegen = Boolean(opts.regenerate);
+    let baseMessages = messages;
+
+    if (isRegen) {
+      baseMessages = messages.slice(0, -1);
+      setMessages(baseMessages);
+    } else {
+      const userMsg = {
+        id: `user-${Date.now()}`,
+        role: 'user',
+        rawPrompt: trimmed,
+        text: opts.displayText || trimmed,
+        language,
+        createdAt: Date.now()
+      };
+      baseMessages = [...messages, userMsg];
+      setMessages(baseMessages);
+    }
+
     setIsLoading(true);
 
     try {
-      const compactHistory = messages.slice(-6).map((m) => ({
+      const compactHistory = baseMessages.slice(-10).map((m) => ({
         role: m.role,
         text: m.text
       }));
@@ -362,6 +511,7 @@ export const AiAssistantWidget = () => {
           language,
           history: compactHistory,
           context: opts.overrideContext || convContext,
+          regenerate: isRegen,
           clientContext: {
             cart: cart.slice(0, 12).map((c) => ({
               id: c.id,
@@ -419,10 +569,13 @@ export const AiAssistantWidget = () => {
         actions: data.actions || [],
         followUps: data.followUps || [],
         requiresAuth: Boolean(data.requiresAuth),
+        promptUsed: trimmed,
         createdAt: Date.now()
       };
 
       setMessages((prev) => [...prev, botMsg]);
+      setStreamCharCount(0);
+      setStreamingMsgId(assistantMsgId);
 
       if (autoSpeak && replyText) {
         speakText(replyText, botMsg.language, assistantMsgId);
@@ -432,6 +585,14 @@ export const AiAssistantWidget = () => {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const regenerateLastResponse = (msg) => {
+    if (isLoading) return;
+    const prevUser = [...messages].reverse().find((m) => m.role === 'user');
+    const promptToRun = msg?.promptUsed || prevUser?.rawPrompt || prevUser?.text;
+    if (!promptToRun) return;
+    sendMessage(promptToRun, { regenerate: true });
   };
 
   const handleActionButton = (act) => {
@@ -473,8 +634,8 @@ export const AiAssistantWidget = () => {
     if (!speechSupported) {
       setErrorBanner(
         language === 'hi'
-          ? 'इस ब्राउज़र में वॉइस इनपुट समर्थित नहीं है। कृपया Chrome या Edge उपयोग करें।'
-          : 'Voice input is not supported in this browser. Please type your query or try Chrome/Edge.'
+          ? 'इस ब्राउज़र में वॉइस इनपुट समर्थित नहीं है।'
+          : 'Voice input is not supported in this browser. Try Chrome or Edge!'
       );
       return;
     }
@@ -500,7 +661,7 @@ export const AiAssistantWidget = () => {
         setErrorBanner(
           language === 'hi'
             ? 'माइक्रोफ़ोन अनुमति अस्वीकार की गई।'
-            : 'Microphone permission was denied. Please allow mic access to use voice chat.'
+            : 'Microphone permission was denied. Please allow mic access.'
         );
       }
     };
@@ -523,36 +684,70 @@ export const AiAssistantWidget = () => {
   const switchLanguage = (nextLang) => {
     setLanguage(nextLang);
     setMessages((prev) => {
-      if (prev.length === 1 && prev[0].id.startsWith('welcome-')) {
+      if (prev.length === 1 && prev[0].isWelcome) {
         return [createWelcomeMessage(nextLang)];
       }
       return prev;
     });
   };
 
-  const resetConversation = () => {
-    setConvContext({
-      lastProductIds: [],
-      lastCategory: 'all',
-      lastBrand: '',
-      lastQuery: '',
-      lastMaxObservedPrice: null,
-      pendingAction: null
-    });
+  const startNewChat = () => {
+    finishActiveStreamImmediately();
+    setShowHistory(false);
+    setSessionId(createSessionId());
+    setConvContext(INITIAL_CONTEXT);
     setCompareBasket([]);
     setErrorBanner('');
     setMessages([createWelcomeMessage(language)]);
   };
 
+  const clearCurrentChat = () => {
+    finishActiveStreamImmediately();
+    setConvContext(INITIAL_CONTEXT);
+    setCompareBasket([]);
+    setErrorBanner('');
+    setMessages([createWelcomeMessage(language)]);
+    setSessions((prev) => {
+      const next = prev.filter((s) => s.id !== sessionId);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const loadSession = (sess) => {
+    if (!sess) return;
+    finishActiveStreamImmediately();
+    setSessionId(sess.id);
+    setLanguage(sess.language || 'auto');
+    setMessages(Array.isArray(sess.messages) && sess.messages.length > 0 ? sess.messages : [createWelcomeMessage(sess.language || 'auto')]);
+    setConvContext(sess.convContext || INITIAL_CONTEXT);
+    setShowHistory(false);
+  };
+
+  const deleteSession = (ev, idToRemove) => {
+    ev.stopPropagation();
+    setSessions((prev) => {
+      const next = prev.filter((s) => s.id !== idToRemove);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    if (idToRemove === sessionId) {
+      startNewChat();
+    }
+  };
+
   return (
     <>
-      {/* Floating AI Assistant Trigger */}
       {!isOpen && (
         <button
           type="button"
           className={`vb-ai-fab ${activePage === 'account' ? 'is-above-mobile-dock' : ''}`}
           onClick={() => setIsOpen(true)}
-          aria-label="Open VibeAI Shopping Assistant"
+          aria-label="Open VibeAI Conversational Assistant"
         >
           <span className="vb-ai-fab-ring" aria-hidden="true" />
           <span className="vb-ai-fab-orb">
@@ -560,19 +755,18 @@ export const AiAssistantWidget = () => {
           </span>
           <span className="vb-ai-fab-label">
             <strong>VibeAI</strong>
-            <small>{language === 'hi' ? 'शॉपिंग मदद' : 'Assistant'}</small>
+            <small>{language === 'hi' ? 'चैट व शॉपिंग' : 'Chat & Shop'}</small>
           </span>
         </button>
       )}
 
-      {/* Floating Chat Drawer */}
       {isOpen && (
         <aside
           className={`vb-ai-drawer ${isExpanded ? 'is-expanded' : ''}`}
           role="dialog"
-          aria-label="VibeBazzar AI Shopping Assistant"
+          aria-label="VibeBazzar VibeAI Conversational Assistant"
         >
-          {/* Header */}
+          {/* ChatGPT-grade Header */}
           <header className="vb-ai-header">
             <div className="vb-ai-header-id">
               <div className="vb-ai-header-orb">
@@ -580,34 +774,54 @@ export const AiAssistantWidget = () => {
               </div>
               <div>
                 <div className="vb-ai-header-title">
-                  <strong>VibeAI Assistant</strong>
-                  <span className="vb-ai-live-dot" title={aiStatus.externalAiConfigured ? `AI: ${aiStatus.provider}` : 'Live Catalog Engine'} />
+                  <strong>VibeAI</strong>
+                  <span className="vb-ai-live-dot" title={aiStatus.externalAiConfigured ? `AI: ${aiStatus.provider}` : 'Conversational AI Ready'} />
                 </div>
                 <span className="vb-ai-header-sub">
                   {language === 'hi'
-                    ? 'प्रोडक्ट, ऑर्डर, तुलना और सहायता'
-                    : user ? `Helping ${user.username} • Live DB` : 'Smart Discovery • EN & हिन्दी'}
+                    ? 'स्मार्ट बातचीत • हिंदी व English'
+                    : user ? `Hi ${user.username} • Conversational AI` : 'Conversational AI • EN / Hinglish / हिं'}
                 </span>
               </div>
             </div>
 
             <div className="vb-ai-header-tools">
-              <div className="vb-ai-lang-pill" role="group" aria-label="Chat language">
-                <button
-                  type="button"
-                  className={language === 'en' ? 'is-active' : ''}
-                  onClick={() => switchLanguage('en')}
-                >
-                  EN
-                </button>
-                <button
-                  type="button"
-                  className={language === 'hi' ? 'is-active' : ''}
-                  onClick={() => switchLanguage('hi')}
-                >
-                  हिं
-                </button>
+              <div className="vb-ai-lang-pill" role="group" aria-label="Chat language mode">
+                {[
+                  { key: 'auto', label: 'Auto' },
+                  { key: 'en', label: 'EN' },
+                  { key: 'hi', label: 'हिं' }
+                ].map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    className={language === opt.key ? 'is-active' : ''}
+                    onClick={() => switchLanguage(opt.key)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
+
+              <button
+                type="button"
+                className="vb-ai-icon-btn"
+                onClick={startNewChat}
+                title="New Chat"
+                aria-label="Start new conversation"
+              >
+                <SquarePen size={15} />
+              </button>
+
+              <button
+                type="button"
+                className={`vb-ai-icon-btn ${showHistory ? 'is-on' : ''}`}
+                onClick={() => setShowHistory((v) => !v)}
+                title="Conversation History"
+                aria-label="Toggle conversation history"
+              >
+                <History size={15} />
+              </button>
 
               {ttsSupported && (
                 <button
@@ -617,7 +831,7 @@ export const AiAssistantWidget = () => {
                     if (autoSpeak && window.speechSynthesis) window.speechSynthesis.cancel();
                     setAutoSpeak((v) => !v);
                   }}
-                  title={autoSpeak ? 'Mute auto voice replies' : 'Enable voice replies'}
+                  title={autoSpeak ? 'Mute auto voice replies' : 'Auto read replies aloud'}
                   aria-label="Toggle text to speech"
                 >
                   {autoSpeak ? <Volume2 size={15} /> : <VolumeX size={15} />}
@@ -628,7 +842,7 @@ export const AiAssistantWidget = () => {
                 type="button"
                 className="vb-ai-icon-btn vb-ai-expand-btn"
                 onClick={() => setIsExpanded((v) => !v)}
-                title={isExpanded ? 'Compact view' : 'Expand chat window'}
+                title={isExpanded ? 'Compact view' : 'Wide view'}
                 aria-label="Toggle wide chat window"
               >
                 {isExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
@@ -637,11 +851,11 @@ export const AiAssistantWidget = () => {
               <button
                 type="button"
                 className="vb-ai-icon-btn"
-                onClick={resetConversation}
-                title="Reset conversation"
-                aria-label="Reset conversation"
+                onClick={clearCurrentChat}
+                title="Clear Chat"
+                aria-label="Clear current chat"
               >
-                <RotateCcw size={15} />
+                <Trash2 size={15} />
               </button>
 
               <button
@@ -649,12 +863,56 @@ export const AiAssistantWidget = () => {
                 className="vb-ai-icon-btn vb-ai-close-btn"
                 onClick={() => setIsOpen(false)}
                 title="Close assistant"
-                aria-label="Close AI Shopping Assistant"
+                aria-label="Close AI Assistant"
               >
                 <X size={16} />
               </button>
             </div>
           </header>
+
+          {/* Conversation History Panel */}
+          {showHistory && (
+            <div className="vb-ai-history-panel">
+              <div className="vb-ai-history-head">
+                <strong>Recent Conversations</strong>
+                <button type="button" onClick={startNewChat}>
+                  <SquarePen size={13} /> New Chat
+                </button>
+              </div>
+              {sessions.length === 0 ? (
+                <p className="vb-ai-history-empty">No past conversations yet — start chatting below!</p>
+              ) : (
+                <div className="vb-ai-history-list">
+                  {sessions.map((sess) => (
+                    <div
+                      key={sess.id}
+                      className={`vb-ai-history-item ${sess.id === sessionId ? 'is-current' : ''}`}
+                      onClick={() => loadSession(sess)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => { if (e.key === 'Enter') loadSession(sess); }}
+                    >
+                      <MessageSquare size={14} />
+                      <div className="vb-ai-history-meta">
+                        <strong>{sess.title}</strong>
+                        <span>
+                          {new Date(sess.updatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} • {sess.messages?.length || 1} msgs
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="vb-ai-history-del"
+                        onClick={(ev) => deleteSession(ev, sess.id)}
+                        aria-label="Delete conversation"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Optional Compare Selection Bar */}
           {compareBasket.length > 0 && (
@@ -665,7 +923,7 @@ export const AiAssistantWidget = () => {
               </span>
               <div className="vb-ai-compare-bar-btns">
                 <button type="button" className="vb-ai-clear-cmp" onClick={() => setCompareBasket([])}>
-                  {language === 'hi' ? 'साफ़ करें' : 'Clear'}
+                  Clear
                 </button>
                 <button
                   type="button"
@@ -673,7 +931,7 @@ export const AiAssistantWidget = () => {
                   disabled={compareBasket.length < 2 || isLoading}
                   onClick={triggerSelectedComparison}
                 >
-                  {language === 'hi' ? 'तुलना करें' : 'Compare Now'}
+                  Compare Now
                 </button>
               </div>
             </div>
@@ -682,27 +940,23 @@ export const AiAssistantWidget = () => {
           {/* Message Stream */}
           <div className="vb-ai-messages">
             {messages.map((msg, mIdx) => {
+              const isStreamingThis = msg.id === streamingMsgId;
+              const visibleText = isStreamingThis ? msg.text.slice(0, streamCharCount) : msg.text;
+              const isFinishedRevealing = !isStreamingThis;
               const isLastBot = msg.role === 'assistant' && mIdx === messages.length - 1;
+
               return (
                 <div key={msg.id} className={`vb-ai-msg vb-ai-msg--${msg.role}`}>
                   <div className="vb-ai-bubble">
                     <div className="vb-ai-bubble-top">
-                      <p>{renderFormattedText(msg.text)}</p>
-                      {msg.role === 'assistant' && ttsSupported && (
-                        <button
-                          type="button"
-                          className={`vb-ai-speak-btn ${speakingId === msg.id ? 'is-speaking' : ''}`}
-                          onClick={() => speakText(msg.text, msg.language, msg.id)}
-                          aria-label="Read message aloud"
-                          title="Listen"
-                        >
-                          <Volume2 size={13} />
-                        </button>
-                      )}
+                      <p>
+                        {renderFormattedText(visibleText)}
+                        {isStreamingThis && <span className="vb-ai-stream-cursor" aria-hidden="true" />}
+                      </p>
                     </div>
 
                     {/* Product Discovery / Recommendation Cards */}
-                    {Array.isArray(msg.products) && msg.products.length > 0 && !msg.comparison && !msg.pendingAction && (
+                    {isFinishedRevealing && Array.isArray(msg.products) && msg.products.length > 0 && !msg.comparison && !msg.pendingAction && (
                       <div className="vb-ai-prod-grid">
                         {msg.products.map((p) => {
                           const wished = isInWishlist(p.id);
@@ -710,10 +964,7 @@ export const AiAssistantWidget = () => {
                           const outOfStock = (p.stock ?? 0) <= 0;
                           return (
                             <div key={p.id} className="vb-ai-prod-card">
-                              <div
-                                className="vb-ai-prod-thumb"
-                                onClick={() => openProductPage(p)}
-                              >
+                              <div className="vb-ai-prod-thumb" onClick={() => openProductPage(p)}>
                                 <img
                                   src={p.imageDefault || '/images/placeholder-product.svg'}
                                   alt={p.title}
@@ -734,7 +985,7 @@ export const AiAssistantWidget = () => {
                                     <Star size={11} fill="currentColor" /> {Number(p.rating || 4.5).toFixed(1)}
                                   </span>
                                   <span className={`vb-ai-prod-stock ${outOfStock ? 'is-out' : ''}`}>
-                                    {outOfStock ? (language === 'hi' ? 'स्टॉक खत्म' : 'Out of Stock') : 'In Stock'}
+                                    {outOfStock ? 'Out of Stock' : 'In Stock'}
                                   </span>
                                 </div>
                                 <div className="vb-ai-prod-price-row">
@@ -750,7 +1001,7 @@ export const AiAssistantWidget = () => {
                                     disabled={outOfStock}
                                     onClick={() => queueQuickCartConfirmation(p)}
                                   >
-                                    <ShoppingBag size={12} /> {language === 'hi' ? 'कार्ट' : 'Add'}
+                                    <ShoppingBag size={12} /> Add
                                   </button>
                                   <button
                                     type="button"
@@ -779,13 +1030,13 @@ export const AiAssistantWidget = () => {
                     )}
 
                     {/* Product Comparison Matrix */}
-                    {msg.comparison && Array.isArray(msg.comparison.products) && (
+                    {isFinishedRevealing && msg.comparison && Array.isArray(msg.comparison.products) && (
                       <div className="vb-ai-compare-card">
                         <div className="vb-ai-compare-scroll">
                           <table>
                             <thead>
                               <tr>
-                                <th>{language === 'hi' ? 'विवरण' : 'Spec'}</th>
+                                <th>Spec</th>
                                 {msg.comparison.products.map((cp) => (
                                   <th key={cp.id}>
                                     <button type="button" className="vb-ai-cmp-prod-head" onClick={() => openProductPage(cp)}>
@@ -816,7 +1067,7 @@ export const AiAssistantWidget = () => {
                     )}
 
                     {/* Pending Cart / Wishlist Confirmation Card */}
-                    {msg.pendingAction && !msg.pendingActionResolved && (
+                    {isFinishedRevealing && msg.pendingAction && !msg.pendingActionResolved && (
                       <div className="vb-ai-confirm-card">
                         {msg.pendingAction.product && (
                           <div className="vb-ai-confirm-prod">
@@ -837,21 +1088,21 @@ export const AiAssistantWidget = () => {
                             className="vb-ai-confirm-yes"
                             onClick={() => handleConfirmCardAction(msg.id, msg.pendingAction, true)}
                           >
-                            <Check size={14} /> {language === 'hi' ? 'पुष्टि करें' : 'Confirm'}
+                            <Check size={14} /> Confirm
                           </button>
                           <button
                             type="button"
                             className="vb-ai-confirm-no"
                             onClick={() => handleConfirmCardAction(msg.id, msg.pendingAction, false)}
                           >
-                            <X size={14} /> {language === 'hi' ? 'रद्द करें' : 'Cancel'}
+                            <X size={14} /> Cancel
                           </button>
                         </div>
                       </div>
                     )}
 
                     {/* Real Authenticated Order Status Cards */}
-                    {Array.isArray(msg.orders) && msg.orders.length > 0 && (
+                    {isFinishedRevealing && Array.isArray(msg.orders) && msg.orders.length > 0 && (
                       <div className="vb-ai-orders-stack">
                         {msg.orders.map((ord) => (
                           <div key={ord.id} className="vb-ai-order-card">
@@ -876,8 +1127,8 @@ export const AiAssistantWidget = () => {
                       </div>
                     )}
 
-                    {/* Contextual Navigation / Auth Actions */}
-                    {Array.isArray(msg.actions) && msg.actions.length > 0 && (
+                    {/* Navigation Actions */}
+                    {isFinishedRevealing && Array.isArray(msg.actions) && msg.actions.length > 0 && (
                       <div className="vb-ai-action-row">
                         {msg.actions.map((act, ai) => (
                           <button
@@ -892,10 +1143,49 @@ export const AiAssistantWidget = () => {
                         ))}
                       </div>
                     )}
+
+                    {/* ChatGPT-style Message Controls: Copy, Listen, Regenerate */}
+                    {msg.role === 'assistant' && isFinishedRevealing && !msg.isWelcome && (
+                      <div className="vb-ai-msg-toolbar">
+                        <button
+                          type="button"
+                          className={`vb-ai-tool-btn ${copiedId === msg.id ? 'is-copied' : ''}`}
+                          onClick={() => copyMessageText(msg)}
+                          aria-label="Copy response"
+                        >
+                          {copiedId === msg.id ? <Check size={12} /> : <Copy size={12} />}
+                          <span>{copiedId === msg.id ? 'Copied' : 'Copy'}</span>
+                        </button>
+
+                        {ttsSupported && (
+                          <button
+                            type="button"
+                            className={`vb-ai-tool-btn ${speakingId === msg.id ? 'is-speaking' : ''}`}
+                            onClick={() => speakText(msg.text, msg.language, msg.id)}
+                            aria-label="Read response aloud"
+                          >
+                            <Volume2 size={12} />
+                            <span>{speakingId === msg.id ? 'Stop' : 'Listen'}</span>
+                          </button>
+                        )}
+
+                        {isLastBot && !isLoading && (
+                          <button
+                            type="button"
+                            className="vb-ai-tool-btn"
+                            onClick={() => regenerateLastResponse(msg)}
+                            aria-label="Regenerate response"
+                          >
+                            <RefreshCw size={12} />
+                            <span>Regenerate</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Follow-up Suggestion Chips */}
-                  {isLastBot && Array.isArray(msg.followUps) && msg.followUps.length > 0 && !isLoading && (
+                  {isLastBot && isFinishedRevealing && Array.isArray(msg.followUps) && msg.followUps.length > 0 && !isLoading && (
                     <div className="vb-ai-chips">
                       {msg.followUps.map((chip) => (
                         <button
@@ -919,7 +1209,7 @@ export const AiAssistantWidget = () => {
                   <div className="vb-ai-typing" aria-label="VibeAI is typing">
                     <span /><span /><span />
                   </div>
-                  <small>{language === 'hi' ? 'सोच रहा है...' : 'Searching live catalog...'}</small>
+                  <small>{language === 'hi' ? 'सोच रहा है...' : 'VibeAI is thinking...'}</small>
                 </div>
               </div>
             )}
@@ -948,7 +1238,7 @@ export const AiAssistantWidget = () => {
               type="button"
               className={`vb-ai-mic-btn ${isListening ? 'is-listening' : ''}`}
               onClick={toggleVoiceInput}
-              title={isListening ? 'Stop voice input' : `Speak in ${language === 'hi' ? 'Hindi' : 'English'}`}
+              title={isListening ? 'Stop voice input' : 'Voice chat'}
               aria-label="Voice input"
             >
               {isListening ? <MicOff size={17} /> : <Mic size={17} />}
@@ -963,9 +1253,9 @@ export const AiAssistantWidget = () => {
               placeholder={
                 isListening
                   ? (language === 'hi' ? 'सुन रहा हूं...' : 'Listening...')
-                  : (language === 'hi' ? 'हेडफोन, ऑर्डर या पॉलिसी पूछें...' : 'Ask for products, comparisons, orders...')
+                  : (language === 'hi' ? 'कुछ भी पूछें — बातचीत या शॉपिंग...' : 'Message VibeAI (English, Hinglish, Hindi)...')
               }
-              aria-label="Ask VibeAI Shopping Assistant"
+              aria-label="Message VibeAI Assistant"
             />
 
             <button
@@ -983,7 +1273,7 @@ export const AiAssistantWidget = () => {
             <span>
               {language === 'hi'
                 ? 'रियल डेटाबेस मूल्य और सुरक्षित ऑर्डर एक्सेस'
-                : 'Live catalog prices & privacy-protected order tracking'}
+                : 'Natural AI conversation + live VibeBazzar database accuracy'}
             </span>
           </div>
         </aside>

@@ -5,8 +5,7 @@ import {
   expandCategorySlugs,
   formatProductRow,
   getMemoryProducts,
-  isDbConnectionError,
-  matchesCategorySlug
+  isDbConnectionError
 } from './catalogService.js';
 import { validatePincodeDelivery } from './locationService.js';
 import { fetchOrdersForUser } from '../controllers/orderController.js';
@@ -47,44 +46,73 @@ const STOP_WORDS = new Set([
   'lao', 'do', 'de', 'karo', 'karen', 'ke', 'ki', 'ka', 'ko', 'mein', 'me', 'se', 'tak', 'andar', 'kam',
   'zyada', 'sabse', 'accha', 'acha', 'achha', 'badhiya', 'sasta', 'saste', 'sasti', 'mehenga', 'wala', 'wale',
   'wali', 'kaunsa', 'kaunsi', 'kaunse', 'kuch', 'ek', 'pehla', 'dusra', 'teesra', 'tulna', 'liye', 'aur',
-  'bhi', 'hai', 'hain', 'tha', 'ho', 'hoga', 'rakh', 'rakho', 'hatao', 'daalo', 'dalo', 'haan', 'han', 'nahi'
+  'bhi', 'hai', 'hain', 'tha', 'ho', 'hoga', 'rakh', 'rakho', 'hatao', 'daalo', 'dalo', 'haan', 'han', 'nahi',
+  'khareedna', 'lena', 'chahie',
+  // Devanagari stopwords
+  'के', 'का', 'की', 'को', 'में', 'से', 'तक', 'पर', 'और', 'या', 'है', 'हैं', 'हूँ', 'था', 'अंदर', 'कम',
+  'सस्ते', 'सस्ता', 'सस्ती', 'बेस्ट', 'अच्छा', 'अच्छे', 'बढ़िया', 'दिखाओ', 'दिखाइए', 'बताओ', 'बताइए',
+  'चाहिए', 'खोजें', 'मुझे', 'मेरा', 'मेरी', 'मेरे', 'कोई', 'वाला', 'वाले', 'वाली', 'पहला', 'दूसरा'
 ]);
 
 const HINGLISH_SYNONYMS = {
   joota: 'shoes',
   joote: 'shoes',
   jootey: 'shoes',
+  'जूता': 'shoes',
+  'जूते': 'shoes',
   chappal: 'sandals',
   sandal: 'sandals',
+  'चप्पल': 'sandals',
   kapde: 'fashion',
   kapda: 'shirt',
   kameez: 'shirt',
+  'कपड़े': 'shirt',
+  'शर्ट': 'shirt',
   kurta: 'kurta',
   kurti: 'kurti',
+  'कुर्ती': 'kurti',
+  'साड़ी': 'saree',
   ghadi: 'watch',
   ghadiyan: 'watch',
+  'घड़ी': 'watch',
   kitaab: 'book',
   kitab: 'book',
   kitabein: 'book',
+  'किताब': 'book',
+  'किताबें': 'book',
   khilauna: 'toy',
   khilaune: 'toy',
+  'खिलौना': 'toy',
+  'खिलौने': 'toy',
   mobail: 'mobile',
   mobile: 'electronics',
-  phone: 'electronics',
+  'मोबाइल': 'phone',
+  'फ़ोन': 'phone',
+  'फोन': 'phone',
+  'स्मार्टफोन': 'phone',
+  phone: 'phone',
   smartphone: 'electronics',
   earphone: 'headphones',
   earphones: 'headphones',
   earbuds: 'buds',
   headset: 'headphones',
+  'हेडफोन': 'headphones',
+  'ईयरफोन': 'headphones',
+  'ईयरबड्स': 'buds',
+  'स्पीकर': 'speaker',
+  'लैपटॉप': 'laptop',
   bartan: 'cookware',
   rasoi: 'kitchen',
+  'बर्तन': 'cookware',
   thaila: 'bag',
   basta: 'backpack',
-  chashma: 'sunglasses'
+  'बैग': 'bag',
+  chashma: 'sunglasses',
+  'चश्मा': 'sunglasses'
 };
 
 const CATEGORY_HINTS = [
-  { slug: 'electronics', terms: ['electronic', 'electronics', 'headphone', 'headphones', 'speaker', 'mouse', 'keyboard', 'laptop', 'monitor', 'webcam', 'router', 'charger', 'powerbank', 'smartwatch', 'earbuds', 'trimmer', 'camera', 'printer', 'ssd', 'tablet', 'mobile', 'phone'] },
+  { slug: 'electronics', terms: ['electronic', 'electronics', 'headphone', 'headphones', 'speaker', 'mouse', 'keyboard', 'laptop', 'monitor', 'webcam', 'router', 'charger', 'powerbank', 'smartwatch', 'earbuds', 'trimmer', 'camera', 'printer', 'ssd', 'tablet', 'mobile', 'phone', 'smartphone'] },
   { slug: 'footwear', terms: ['shoe', 'shoes', 'sneaker', 'sneakers', 'loafer', 'sandal', 'sandals', 'slipper', 'flip flop', 'boots', 'heels', 'running shoe', 'footwear', 'joota', 'joote', 'jootey'] },
   { slug: 'mens-fashion', terms: ['mens', "men's", 'shirt', 'polo', 'trouser', 'chinos', 'jeans', 'blazer', 'kurta', 'hoodie', 'tshirt', 't-shirt'] },
   { slug: 'womens-fashion', terms: ['womens', "women's", 'kurti', 'saree', 'dress', 'top', 'legging', 'palazzo', 'dupatta', 'skirt', 'anarkali', 'ethnic'] },
@@ -98,11 +126,14 @@ const CATEGORY_HINTS = [
   { slug: 'toys-games', terms: ['toy', 'toys', 'game', 'games', 'puzzle', 'lego', 'board game', 'car', 'doll', 'nerf', 'chess', 'khilauna'] }
 ];
 
-const HINDI_CUES = new Set([
-  'mujhe', 'mere', 'meri', 'mera', 'dikhao', 'dikhaiye', 'batao', 'bataiye', 'chahiye', 'kaunsa', 'kaunsi',
-  'kaunse', 'sasta', 'saste', 'sasti', 'mehenga', 'keemat', 'daam', 'kaha', 'kahan', 'kahaan', 'wapas',
-  'bhugtan', 'madad', 'namaste', 'shukriya', 'dhanyavaad', 'tulna', 'haan', 'han', 'nahi', 'karo', 'kya',
-  'kaise', 'kab', 'andar', 'joota', 'joote', 'jootey', 'ghadi', 'kapde', 'kitaab', 'kitab', 'khilauna'
+const HINGLISH_CUES = new Set([
+  'kya', 'haal', 'hai', 'kaise', 'ho', 'mujhe', 'mere', 'meri', 'mera', 'aap', 'tum', 'dikhao', 'dikhaiye',
+  'batao', 'bataiye', 'chahiye', 'chahie', 'kaunsa', 'kaunsi', 'kaunse', 'sasta', 'saste', 'sasti', 'mehenga',
+  'keemat', 'daam', 'kaha', 'kahan', 'kahaan', 'wapas', 'bhugtan', 'madad', 'namaste', 'shukriya',
+  'dhanyavaad', 'tulna', 'haan', 'han', 'nahi', 'karo', 'karen', 'kab', 'andar', 'joota', 'joote', 'jootey',
+  'ghadi', 'kapde', 'kitaab', 'kitab', 'khilauna', 'sab', 'badhiya', 'theek', 'accha', 'acha', 'yaar', 'bhai',
+  'samjha', 'samajh', 'mazak', 'chutkula', 'aaj', 'kuch', 'sakoge', 'sakte', 'rahe', 'raha', 'rahi', 'kar',
+  'hoon', 'hu', 'koi', 'baat', 'bata', 'sunao', 'khareedna', 'isse', 'aur'
 ]);
 
 const KNOWN_BRANDS_LOWER = (() => {
@@ -112,6 +143,130 @@ const KNOWN_BRANDS_LOWER = (() => {
   }
   return Array.from(brands).sort((a, b) => b.length - a.length);
 })();
+
+const CONVERSATION_BANK = {
+  greeting: {
+    en: [
+      (name) => `Hey${name ? ` ${name}` : ''}! Welcome to VibeBazzar. 😊 How can I help you today?`,
+      (name) => `Hi${name ? ` ${name}` : ''}! 👋 Good to see you. What's on your mind today — general questions or shopping?`,
+      (name) => `Hello${name ? ` ${name}` : ''}! Ready whenever you are — ask me anything or tell me what you're looking for!`
+    ],
+    hinglish: [
+      (name) => `Hey${name ? ` ${name}` : ''}! VibeBazzar par aapka swagat hai. 😊 Aaj main aapki kya help kar sakta hoon?`,
+      (name) => `Namaste${name ? ` ${name}` : ''}! 👋 Boliye, aaj kya plan hai — koi sawaal poochna hai ya shopping dekhni hai?`
+    ],
+    hi: [
+      (name) => `नमस्ते${name ? ` ${name}` : ''}! VibeBazzar में आपका स्वागत है। 😊 बताइए आज मैं आपकी क्या मदद कर सकता हूँ?`,
+      (name) => `हैलो${name ? ` ${name}` : ''}! 👋 आप मुझसे कोई भी सामान्य सवाल पूछ सकते हैं या शॉपिंग में मदद ले सकते हैं।`
+    ]
+  },
+  wellbeing: {
+    en: [
+      "I'm doing great! Thanks for asking. 😊 How are you doing today?",
+      "Doing awesome and energized! How's your day going so far?",
+      "Running smoothly on zero coffee! 😄 How about you?"
+    ],
+    hinglish: [
+      'Sab badhiya! 😊 Aap batao, main aaj aapki kya help kar sakta hoon?',
+      'Ekdam mast! 😄 Aap kaise ho aur aaj din kaisa chal raha hai?'
+    ],
+    hi: [
+      'मैं बिल्कुल बढ़िया हूँ! 😊 पूछने के लिए शुक्रिया। आप कैसे हैं और आज मैं आपकी क्या मदद कर सकता हूँ?',
+      'सब एकदम शानदार चल रहा है! 😄 आप बताइए, आज क्या चल रहा है?'
+    ]
+  },
+  doing: {
+    en: [
+      "Just hanging out here at VibeBazzar — ready to chat, answer your questions, or help hunt down great deals whenever you want! What's up?",
+      "Keeping the virtual shelves organized and chatting with cool people like you! Need help with something today?"
+    ],
+    hinglish: [
+      'Bas yahaan VibeBazzar par baitha aapka wait kar raha tha! 😄 Batao, koi sawaal hai ya kuch shopping dekhni hai?',
+      'Aapki help karne ke liye taiyaar hoon! Chahe koi general sawaal ho ya best deal dhoondhni ho, pooch sakte ho.'
+    ],
+    hi: [
+      'यहाँ VibeBazzar पर आपकी मदद के लिए तैयार हूँ! 😄 बताइए, आज कोई सवाल पूछना है या कुछ खरीदना है?',
+      'बस आपकी बातचीत और सवालों का इंतज़ार कर रहा हूँ! बताइए आज क्या मदद करूँ?'
+    ]
+  },
+  gratitude: {
+    en: [
+      "You're very welcome! 😊 Let me know anytime you need anything else.",
+      "Anytime! Glad I could help out. Have a great rest of your day!",
+      "My pleasure! Feel free to ping me whenever you want to chat or shop."
+    ],
+    hinglish: [
+      'Are koi baat nahi! 😊 Jab bhi zaroorat ho bas pooch lena.',
+      'Most welcome! 🙌 Aur kuch help chahiye ho toh bataiye ga.'
+    ],
+    hi: [
+      'आपका बहुत स्वागत है! 😊 जब भी कोई मदद चाहिए हो, बेझिझक पूछिए।',
+      'कोई बात नहीं! 🙌 मदद करके खुशी हुई।'
+    ]
+  },
+  confused: {
+    en: [
+      "No worries at all — decision fatigue is very real! Tell me roughly what's on your mind (maybe who you're shopping for, a budget, or even an everyday dilemma), and we'll narrow it down together step by step.",
+      "Happens to everyone! Take your time — give me a small clue like what category or topic you're stuck on, and I'll make it super easy."
+    ],
+    hinglish: [
+      'Koi tension nahi! 😊 Thoda batao aap kis cheez ko lekar confused ho — gift lena hai, budget set karna hai, ya koi general sawaal hai? Step-by-step solve karte hain!',
+      'Bilkul chinta mat karo! Bas apni requirement ya budget ka ek idea do, main options simple kar doonga.'
+    ],
+    hi: [
+      'बिल्कुल चिंता मत कीजिए! 😊 बस थोड़ा बताइए कि आप किस चीज़ को लेकर असमंजस में हैं — बजट, गिफ्ट, या कोई सामान्य सवाल? हम एक-एक करके इसे आसान बनाते हैं।',
+      'कोई बात नहीं! आप अपनी ज़रूरत या सवाल खुलकर बताइए, मैं आसान विकल्प सुझाऊँगा।'
+    ]
+  },
+  farewell: {
+    en: [
+      'See you later! Take care and have a wonderful day ahead! 😊',
+      'Bye for now! Drop by anytime you want to chat or explore VibeBazzar.'
+    ],
+    hinglish: [
+      'Bye! Apna khayal rakhna, phir milte hain! 😊',
+      'Chalte hain phir! Jab bhi zaroorat ho wapas aa jaana! 👋'
+    ],
+    hi: [
+      'अलविदा! अपना ख्याल रखिएगा, फिर मिलेंगे! 😊',
+      'ठीक है, जब भी मदद चाहिए हो वापस आ जाइएगा! 👋'
+    ]
+  },
+  jokes: {
+    en: [
+      'Why did the smartphone need glasses? Because it lost all its contacts! 😄 Want another one?',
+      "I told my shopping cart we need to spend less time together... now it says it's carrying too much baggage! 😅",
+      "Why do programmers prefer dark mode? Because light attracts bugs! 🐛"
+    ],
+    hinglish: [
+      'Ek phone ne dusre phone se kaha: "Yaar tu itna slim kaise hai?" Dusra bola: "Roz data diet par rehta hoon bhai!" 😄',
+      'Doctor: "Aapko neend kyun nahi aati?" Patient: "Raat ko \'Add to Cart\' karke subtotal dekh leta hoon!" 😅',
+      'Teacher: "Sabse fast cheez kya hai?" Student: "Salary aane ke baad Online Sale ka notification!" 😂'
+    ],
+    hi: [
+      'टीचर: "दुनिया की सबसे तेज़ चीज़ क्या है?" छात्र: "ऑनलाइन सेल का नोटिफिकेशन और बजट का उड़ जाना!" 😂',
+      'स्मार्टफोन ने चश्मा क्यों पहना? क्योंकि उसके सारे कॉन्टैक्ट्स खो गए थे! 😄',
+      'ग्राहक: "ये जूते कितने चलेंगे?" दुकानदार: "जब तक आप पैदल चलेंगे!" 😅'
+    ]
+  },
+  facts: {
+    en: [
+      "Fun fact: Honey never spoils — archaeologists have tasted 3,000-year-old honey from ancient Egyptian tombs that was still completely edible! 🍯",
+      'Interesting trivia: The very first item ever sold online (back in 1994) was a Sting CD for \$12.48 plus shipping. Today billions of items move daily!',
+      "Quick science gem: Octopuses have three hearts — two pump blood to the gills, and one pumps it to the rest of the body. 🐙"
+    ],
+    hinglish: [
+      'Interesting fact: Shahad (honey) kabhi kharab nahi hota! 3,000 saal purana shahad bhi bilkul sahi paya gaya hai. 🍯',
+      'Kya aapko pata hai? Duniya ka pehla online product 1994 mein becha gaya ek music CD tha! Aaj poori duniya digital shopping karti hai.',
+      'Amazing science fact: Ek octopus ke paas 3 dil (hearts) aur neela khoon hota hai! 🐙'
+    ],
+    hi: [
+      'रोचक तथ्य: शुद्ध शहद कभी खराब नहीं होता — हजारों साल पुराना शहद भी खाने योग्य पाया गया है! 🍯',
+      'दिलचस्प बात: इंटरनेट पर बिकने वाला पहला सामान 1994 में एक म्यूज़िक सीडी थी!',
+      'विज्ञान का मज़ेदार तथ्य: ऑक्टोपस के तीन दिल होते हैं और उसका खून नीले रंग का होता है! 🐙'
+    ]
+  }
+};
 
 export const getExternalAiProviderStatus = () => {
   const geminiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || '').trim();
@@ -149,20 +304,37 @@ export const getExternalAiProviderStatus = () => {
   return {
     configured: false,
     provider: 'grounded_engine',
-    model: 'vibebazzar-rag-v1'
+    model: 'vibebazzar-conversational-rag-v2'
   };
 };
 
-export const detectLanguage = (text = '', preferred = 'auto') => {
+/**
+ * Smart 3-way language detection: 'en' | 'hinglish' | 'hi' (Devanagari).
+ */
+export const detectConversationStyle = (text = '', preferred = 'auto') => {
   if (preferred === 'hi' || preferred === 'en') return preferred;
   const clean = String(text || '');
   if (/[\u0900-\u097F]/.test(clean)) return 'hi';
+
   const tokens = clean.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
   let hits = 0;
   for (const t of tokens) {
-    if (HINDI_CUES.has(t)) hits += 1;
+    if (HINGLISH_CUES.has(t)) hits += 1;
   }
-  return hits >= 1 ? 'hi' : 'en';
+  return hits >= 1 ? 'hinglish' : 'en';
+};
+
+/**
+ * Backward-compatible helper used across modules ('hi' | 'en' | 'hinglish').
+ */
+export const detectLanguage = (text = '', preferred = 'auto') => {
+  return detectConversationStyle(text, preferred);
+};
+
+const pickVariant = (poolArr, seed = 0) => {
+  if (!Array.isArray(poolArr) || poolArr.length === 0) return '';
+  const idx = Math.abs(Math.floor(seed)) % poolArr.length;
+  return poolArr[idx];
 };
 
 const toNum = (rawStr) => {
@@ -195,9 +367,6 @@ const sanitizeProductCard = (p) => ({
   specifications: p.specifications && typeof p.specifications === 'object' ? p.specifications : {}
 });
 
-/**
- * Fetches verified products from live PostgreSQL or catalog fallback.
- */
 export const fetchProductsByIds = async (ids = []) => {
   const cleanIds = [...new Set(ids.map((n) => parseInt(n, 10)).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 20);
   if (cleanIds.length === 0) return [];
@@ -216,9 +385,6 @@ export const fetchProductsByIds = async (ids = []) => {
   return cleanIds.map((id) => byId.get(id)).filter(Boolean);
 };
 
-/**
- * Searches real products across PostgreSQL / fallback catalog using natural-language constraints.
- */
 export const searchCatalogProducts = async (opts = {}) => {
   const {
     q = '',
@@ -304,8 +470,86 @@ export const searchCatalogProducts = async (opts = {}) => {
 };
 
 /**
- * Extracts price bounds, brand, category, sorting, and clean keywords from user prompt.
+ * Safely evaluates simple math & percentage queries without eval/Function.
  */
+const tryEvaluateMath = (rawMessage = '') => {
+  const lower = String(rawMessage || '').trim().toLowerCase();
+
+  // Percentage calculation: "20% of 1500" or "25% discount on 2000"
+  const pctMatch = lower.match(/(\d+(?:\.\d+)?)\s*%\s*(?:of|on|discount\s+on|off\s+on)\s*₹?\s*(\d[\d,.]*)/i);
+  if (pctMatch) {
+    const pct = Number(pctMatch[1]);
+    const base = Number(pctMatch[2].replace(/,/g, ''));
+    if (Number.isFinite(pct) && Number.isFinite(base)) {
+      const val = Number(((pct / 100) * base).toFixed(2));
+      const isDiscount = /discount|off/.test(lower);
+      return { pct, base, val, finalAfterDiscount: Number((base - val).toFixed(2)), isDiscount };
+    }
+  }
+
+  // Basic arithmetic expression strictly matching digits & + - * / ( ) .
+  const stripped = lower
+    .replace(/^(?:what\s+is|calculate|calc|solve|how\s+much\s+is|kitna\s+hota\s+hai|batao)\s+/i, '')
+    .replace(/[?=]/g, '')
+    .replace(/₹/g, '')
+    .trim();
+
+  if (!/^[\d\s+\-*/().]+$/.test(stripped) || !/[+\-*/]/.test(stripped)) {
+    return null;
+  }
+
+  const tokens = stripped.match(/\d+(?:\.\d+)?|[+\-*/()]/g);
+  if (!tokens || tokens.length < 3 || tokens.length > 35) return null;
+
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const consume = () => tokens[pos++];
+
+  function parseExpr() {
+    let left = parseTerm();
+    while (peek() === '+' || peek() === '-') {
+      const op = consume();
+      const right = parseTerm();
+      left = op === '+' ? left + right : left - right;
+    }
+    return left;
+  }
+  function parseTerm() {
+    let left = parseFactor();
+    while (peek() === '*' || peek() === '/') {
+      const op = consume();
+      const right = parseFactor();
+      if (op === '/' && right === 0) throw new Error('div0');
+      left = op === '*' ? left * right : left / right;
+    }
+    return left;
+  }
+  function parseFactor() {
+    const t = peek();
+    if (t === '(') {
+      consume();
+      const val = parseExpr();
+      if (consume() !== ')') throw new Error('paren');
+      return val;
+    }
+    if (t === '-') {
+      consume();
+      return -parseFactor();
+    }
+    const n = Number(consume());
+    if (!Number.isFinite(n)) throw new Error('nan');
+    return n;
+  }
+
+  try {
+    const result = parseExpr();
+    if (pos !== tokens.length || !Number.isFinite(result)) return null;
+    return { expr: stripped, result: Number(result.toFixed(4)) };
+  } catch {
+    return null;
+  }
+};
+
 export const parseShoppingQuery = (rawMessage = '', prevContext = {}) => {
   const lower = String(rawMessage || '').toLowerCase();
 
@@ -317,8 +561,11 @@ export const parseShoppingQuery = (rawMessage = '', prevContext = {}) => {
     maxPrice = toNum(betweenMatch[2]);
   } else {
     const underMatch =
-      lower.match(/(?:under|below|less\s+than|within|upto|up\s+to|max|budget)\s*₹?\s*(\d[\d,.]*k?)/i) ||
-      lower.match(/₹?\s*(\d[\d,.]*k?)\s*(?:ke\s+andar|se\s+kam|tak)/i);
+      lower.match(/(?:under|below|less\s+than|within|upto|up\s+to|max|budget|around|approx)\s*(?:is|:|of|hai)?\s*₹?\s*(\d[\d,.]*k?)/i) ||
+      lower.match(/₹?\s*(\d[\d,.]*k?)\s*(?:के\s+अंदर|से\s+कम|तक|ke\s+andar|se\s+kam|tak|budget)/i) ||
+      (prevContext?.inShoppingFlow && /^\s*₹?\s*(\d{3,6}(?:\.\d+)?k?)\s*$/i.test(lower)
+        ? lower.match(/^\s*₹?\s*(\d{3,6}(?:\.\d+)?k?)\s*$/i)
+        : null);
     if (underMatch) maxPrice = toNum(underMatch[1]);
 
     const aboveMatch =
@@ -327,7 +574,6 @@ export const parseShoppingQuery = (rawMessage = '', prevContext = {}) => {
     if (aboveMatch) minPrice = toNum(aboveMatch[1]);
   }
 
-  // Brand detection
   let detectedBrand = '';
   for (const b of KNOWN_BRANDS_LOWER) {
     const escaped = b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -337,7 +583,6 @@ export const parseShoppingQuery = (rawMessage = '', prevContext = {}) => {
     }
   }
 
-  // Category detection
   let detectedCategory = 'all';
   for (const hint of CATEGORY_HINTS) {
     if (hint.terms.some((term) => new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(lower))) {
@@ -346,7 +591,6 @@ export const parseShoppingQuery = (rawMessage = '', prevContext = {}) => {
     }
   }
 
-  // Sort & rating & stock
   let sort = 'relevance';
   if (/\b(cheapest|lowest|budget|low\s+to\s+high|affordable|sasta|saste|sasti|kam\s+daam|cheaper)\b/i.test(lower)) {
     sort = 'price_asc';
@@ -359,19 +603,18 @@ export const parseShoppingQuery = (rawMessage = '', prevContext = {}) => {
   }
 
   const minRating = /\b(4\+|4\s*star|top\s*rated|highly\s*rated)\b/i.test(lower) ? 4.2 : null;
-  const minDiscount = /\b(heavy\s+discount|50%|40%|deal|sale|offer)\b/i.test(lower) && /\b50\b/.test(lower)
+  const minDiscount = /\b(heavy\s+discount|50%|40%)\b/i.test(lower) && /\b50\b/.test(lower)
     ? 40
     : /\b(deal|deals|discount|sale|offer)\b/i.test(lower)
     ? 15
     : null;
   const availability = /\b(in\s+stock|available\s+now|ready\s+to\s+ship|stock)\b/i.test(lower) ? 'in_stock' : '';
 
-  // Tokenize & normalize Hinglish nouns
   const cleaned = lower
-    .replace(/(?:between|from|under|below|less\s+than|within|upto|up\s+to|above|over|more\s+than)\s*₹?\s*\d[\d,.]*k?/gi, ' ')
-    .replace(/₹?\s*\d[\d,.]*k?\s*(?:ke\s+andar|se\s+kam|tak|se\s+zyada)/gi, ' ')
+    .replace(/(?:between|from|under|below|less\s+than|within|upto|up\s+to|above|over|more\s+than|budget)\s*(?:is|:|of|hai)?\s*₹?\s*\d[\d,.]*k?/gi, ' ')
+    .replace(/₹?\s*\d[\d,.]*k?\s*(?:के\s+अंदर|से\s+कम|तक|के\s+लिए|ke\s+andar|se\s+kam|tak|se\s+zyada)/gi, ' ')
     .replace(/₹?\b\d{1,3}(?:,\d{3})+\b/g, ' ')
-    .replace(/[^\w\s'-]/g, ' ');
+    .replace(/[^\p{L}\p{N}\p{M}\s'-]/gu, ' ');
 
   const rawTokens = cleaned.split(/\s+/).filter(Boolean);
   const meaningfulTokens = [];
@@ -383,12 +626,25 @@ export const parseShoppingQuery = (rawMessage = '', prevContext = {}) => {
     if (!meaningfulTokens.includes(mapped)) meaningfulTokens.push(mapped);
   }
 
-  // Follow-up awareness: e.g. "show cheaper ones", "under 2000", "top rated ones"
-  const isFollowUp =
-    /\b(cheaper|more|another|similar|these|them|this|ones|instead|better|higher\s+rated|sasta|saste|aur|isse)\b/i.test(lower) ||
+  // Re-evaluate category cleanly if a Devanagari/Hinglish synonym translated into a category term (e.g. जूते -> shoes)
+  if (detectedCategory === 'all' && meaningfulTokens.length > 0) {
+    const mappedJoined = meaningfulTokens.join(' ');
+    for (const hint of CATEGORY_HINTS) {
+      if (hint.terms.some((term) => new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(mappedJoined))) {
+        detectedCategory = hint.slug;
+        break;
+      }
+    }
+  }
+
+  const asksPhoneHardware = /\b(phone|phones|smartphone|smartphones|mobile|mobiles|mobail|iphone)\b/i.test(lower);
+
+  // Follow-up awareness in active shopping sessions ("Budget 15000", "Show cheaper ones", "under 2000")
+  const isBudgetOrFollowUp =
+    /\b(cheaper|more|another|similar|these|them|this|ones|instead|better|higher\s+rated|budget|sasta|saste|aur|isse)\b/i.test(lower) ||
     (meaningfulTokens.length === 0 && detectedCategory === 'all' && !detectedBrand && (maxPrice !== null || minPrice !== null || sort !== 'relevance'));
 
-  if (isFollowUp && prevContext && typeof prevContext === 'object') {
+  if (isBudgetOrFollowUp && prevContext && typeof prevContext === 'object' && prevContext.inShoppingFlow) {
     if (detectedCategory === 'all' && prevContext.lastCategory && prevContext.lastCategory !== 'all') {
       detectedCategory = prevContext.lastCategory;
     }
@@ -400,16 +656,15 @@ export const parseShoppingQuery = (rawMessage = '', prevContext = {}) => {
         if (!meaningfulTokens.includes(tok)) meaningfulTokens.push(tok);
       }
     }
-    if (/\b(cheaper|less|budget|sasta|saste|isse\s+kam)\b/i.test(lower) && maxPrice === null && Number(prevContext.lastMaxObservedPrice) > 0) {
+    if (/\b(cheaper|less|sasta|saste|isse\s+kam)\b/i.test(lower) && maxPrice === null && Number(prevContext.lastMaxObservedPrice) > 0) {
       maxPrice = Math.max(199, Math.round(Number(prevContext.lastMaxObservedPrice) * 0.85));
       sort = 'price_asc';
     }
   }
 
-  // Avoid forcing overly specific words if they equal the detected category word
   const queryTokens = meaningfulTokens.filter((t) => {
     if (detectedCategory === 'footwear' && ['footwear'].includes(t)) return false;
-    if (detectedCategory === 'electronics' && ['electronics', 'electronic', 'mobile', 'phone'].includes(t)) return false;
+    if (detectedCategory === 'electronics' && ['electronics', 'electronic', 'smartphone', 'smartphones', 'mobile', 'mobiles'].includes(t)) return false;
     if (detectedCategory === 'mens-fashion' && ['mens', 'men'].includes(t)) return false;
     if (detectedCategory === 'womens-fashion' && ['womens', 'women'].includes(t)) return false;
     return true;
@@ -425,16 +680,15 @@ export const parseShoppingQuery = (rawMessage = '', prevContext = {}) => {
     minRating,
     minDiscount,
     availability,
-    sort
+    sort,
+    asksPhoneHardware
   };
 };
 
 const runSmartCatalogSearch = async (parsed, limit = 4) => {
-  // Attempt 1: strict all-filters search
   let items = await searchCatalogProducts({ ...parsed, limit });
   if (items.length > 0) return items;
 
-  // Attempt 2: keep brand + category + price caps, relax multi-word AND tokens to strongest token(s)
   if (parsed.rawTokens.length > 1) {
     for (const tok of parsed.rawTokens) {
       items = await searchCatalogProducts({ ...parsed, q: tok, limit });
@@ -442,17 +696,56 @@ const runSmartCatalogSearch = async (parsed, limit = 4) => {
     }
   }
 
-  // Attempt 3: search across category/price without literal keyword restriction when user typed descriptive wording
   if (parsed.category !== 'all' || parsed.brand || parsed.maxPrice !== null) {
     items = await searchCatalogProducts({ ...parsed, q: '', limit });
     if (items.length > 0) return items;
   }
 
-  // Attempt 4: fallback keyword-only without category constraint
   if (parsed.q) {
     items = await searchCatalogProducts({ q: parsed.q, maxPrice: parsed.maxPrice, sort: parsed.sort, limit });
   }
   return items;
+};
+
+/**
+ * Distinguishes shopping intent from natural human chat / general AI queries.
+ */
+const isExplicitShoppingQuery = (message = '', parsed = {}, context = {}) => {
+  const lower = String(message || '').toLowerCase();
+
+  // Explicit shopping signals
+  if (parsed.brand) return true;
+  if (parsed.category !== 'all') return true;
+  if (parsed.minPrice !== null || parsed.maxPrice !== null) return true;
+  if (parsed.minRating !== null || parsed.minDiscount !== null || parsed.availability) return true;
+  if (
+    /\b(buy|shop|order|deal|deals|discount|sale|offer|price|cheapest|recommend\s+products|gift\s+ideas|khridna|khareedna|dikhao|chahiye\s+.*|products?|catalog)\b/i.test(lower) &&
+    !/\b(joke|chutkula|fact|interesting|capital|explain|what\s+is\s+the\s+weather|how\s+are\s+you)\b/i.test(lower)
+  ) {
+    if (parsed.rawTokens.length > 0 || /\b(deal|deals|discount|sale|products?|show\s+trending)\b/i.test(lower)) {
+      return true;
+    }
+  }
+
+  // Active shopping follow-ups (e.g. "Budget 15000", "Show cheaper ones", "In stock only")
+  if (context?.inShoppingFlow && /\b(budget|cheaper|more|show|under|below|less|sasta|saste|aur|isse)\b/i.test(lower)) {
+    return true;
+  }
+
+  // Check if tokens actually hit a specific product word directly (and it isn't a question like "why is the sky blue")
+  if (
+    !/^(who|what|why|when|where|how|explain|define|tell\s+me)\b/i.test(lower) &&
+    parsed.rawTokens.length > 0 &&
+    parsed.rawTokens.length <= 4
+  ) {
+    const sample = getMemoryProducts();
+    const hits = sample.some((p) =>
+      parsed.rawTokens.every((t) => t.length >= 3 && `${p.title} ${p.brand} ${p.category}`.toLowerCase().includes(t))
+    );
+    if (hits) return true;
+  }
+
+  return false;
 };
 
 const resolveOrdinalProduct = (text, contextProducts = [], cartProducts = []) => {
@@ -474,7 +767,7 @@ const handleComparisonIntent = async ({ message, lang, contextProducts, clientCo
   let targets = [];
 
   const splitParts = lower
-    .replace(/\b(compare|comparison|difference|between|tulna|karo|batao|better|kaunsa)\b/gi, ' ')
+    .replace(/\b(compare|comparison|difference|between|products?|tulna|karo|batao|better|kaunsa|these|them|in)\b/gi, ' ')
     .split(/\b(?:vs\.?|versus|and|aur|,)\b/i)
     .map((s) => s.trim())
     .filter((s) => s.length >= 2);
@@ -508,12 +801,14 @@ const handleComparisonIntent = async ({ message, lang, contextProducts, clientCo
     return {
       intent: 'compare',
       reply: lang === 'hi'
-        ? 'तुलना (Compare) करने के लिए कम से कम 2 प्रोडक्ट्स चुनें — उदाहरण: "Apple vs Samsung compare करो" या पहले कोई श्रेणी खोजें।'
-        : 'Please name at least two products or brands to compare (for example: "Compare Puma vs Adidas shoes"), or search for products first and say "Compare these".',
+        ? 'तुलना (Compare) करने के लिए कम से कम 2 प्रोडक्ट्स चुनें — जैसे "Puma vs Adidas compare करो"।'
+        : lang === 'hinglish'
+        ? 'Compare karne ke liye kam se kam 2 products ka naam batayein — jaise "Puma vs Adidas compare karo" ya pehle kuch products search karein!'
+        : 'Tell me any two products or brands to compare (e.g., "Compare Puma vs Adidas shoes"), or search for items first and say "Compare these"!',
       products: targets.map(sanitizeProductCard),
       followUps: lang === 'hi'
-        ? ['Puma vs Adidas compare करो', 'Best headphones under ₹2,000', 'Trending deals दिखाओ']
-        : ['Compare Puma vs Adidas', 'Compare Prestige vs Solimo', 'Best headphones under ₹2,000']
+        ? ['Puma vs Adidas compare करो', 'बेस्ट डील्स दिखाओ']
+        : ['Compare Puma vs Adidas', 'Compare Logitech vs JBL', 'Show best electronics deals']
     };
   }
 
@@ -544,17 +839,22 @@ const handleComparisonIntent = async ({ message, lang, contextProducts, clientCo
   };
 
   const reply = lang === 'hi'
-    ? `यहाँ ${cards.map((c) => c.brand).join(' vs ')} की सीधी तुलना है: सबसे किफायती **${bestPrice.title}** (${formatINR(bestPrice.price)}) है, जबकि सबसे अच्छी रेटिंग **${topRated.title}** (${topRated.rating.toFixed(1)} ★) की है।`
-    : `Here is a side-by-side comparison using live catalog specs: **${bestPrice.title}** offers the lowest price at ${formatINR(bestPrice.price)}, while **${topRated.title}** leads on customer rating (${topRated.rating.toFixed(1)} ★ across ${topRated.ratingCount} reviews).`;
+    ? `यहाँ **${cards.map((c) => c.brand).join(' vs ')}** की सीधी तुलना है — सबसे किफायती **${bestPrice.title}** (${formatINR(bestPrice.price)}) है, और सबसे अच्छी रेटिंग **${topRated.title}** (${topRated.rating.toFixed(1)} ★) को मिली है।`
+    : lang === 'hinglish'
+    ? `Ye rahi inki side-by-side comparison! Sabse budget-friendly **${bestPrice.title}** (${formatINR(bestPrice.price)}) hai, jabki top customer rating **${topRated.title}** (${topRated.rating.toFixed(1)} ★) ke paas hai.`
+    : `Here's a quick side-by-side comparison: **${bestPrice.title}** wins on price at ${formatINR(bestPrice.price)}, while **${topRated.title}** leads on customer rating (${topRated.rating.toFixed(1)} ★ across ${topRated.ratingCount} reviews).`;
 
   return {
     intent: 'compare',
+    inShoppingFlow: true,
     reply,
     products: cards,
     comparison,
     followUps: lang === 'hi'
-      ? ['पहले वाले को कार्ट में जोड़ें', 'दूसरे को विशलिस्ट में सेव करें', 'और विकल्प दिखाएं']
-      : ['Add the first one to my cart', 'Save the top rated one to wishlist', 'Show cheaper alternatives']
+      ? ['पहले वाले को कार्ट में जोड़ें', 'दूसरे को विशलिस्ट में सेव करें']
+      : lang === 'hinglish'
+      ? ['First wale ko cart mein add karo', 'Aur saste options dikhao']
+      : ['Add the first one to my cart', 'Save top rated to wishlist', 'Show cheaper options']
   };
 };
 
@@ -564,17 +864,16 @@ const handleOrderTrackingIntent = async ({ message, lang, user }) => {
       intent: 'order_tracking',
       requiresAuth: true,
       reply: lang === 'hi'
-        ? 'सुरक्षा कारणों से, आपके व्यक्तिगत ऑर्डर देखने के लिए कृपया पहले साइन इन करें।'
-        : 'For your account security, please sign in to view your personal order status and live shipment updates.',
+        ? 'आपके व्यक्तिगत ऑर्डर देखने के लिए कृपया पहले अपने खाते में साइन इन करें।'
+        : lang === 'hinglish'
+        ? 'Aapke personal orders aur live delivery tracking dekhne ke liye please pehle sign in karein. 🔒'
+        : 'To protect your privacy, please sign in so I can pull up your personal orders and live tracking updates. 🔒',
       actions: [
         {
           type: 'OPEN_LOGIN',
           label: lang === 'hi' ? 'ऑर्डर देखने के लिए लॉगिन करें' : 'Sign In to Track Orders'
         }
-      ],
-      followUps: lang === 'hi'
-        ? ['रिटर्न पॉलिसी क्या है?', 'आज की बेस्ट डील्स दिखाओ']
-        : ['What is the return policy?', 'Show trending deals']
+      ]
     };
   }
 
@@ -587,21 +886,15 @@ const handleOrderTrackingIntent = async ({ message, lang, user }) => {
       intent: 'order_tracking',
       reply: specificId
         ? lang === 'hi'
-          ? `आपके खाते में ऑर्डर **#${specificId}** नहीं मिला। आप "मेरे ऑर्डर्स" पेज पर सभी ऑर्डर देख सकते हैं।`
-          : `I could not find order **#${specificId}** on your account. You can check all your purchases in My Orders.`
+          ? `आपके खाते में ऑर्डर **#${specificId}** नहीं मिला। आप "मेरे ऑर्डर्स" पेज पर विवरण देख सकते हैं।`
+          : `I couldn't find order **#${specificId}** on your account. Would you like me to open your My Orders page?`
         : lang === 'hi'
-        ? 'आपके खाते में अभी कोई ऑर्डर दर्ज नहीं है। जब आप कोई ऑर्डर करेंगे, तो मैं यहीं लाइव स्टेटस दिखाऊंगा।'
-        : 'You do not have any orders placed on this account yet. Once you complete checkout, I can track every parcel status right here.',
+        ? 'आपके खाते में अभी कोई ऑर्डर दर्ज नहीं है।'
+        : lang === 'hinglish'
+        ? 'Abhi aapke account par koi order placed nahi hai. Jab aap checkout karenge toh main yahin live status bata doonga! 📦'
+        : "Looks like you haven't placed an order on this account yet! Once you check out, I'll track every delivery milestone right here.",
       orders: [],
-      actions: [
-        {
-          type: 'OPEN_ORDERS',
-          label: lang === 'hi' ? 'मेरे ऑर्डर्स खोलें' : 'View My Orders'
-        }
-      ],
-      followUps: lang === 'hi'
-        ? ['बेस्ट रेटेड प्रोडक्ट्स दिखाओ', 'आज के डिस्काउंट ऑफर्स दिखाओ']
-        : ['Show top-rated products', 'Show today’s biggest discounts']
+      actions: [{ type: 'OPEN_ORDERS', label: lang === 'hi' ? 'मेरे ऑर्डर्स खोलें' : 'View My Orders' }]
     };
   }
 
@@ -609,8 +902,10 @@ const handleOrderTrackingIntent = async ({ message, lang, user }) => {
   const statusText = String(latest.orderStatus || 'pending').toUpperCase();
   const amtText = formatINR(latest.totalAmount);
   const reply = lang === 'hi'
-    ? `आपके कुल **${orders.length}** ऑर्डर मिले हैं। नवीनतम ऑर्डर **#${latest.id}** (${amtText}) की वर्तमान स्थिति **${statusText}** है।`
-    : `I found **${orders.length}** ${orders.length === 1 ? 'order' : 'orders'} on your account. Your latest order **#${latest.id}** (${amtText}) is currently **${statusText}**.`;
+    ? `आपके **${orders.length}** ऑर्डर मिले हैं। आपका नवीनतम ऑर्डर **#${latest.id}** (${amtText}) अभी **${statusText}** स्थिति में है।`
+    : lang === 'hinglish'
+    ? `Aapke **${orders.length}** order mile! Latest order **#${latest.id}** (${amtText}) abhi **${statusText}** stage par hai. 📦`
+    : `Your latest order **#${latest.id}** (${amtText}) is currently **${statusText}**. I've listed your recent order summary below:`;
 
   return {
     intent: 'order_tracking',
@@ -624,15 +919,7 @@ const handleOrderTrackingIntent = async ({ message, lang, user }) => {
       createdAt: o.createdAt,
       items: Array.isArray(o.items) ? o.items : []
     })),
-    actions: [
-      {
-        type: 'OPEN_ORDERS',
-        label: lang === 'hi' ? 'पूरा ट्रैकिंग पेज खोलें' : 'Open Order Tracking'
-      }
-    ],
-    followUps: lang === 'hi'
-      ? ['रिटर्न और रिफंड नियम बताएं', 'मेरे कार्ट में क्या है?']
-      : ['What is the return policy?', 'Show recommendations for me']
+    actions: [{ type: 'OPEN_ORDERS', label: lang === 'hi' ? 'पूरा ट्रैकिंग पेज खोलें' : 'Open Order Tracking' }]
   };
 };
 
@@ -644,21 +931,19 @@ const handlePolicyOrPinIntent = async ({ message, lang }) => {
     const loc = validatePincodeDelivery(pinMatch[1]);
     if (loc && loc.serviceable) {
       const reply = lang === 'hi'
-        ? `PIN कोड **${loc.pincode}** (${loc.region}) पर डिलीवरी **उपलब्ध** है! अनुमानित समय: **${loc.estimatedDeliveryText}**। कैश ऑन डिलीवरी: ${loc.codAvailable ? 'उपलब्ध' : 'केवल प्रीपेड'}।`
-        : `Delivery is **available** to PIN **${loc.pincode}** (${loc.region})! ${loc.estimatedDeliveryText}. Cash on Delivery: ${loc.codAvailable ? 'Available' : 'Prepaid only'}.`;
+        ? `PIN कोड **${loc.pincode}** (${loc.region}) पर डिलीवरी **उपलब्ध** है! ${loc.estimatedDeliveryText}। कैश ऑन डिलीवरी: ${loc.codAvailable ? 'उपलब्ध' : 'केवल प्रीपेड'}।`
+        : lang === 'hinglish'
+        ? `Good news! PIN **${loc.pincode}** (${loc.region}) par delivery **available** hai! ${loc.estimatedDeliveryText}. COD: ${loc.codAvailable ? 'Available' : 'Prepaid only'}. 🚚`
+        : `Great news! Delivery is **available** to PIN **${loc.pincode}** (${loc.region}). ${loc.estimatedDeliveryText}. Cash on Delivery: ${loc.codAvailable ? 'Available' : 'Prepaid only'}.`;
       return {
         intent: 'policy_pincode',
         reply,
-        actions: [{ type: 'OPEN_SUPPORT', label: lang === 'hi' ? 'सहायता केंद्र' : 'Support Center' }],
-        followUps: lang === 'hi' ? ['रिटर्न पॉलिसी क्या है?', 'बेस्ट डील्स दिखाओ'] : ['What is your return policy?', 'Show trending deals']
+        actions: [{ type: 'OPEN_SUPPORT', label: lang === 'hi' ? 'सहायता केंद्र' : 'Support Center' }]
       };
     }
     return {
       intent: 'policy_pincode',
-      reply: lang === 'hi'
-        ? `क्षमा करें, अभी PIN कोड **${pinMatch[1]}** पर सेवा जानकारी सत्यापित नहीं हो सकी। कृपया मान्य 6-अंकीय भारतीय PIN डालें।`
-        : `I could not verify serviceability for PIN **${pinMatch[1]}**. Please try a valid 6-digit Indian PIN code.`,
-      followUps: ['Check delivery for 425001', 'Show shipping policy']
+      reply: `I couldn't verify serviceability for PIN **${pinMatch[1]}** — please double check it's a valid 6-digit Indian postal PIN.`
     };
   }
 
@@ -666,10 +951,11 @@ const handlePolicyOrPinIntent = async ({ message, lang }) => {
     return {
       intent: 'policy_support',
       reply: lang === 'hi'
-        ? `VibeBazzar की **${STORE_POLICIES.returns.windowDays}-दिन डोरस्टेप रिटर्न और रिप्लेसमेंट पॉलिसी**: पात्र उत्पाद मूल स्थिति में 7 दिनों के भीतर वापस या बदले जा सकते हैं। पिकअप के बाद बैंक/UPI रिफंड तुरंत शुरू हो जाता है।`
-        : `**${STORE_POLICIES.returns.windowDays}-Day Doorstep Returns & Replacement:** ${STORE_POLICIES.returns.summary} ${STORE_POLICIES.returns.refunds}`,
-      actions: [{ type: 'OPEN_SUPPORT', label: lang === 'hi' ? 'हेल्प और FAQ देखें' : 'View Support & FAQ' }],
-      followUps: lang === 'hi' ? ['डिलीवरी में कितने दिन लगते हैं?', 'पेमेंट कितना सुरक्षित है?'] : ['How long does delivery take?', 'Is Razorpay payment safe?']
+        ? `VibeBazzar की **7-दिन की आसान रिटर्न और रिप्लेसमेंट पॉलिसी** है। पात्र सामान मूल स्थिति में 7 दिनों के भीतर घर से पिकअप हो जाता है और उसके बाद बैंक/UPI रिफंड तुरंत शुरू हो जाता है।`
+        : lang === 'hinglish'
+        ? `VibeBazzar par **7-day doorstep return aur replacement policy** hai! Eligible items pickup ke baad instant bank/UPI refund mil jaata hai.`
+        : `We offer an easy **7-day doorstep return & replacement policy** for eligible items in original condition, with instant bank/UPI refunds right after pickup verification.`,
+      actions: [{ type: 'OPEN_SUPPORT', label: lang === 'hi' ? 'हेल्प और FAQ देखें' : 'View Support & FAQ' }]
     };
   }
 
@@ -677,25 +963,22 @@ const handlePolicyOrPinIntent = async ({ message, lang }) => {
     return {
       intent: 'policy_support',
       reply: lang === 'hi'
-        ? `**सुरक्षित भुगतान:** सभी ऑनलाइन कार्ड, UPI और नेटबैंकिंग भुगतान **Razorpay (256-बिट एन्क्रिप्शन, RBI अनुपालित)** द्वारा सुरक्षित हैं। पात्र PIN कोड पर Cash on Delivery भी उपलब्ध है।`
-        : `**Payment Security:** All card, NetBanking, and UPI payments run via **${STORE_POLICIES.payments.methods[0]}**. ${STORE_POLICIES.payments.methods[1]}. ${STORE_POLICIES.payments.gst}`,
-      actions: [{ type: 'OPEN_SUPPORT', label: lang === 'hi' ? 'पेमेंट सहायता' : 'Payment Support' }],
-      followUps: lang === 'hi' ? ['रिटर्न पॉलिसी बताएं', 'ऑर्डर ट्रैक करें'] : ['7-day return policy', 'Track my order']
+        ? `सभी ऑनलाइन कार्ड और UPI भुगतान **Razorpay (256-बिट एन्क्रिप्शन)** से पूरी तरह सुरक्षित हैं। पात्र PIN कोड पर Cash on Delivery भी उपलब्ध है।`
+        : `Yes, all card, NetBanking, and UPI payments are processed securely via **Razorpay (256-bit bank-grade encryption)**, and Cash on Delivery is available on eligible PIN codes!`,
+      actions: [{ type: 'OPEN_SUPPORT', label: lang === 'hi' ? 'पेमेंट सहायता' : 'Payment Support' }]
     };
   }
 
   return {
     intent: 'policy_support',
     reply: lang === 'hi'
-      ? `**शिपिंग व सहायता:** मेट्रो शहरों में **24–48 घंटे** और भारत भर में **3–4 कार्य दिवसों** में डिलीवरी। टोल-फ्री हेल्पलाइन: **${STORE_POLICIES.support.phone}** | ईमेल: **${STORE_POLICIES.support.email}**।`
-      : `**Shipping & Support:** Deliveries arrive in **${STORE_POLICIES.shipping.metroHours}** and **${STORE_POLICIES.shipping.panIndiaDays}**. Helpline: **${STORE_POLICIES.support.phone}** | Email: **${STORE_POLICIES.support.email}**.`,
-    actions: [{ type: 'OPEN_SUPPORT', label: lang === 'hi' ? 'कस्टमर केयर खोलें' : 'Open Customer Care' }],
-    followUps: lang === 'hi' ? ['रिटर्न और रिफंड पॉलिसी', 'PIN 425001 चेक करें'] : ['Return & refund policy', 'Check delivery for 411001']
+      ? `मेट्रो शहरों में **24–48 घंटे** और अन्य स्थानों पर **3–4 कार्य दिवसों** में डिलीवरी होती है। मदद के लिए कॉल करें: **${STORE_POLICIES.support.phone}** या ईमेल करें **${STORE_POLICIES.support.email}**।`
+      : `Metro deliveries typically arrive within **24–48 hours**, and across the rest of India in **3–4 working days**. Need human help? Reach us at **${STORE_POLICIES.support.phone}** or **${STORE_POLICIES.support.email}**.`,
+    actions: [{ type: 'OPEN_SUPPORT', label: lang === 'hi' ? 'कस्टमर केयर खोलें' : 'Open Customer Care' }]
   };
 };
 
 const handlePersonalizedIntent = async ({ lang, clientContext, user }) => {
-  const recentIds = Array.isArray(clientContext.recentlyViewed) ? clientContext.recentlyViewed.map((p) => p.id).filter(Boolean) : [];
   const wishIds = Array.isArray(clientContext.wishlist) ? clientContext.wishlist.map((p) => p.id).filter(Boolean) : [];
   const cartIds = Array.isArray(clientContext.cart) ? clientContext.cart.map((p) => p.id).filter(Boolean) : [];
 
@@ -706,18 +989,15 @@ const handlePersonalizedIntent = async ({ lang, clientContext, user }) => {
     if (src?.brand) prefBrands.add(String(src.brand).toLowerCase());
   }
 
-  let orderItemsCount = 0;
+  let hasOrders = false;
   if (user?.id) {
     const orders = await fetchOrdersForUser(user.id);
-    for (const o of orders) {
-      for (const it of o.items || []) orderItemsCount += 1;
-    }
+    hasOrders = orders.length > 0;
   }
 
   let candidates = [];
   if (prefCats.size > 0) {
-    const firstCat = [...prefCats][0];
-    candidates = await searchCatalogProducts({ category: firstCat, sort: 'rating', availability: 'in_stock', limit: 8 });
+    candidates = await searchCatalogProducts({ category: [...prefCats][0], sort: 'rating', availability: 'in_stock', limit: 8 });
   }
   if (candidates.length < 4) {
     const topRated = await searchCatalogProducts({ sort: 'rating', availability: 'in_stock', limit: 8 });
@@ -733,33 +1013,27 @@ const handlePersonalizedIntent = async ({ lang, clientContext, user }) => {
       let score = (p.rating || 4) * 10 + (p.discountPercent || 0) * 0.4;
       if (prefCats.has(String(p.category || '').toLowerCase())) score += 25;
       if (prefBrands.has(String(p.brand || '').toLowerCase())) score += 20;
-      if (recentIds.includes(p.id) || wishIds.includes(p.id)) score -= 5;
+      if (wishIds.includes(p.id)) score -= 5;
       return { ...p, _personalScore: score };
     })
     .sort((a, b) => b._personalScore - a._personalScore)
     .slice(0, 4)
     .map(sanitizeProductCard);
 
-  const signalSummary =
-    prefCats.size > 0
-      ? lang === 'hi'
-        ? `आपकी हालिया पसंद (${[...prefCats].slice(0, 2).join(', ')}) के आधार पर शीर्ष रेटेड सुझाव:`
-        : `Personalized picks tailored to your activity in ${[...prefCats].slice(0, 2).join(', ')}:`
-      : orderItemsCount > 0
-      ? lang === 'hi'
-        ? 'आपके पिछले ऑर्डर्स और लोकप्रिय कैटलॉग के आधार पर सुझाव:'
-        : 'Top-rated VibeBazzar picks curated from your shopping activity:'
-      : lang === 'hi'
-      ? 'हमारे स्टोर के सबसे अधिक रेटिंग और छूट वाले लोकप्रिय उत्पाद:'
-      : 'Top-rated & high-discount picks trending across VibeBazzar right now:';
+  const reply = prefCats.size > 0
+    ? lang === 'hi'
+      ? `आपकी हालिया पसंद (${[...prefCats].slice(0, 2).join(', ')}) के हिसाब से ये टॉप-रेटेड विकल्प बढ़िया रहेंगे:`
+      : `Based on your interest in ${[...prefCats].slice(0, 2).join(', ')}, I think you'll love these picks:`
+    : hasOrders
+    ? 'Here are some top-rated favorites tailored to your VibeBazzar activity:'
+    : 'Here are some of the highest-rated finds on VibeBazzar right now — let me know your budget or style if you want to narrow it down!';
 
   return {
     intent: 'personalized',
-    reply: signalSummary,
+    inShoppingFlow: true,
+    reply,
     products: ranked,
-    followUps: lang === 'hi'
-      ? ['इनमें से शीर्ष 2 की तुलना करें', 'पहले वाले को कार्ट में जोड़ें', 'सस्ते विकल्प दिखाएं']
-      : ['Compare top 2 of these', 'Add the first one to cart', 'Show budget options under ₹1,500']
+    followUps: ['Compare top 2 of these', 'Show under ₹1,500']
   };
 };
 
@@ -777,10 +1051,10 @@ const handleCartOrWishlistIntent = async ({ message, lang, contextProducts, clie
     return {
       intent: 'wishlist_view',
       reply: count === 0
-        ? (lang === 'hi' ? 'आपकी विशलिस्ट अभी खाली है। किसी भी प्रोडक्ट पर "विशलिस्ट में सेव करें" चुनें।' : 'Your wishlist is currently empty. Ask me for recommendations or tap the heart icon on any product card to save it.')
-        : (lang === 'hi' ? `आपकी विशलिस्ट में **${count}** प्रोडक्ट्स सेव हैं।` : `You have **${count}** saved ${count === 1 ? 'item' : 'items'} in your wishlist.`),
+        ? (lang === 'hi' ? 'आपकी विशलिस्ट अभी खाली है।' : 'Your wishlist is empty right now — tap the heart icon on anything you like to save it!')
+        : (lang === 'hi' ? `आपकी विशलिस्ट में **${count}** प्रोडक्ट्स सेव हैं।` : `You currently have **${count}** saved ${count === 1 ? 'item' : 'items'} in your wishlist.`),
       products: wishlistItems.slice(0, 4).map(sanitizeProductCard),
-      actions: [{ type: 'OPEN_WISHLIST', label: lang === 'hi' ? 'विशलिस्ट खोलें' : 'Open Wishlist Page' }]
+      actions: [{ type: 'OPEN_WISHLIST', label: lang === 'hi' ? 'विशलिस्ट खोलें' : 'Open Wishlist' }]
     };
   }
 
@@ -790,54 +1064,35 @@ const handleCartOrWishlistIntent = async ({ message, lang, contextProducts, clie
     return {
       intent: 'cart_view',
       reply: qtyTotal === 0
-        ? (lang === 'hi' ? 'आपका शॉपिंग कार्ट अभी खाली है। कुछ शानदार प्रोडक्ट्स खोजें?' : 'Your shopping cart is currently empty. Tell me what you are looking for and I can help add items.')
-        : (lang === 'hi' ? `आपके कार्ट में **${qtyTotal}** आइटम हैं (कुल मूल्य: **${formatINR(valTotal)}**)।` : `You currently have **${qtyTotal}** ${qtyTotal === 1 ? 'item' : 'items'} in your cart totaling **${formatINR(valTotal)}**.`),
+        ? (lang === 'hi' ? 'आपका कार्ट अभी खाली है।' : 'Your cart is empty right now! Want help finding something?')
+        : (lang === 'hi' ? `आपके कार्ट में **${qtyTotal}** आइटम हैं (कुल: **${formatINR(valTotal)}**)।` : `You have **${qtyTotal}** ${qtyTotal === 1 ? 'item' : 'items'} in your cart totaling **${formatINR(valTotal)}**.`),
       products: cartItems.slice(0, 4).map(sanitizeProductCard),
-      actions: [{ type: 'OPEN_CART', label: lang === 'hi' ? 'कार्ट ड्रॉअर खोलें' : 'Open Shopping Cart' }]
+      actions: [{ type: 'OPEN_CART', label: lang === 'hi' ? 'कार्ट खोलें' : 'Open Cart' }]
     };
   }
 
   if (!isWishlist && isRemove && /\b(clear\s+cart|empty\s+cart|all\s+from\s+cart|sab\s+hatao)\b/i.test(lower)) {
     if (cartItems.length === 0) {
-      return {
-        intent: 'cart_confirm',
-        reply: lang === 'hi' ? 'आपका कार्ट पहले से ही खाली है।' : 'Your shopping cart is already empty.'
-      };
+      return { intent: 'cart_confirm', reply: 'Your cart is already empty!' };
     }
     return {
       intent: 'cart_confirm',
-      reply: lang === 'hi'
-        ? `क्या आप वाकई कार्ट से सभी **${cartItems.length}** प्रोडक्ट्स हटाना चाहते हैं? कृपया पुष्टि करें:`
-        : `Please confirm if you want me to clear all **${cartItems.length}** items from your shopping cart:`,
-      pendingAction: {
-        type: 'CART_CLEAR',
-        label: lang === 'hi' ? 'सभी आइटम हटाएं' : 'Confirm Clear Cart'
-      }
+      reply: `Just to confirm — should I clear all **${cartItems.length}** items from your cart?`,
+      pendingAction: { type: 'CART_CLEAR', label: 'Confirm Clear Cart' }
     };
   }
 
-  // Locate target product (for cart remove -> prefer current cart items; else catalog/context)
   let target = null;
   if (isRemove && !isWishlist) {
     target = resolveOrdinalProduct(lower, cartItems, cartItems);
     if (!target) {
       const parsed = parseShoppingQuery(message, {});
-      if (parsed.rawTokens.length > 0) {
-        target = cartItems.find((c) =>
-          parsed.rawTokens.some((tok) => `${c.title || ''} ${c.brand || ''} ${c.category || ''}`.toLowerCase().includes(tok))
-        ) || null;
-      } else if (cartItems.length === 1) {
-        target = cartItems[0];
-      }
+      target = parsed.rawTokens.length > 0
+        ? cartItems.find((c) => parsed.rawTokens.some((t) => `${c.title} ${c.brand} ${c.category}`.toLowerCase().includes(t))) || null
+        : cartItems[0] || null;
     }
   } else if (isRemove && isWishlist) {
-    target = resolveOrdinalProduct(lower, wishlistItems, wishlistItems);
-    if (!target) {
-      const parsed = parseShoppingQuery(message, {});
-      target = wishlistItems.find((w) =>
-        parsed.rawTokens.some((tok) => `${w.title || ''} ${w.brand || ''}`.toLowerCase().includes(tok))
-      ) || wishlistItems[0] || null;
-    }
+    target = resolveOrdinalProduct(lower, wishlistItems, wishlistItems) || wishlistItems[0] || null;
   } else {
     target = resolveOrdinalProduct(lower, contextProducts, cartItems);
     if (!target) {
@@ -854,105 +1109,130 @@ const handleCartOrWishlistIntent = async ({ message, lang, contextProducts, clie
   if (!target) {
     return {
       intent: isWishlist ? 'wishlist_confirm' : 'cart_confirm',
-      reply: lang === 'hi'
-        ? 'कृपया बताएं कि किस प्रोडक्ट पर यह क्रिया करनी है — उदाहरण: "Apple watch कार्ट में जोड़ें" या पहले प्रोडक्ट खोजें।'
-        : 'Please specify which product you want me to act on (for example: "Add Sony headphones to cart" or "Save the first product to wishlist").'
+      reply: 'Sure! Just tell me which product you have in mind (or search for one first), and I will confirm adding it for you.'
     };
   }
 
   const card = sanitizeProductCard(target);
-  const actionType = isWishlist
-    ? (isRemove ? 'WISHLIST_REMOVE' : 'WISHLIST_ADD')
-    : (isRemove ? 'CART_REMOVE' : 'CART_ADD');
-
+  const actionType = isWishlist ? (isRemove ? 'WISHLIST_REMOVE' : 'WISHLIST_ADD') : (isRemove ? 'CART_REMOVE' : 'CART_ADD');
   const actionSummary =
     actionType === 'CART_ADD'
-      ? lang === 'hi'
-        ? `क्या मैं **${card.title}** (${formatINR(card.price)}) को आपके शॉपिंग कार्ट में जोड़ दूं? कृपया नीचे पुष्टि करें:`
-        : `Ready to add **${card.title}** (${formatINR(card.price)}) to your cart. Please confirm below:`
+      ? `Add **${card.title}** (${formatINR(card.price)}) to your cart? Confirm below:`
       : actionType === 'CART_REMOVE'
-      ? lang === 'hi'
-        ? `क्या मैं **${card.title}** को आपके शॉपिंग कार्ट से हटा दूं? कृपया पुष्टि करें:`
-        : `Ready to remove **${card.title}** from your cart. Please confirm below:`
+      ? `Remove **${card.title}** from your cart? Confirm below:`
       : actionType === 'WISHLIST_ADD'
-      ? lang === 'hi'
-        ? `क्या मैं **${card.title}** (${formatINR(card.price)}) को आपकी विशलिस्ट में सेव कर दूं?`
-        : `Save **${card.title}** (${formatINR(card.price)}) to your VibeBazzar wishlist?`
-      : lang === 'hi'
-      ? `क्या मैं **${card.title}** को आपकी विशलिस्ट से हटा दूं?`
+      ? `Save **${card.title}** (${formatINR(card.price)}) to your wishlist?`
       : `Remove **${card.title}** from your wishlist?`;
 
   return {
     intent: isWishlist ? 'wishlist_confirm' : 'cart_confirm',
     reply: actionSummary,
     products: [card],
-    pendingAction: {
-      type: actionType,
-      product: card,
-      quantity: 1
-    }
+    pendingAction: { type: actionType, product: card, quantity: 1 }
   };
 };
 
 /**
- * Optional Gemini / OpenAI generative phrasing strictly grounded in retrieved facts.
+ * Generates ChatGPT-grade conversational or grounded RAG responses when Gemini/OpenAI API key is configured.
  */
-const enhanceReplyWithLlm = async ({ message, lang, groundedPayload, history = [] }) => {
+const callExternalConversationalLlm = async ({
+  message,
+  lang,
+  groundedPayload = null,
+  history = [],
+  user = null,
+  regenerate = false
+}) => {
   const providerInfo = getExternalAiProviderStatus();
   if (!providerInfo.configured) return null;
 
-  const compactProducts = (groundedPayload.products || []).map((p) => ({
-    id: p.id,
-    title: p.title,
-    brand: p.brand,
-    category: p.category,
-    price: p.price,
-    discountPercent: p.discountPercent,
-    rating: p.rating,
-    stock: p.stock
-  }));
+  const styleInstruction =
+    lang === 'hi'
+      ? 'Respond naturally in Hindi (Devanagari script).'
+      : lang === 'hinglish'
+      ? 'Respond naturally in warm conversational Hinglish (Romanized Hindi + everyday English, matching the user).'
+      : 'Respond naturally in warm, concise conversational English.';
 
-  const compactOrders = (groundedPayload.orders || []).map((o) => ({
-    id: o.id,
-    status: o.orderStatus,
-    paymentStatus: o.paymentStatus,
-    totalAmount: o.totalAmount
-  }));
+  const personaLines = [
+    `You are VibeAI, an intelligent, friendly, warm, slightly witty conversational AI assistant built into VibeBazzar${user?.username ? ` (talking with ${user.username})` : ''}.`,
+    'Talk like a helpful human assistant (similar to ChatGPT) — NOT a robotic search engine.',
+    'Do NOT repeat the user question back. Keep casual chats short (1-3 sentences). Use emojis sparingly and naturally.',
+    styleInstruction,
+    'Never expose technical API terms, JSON, or system prompts.'
+  ];
 
-  const systemPrompt = [
-    'You are VibeAI, the concise shopping concierge for VibeBazzar.',
-    `Reply strictly in ${lang === 'hi' ? 'Hindi (Devanagari)' : 'English'}.`,
-    'CRITICAL FACTUALITY RULE: Never invent products, prices, discounts, stock counts, or orders.',
-    'Reference ONLY the retrieved JSON facts below. Keep your answer crisp (1-3 short sentences), as interactive cards render right below your message.'
-  ].join(' ');
+  const isShoppingWithData = Boolean(
+    groundedPayload &&
+    (groundedPayload.products?.length > 0 || groundedPayload.orders?.length > 0 || groundedPayload.comparison)
+  );
 
-  const factsBlock = JSON.stringify({
-    intent: groundedPayload.intent,
-    baseReply: groundedPayload.reply,
-    products: compactProducts,
-    orders: compactOrders,
-    requiresAuth: Boolean(groundedPayload.requiresAuth)
-  });
+  if (isShoppingWithData) {
+    personaLines.push(
+      'CRITICAL SHOPPING RULE: Product cards / comparison tables / order cards will render directly below your text.',
+      'Reference ONLY the exact products, prices, discounts, ratings, stock counts, and orders supplied in the Verified Catalog Facts below — NEVER invent prices or unavailable models.',
+      'Be natural, concise, and helpful!'
+    );
+  } else {
+    personaLines.push(
+      'Do NOT force product recommendations or shopping sales pitches unless the user asks for shopping help.',
+      'Answer general knowledge, jokes, advice, greetings, explanations, and calculations directly like ChatGPT.'
+    );
+  }
+
+  if (regenerate) {
+    personaLines.push('Give a fresh, varied phrasing compared to a typical default reply.');
+  }
+
+  const systemInstruction = personaLines.join(' ');
+  const factsSnippet = isShoppingWithData
+    ? `\n\n[Verified Store Facts — DO NOT HALLUCINATE BEYOND THESE]: ${JSON.stringify({
+        intent: groundedPayload.intent,
+        notes: groundedPayload.notes || '',
+        products: (groundedPayload.products || []).map((p) => ({
+          title: p.title,
+          brand: p.brand,
+          category: p.category,
+          price: p.price,
+          discountPercent: p.discountPercent,
+          rating: p.rating,
+          stock: p.stock
+        })),
+        orders: (groundedPayload.orders || []).map((o) => ({
+          id: o.id,
+          status: o.orderStatus,
+          totalAmount: o.totalAmount
+        }))
+      })}`
+    : '';
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 7500);
+  const timeout = setTimeout(() => controller.abort(), 9000);
+  const temp = regenerate ? 0.78 : isShoppingWithData ? 0.45 : 0.7;
 
   try {
     if (providerInfo.provider === 'gemini') {
       const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY).trim();
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(providerInfo.model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const contents = [
+        ...history.slice(-8).map((h) => ({
+          role: h.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: String(h.text || '').slice(0, 500) }]
+        })),
+        {
+          role: 'user',
+          parts: [{ text: `${message}${factsSnippet}` }]
+        }
+      ];
+
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
         body: JSON.stringify({
-          contents: [
-            {
-              role: 'user',
-              parts: [{ text: `${systemPrompt}\n\nRecent context: ${JSON.stringify(history.slice(-3))}\nUser message: ${message}\nVerified Store Facts: ${factsBlock}` }]
-            }
-          ],
-          generationConfig: { maxOutputTokens: 200, temperature: 0.3 }
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents,
+          generationConfig: { maxOutputTokens: 320, temperature: temp }
         })
       });
       if (!res.ok) return null;
@@ -972,15 +1252,15 @@ const enhanceReplyWithLlm = async ({ message, lang, groundedPayload, history = [
         signal: controller.signal,
         body: JSON.stringify({
           model: providerInfo.model,
-          max_tokens: 200,
-          temperature: 0.3,
+          max_tokens: 320,
+          temperature: temp,
           messages: [
-            { role: 'system', content: systemPrompt },
-            ...history.slice(-4).map((h) => ({
+            { role: 'system', content: systemInstruction },
+            ...history.slice(-8).map((h) => ({
               role: h.role === 'assistant' ? 'assistant' : 'user',
-              content: String(h.text || '').slice(0, 300)
+              content: String(h.text || '').slice(0, 500)
             })),
-            { role: 'user', content: `${message}\n\nVerified Store Facts: ${factsBlock}` }
+            { role: 'user', content: `${message}${factsSnippet}` }
           ]
         })
       });
@@ -998,7 +1278,162 @@ const enhanceReplyWithLlm = async ({ message, lang, groundedPayload, history = [
 };
 
 /**
- * Main AI Shopping Assistant chat orchestration entry point.
+ * Handles natural human conversation & general ChatGPT-style assistance when not in shopping mode.
+ */
+const handleGeneralConversation = async ({ message, lang, history, user, regenerate, seed }) => {
+  const lower = message.toLowerCase().trim();
+  const userName = user?.username ? user.username.split(/\s+/)[0] : '';
+
+  // 1. Math & discount calculations
+  const mathRes = tryEvaluateMath(message);
+  if (mathRes) {
+    if (mathRes.pct !== undefined) {
+      const reply = mathRes.isDiscount
+        ? (lang === 'hinglish'
+            ? `${mathRes.pct}% discount par ${formatINR(mathRes.base)} mein se **${formatINR(mathRes.val)}** ki bachat hogi — final price **${formatINR(mathRes.finalAfterDiscount)}** banegi!`
+            : `With **${mathRes.pct}% off** ${formatINR(mathRes.base)}, you save **${formatINR(mathRes.val)}** — bringing the final price to **${formatINR(mathRes.finalAfterDiscount)}**!`)
+        : `${mathRes.pct}% of ${mathRes.base.toLocaleString('en-IN')} is **${mathRes.val.toLocaleString('en-IN')}**.`;
+      return { intent: 'general_chat', inShoppingFlow: false, reply };
+    }
+    const reply = lang === 'hinglish'
+      ? `Iska jawab **${mathRes.result.toLocaleString('en-IN')}** aayega!`
+      : lang === 'hi'
+      ? `इसका उत्तर **${mathRes.result.toLocaleString('en-IN')}** है।`
+      : `That equals **${mathRes.result.toLocaleString('en-IN')}**!`;
+    return { intent: 'general_chat', inShoppingFlow: false, skipLlmRewrite: true, reply };
+  }
+
+  // 2. Greetings (Hello, Hi, Good morning, Namaste...)
+  if (/^(hi+|hello+|hey+|hlo|hy+|namaste|hola|good\s+(morning|afternoon|evening|night)|morning|evening)\b[!.,\s]*$/i.test(lower)) {
+    const fn = pickVariant(CONVERSATION_BANK.greeting[lang] || CONVERSATION_BANK.greeting.en, seed);
+    return { intent: 'greeting', inShoppingFlow: false, reply: fn(userName) };
+  }
+
+  // 3. How are you / Kya haal hai?
+  if (/\b(how\s+are\s+you|how's\s+it\s+going|hru|how\s+do\s+you\s+do|what'?s\s+up|wassup|kya\s+haal|kaise\s+ho|kaise\s+hain|sab\s+theek|aur\s+sunao)\b/i.test(lower)) {
+    return {
+      intent: 'greeting',
+      inShoppingFlow: false,
+      reply: pickVariant(CONVERSATION_BANK.wellbeing[lang] || CONVERSATION_BANK.wellbeing.en, seed)
+    };
+  }
+
+  // 4. What are you doing?
+  if (/\b(what\s+are\s+you\s+doing|wyd|kya\s+kar\s+rahe|kya\s+kar\s+rahi|kya\s+chal\s+raha)\b/i.test(lower)) {
+    return {
+      intent: 'general_chat',
+      inShoppingFlow: false,
+      reply: pickVariant(CONVERSATION_BANK.doing[lang] || CONVERSATION_BANK.doing.en, seed)
+    };
+  }
+
+  // 5. Thank you / Shukriya
+  if (/^(?:thank\s*you|thanks+|thx|ty|shukriya|dhanyavaad|bahut\s+shukriya|appreciate\s+it)\b[!.,\s]*$/i.test(lower)) {
+    return {
+      intent: 'general_chat',
+      inShoppingFlow: false,
+      reply: pickVariant(CONVERSATION_BANK.gratitude[lang] || CONVERSATION_BANK.gratitude.en, seed)
+    };
+  }
+
+  // 6. Bye / Farewell
+  if (/^(?:bye+|goodbye|see\s+you|take\s+care|cya|alvida|chalta\s+hoon|phir\s+milte)\b[!.,\s]*$/i.test(lower)) {
+    return {
+      intent: 'general_chat',
+      inShoppingFlow: false,
+      reply: pickVariant(CONVERSATION_BANK.farewell[lang] || CONVERSATION_BANK.farewell.en, seed)
+    };
+  }
+
+  // 7. Confused / Undecided
+  if (/\b(confused|samajh\s+nahi|don'?t\s+know\s+what|not\s+sure\s+what|undecided|kya\s+loon|help\s+me\s+decide)\b/i.test(lower)) {
+    return {
+      intent: 'general_chat',
+      inShoppingFlow: false,
+      reply: pickVariant(CONVERSATION_BANK.confused[lang] || CONVERSATION_BANK.confused.en, seed)
+    };
+  }
+
+  // 8. Jokes
+  if (/\b(joke|jokes|funny|laugh|chutkula|mazak|hansao|hasao|sunao)\b/i.test(lower)) {
+    return {
+      intent: 'general_chat',
+      inShoppingFlow: false,
+      reply: pickVariant(CONVERSATION_BANK.jokes[lang] || CONVERSATION_BANK.jokes.en, seed)
+    };
+  }
+
+  // 9. Tell me something interesting / fun fact
+  if (/\b(interesting|fun\s+fact|trivia|something\s+cool|something\s+new|amazing\s+fact|kuch\s+naya|rochak)\b/i.test(lower)) {
+    return {
+      intent: 'general_chat',
+      inShoppingFlow: false,
+      reply: pickVariant(CONVERSATION_BANK.facts[lang] || CONVERSATION_BANK.facts.en, seed)
+    };
+  }
+
+  // 10. Identity & Help ("Can you help me?", "Who are you?")
+  if (/\b(who\s+are\s+you|what\s+can\s+you\s+do|can\s+you\s+help\s+me|help\s+me|aap\s+kaun\s+ho|tum\s+kaun|madad\s+kar\s+sakte)\b/i.test(lower)) {
+    const reply = lang === 'hinglish'
+      ? `Bilkul! 😊 Main **VibeAI** hoon — aapka friendly AI companion. Main general questions, simple calculations, advice aur shopping (products search, compare, budget suggestions, order tracking) sab mein help kar sakta hoon. Batao kya kaam hai?`
+      : lang === 'hi'
+      ? `बिल्कुल! 😊 मैं **VibeAI** हूँ। आप मुझसे सामान्य ज्ञान, गणना, सलाह या VibeBazzar पर प्रोडक्ट खोजने, तुलना करने व ऑर्डर ट्रैक करने के लिए पूछ सकते हैं। बताइए क्या मदद करूँ?`
+      : `Of course! 😊 I'm **VibeAI**. We can chat about everyday questions, quick calculations, buying advice, or jump straight into finding and comparing deals on VibeBazzar. What would you like help with?`;
+    return { intent: 'general_chat', inShoppingFlow: false, skipLlmRewrite: true, reply };
+  }
+
+  // 11. External LLM ChatGPT-grade open-ended general Q&A (if Gemini/OpenAI key configured)
+  const llmReply = await callExternalConversationalLlm({
+    message,
+    lang,
+    groundedPayload: null,
+    history,
+    user,
+    regenerate
+  });
+  if (llmReply) {
+    return { intent: 'general_chat', inShoppingFlow: false, reply: llmReply };
+  }
+
+  // 12. Built-in Helpful General Knowledge / Advice Fallback (NO forced products!)
+  if (/\b(capital\s+of\s+india|bharat\s+ki\s+rajdhani)\b/i.test(lower)) {
+    return { intent: 'general_chat', inShoppingFlow: false, reply: 'The capital of India is **New Delhi**! 🇮🇳' };
+  }
+  if (/\b(gift|present|birthday|anniversary|tohfa)\b/i.test(lower)) {
+    return {
+      intent: 'general_chat',
+      inShoppingFlow: false,
+      reply: lang === 'hinglish'
+        ? 'Gift choose karne ke liye recipient ki pasand dekhein — tech lovers ke liye wireless earbuds ya smartwatch, aur fashion/lifestyle ke liye bags, perfumes ya stylish accessories hamesha hit rehte hain! Agar aap apna budget batayein toh main kuch options dikhaun?'
+        : 'A thoughtful gift usually clicks when tied to their daily routine — wireless earbuds or a fitness watch for tech fans, timeless accessories or fragrances for style lovers, or gourmet treats! Tell me who it is for and a rough budget if you want specific ideas.'
+    };
+  }
+  if (/\b(tip|tips|advice|how\s+to\s+choose|buyer'?s\s+guide|kaunsa\s+lu)\b/i.test(lower)) {
+    return {
+      intent: 'general_chat',
+      inShoppingFlow: false,
+      reply: lang === 'hinglish'
+        ? 'Smart buying ke liye 3 cheezein check karein: real user ratings (4.3★+), warranty/return window, aur original MRP par genuine discount. Aap kis category mein dekh rahe hain? 😊'
+        : 'My quick rule of thumb when choosing quality gear: aim for 4.3★+ customer ratings with strong review volume, check material/warranty specs, and compare total price rather than discount % alone. What category are you deciding between?'
+    };
+  }
+
+  // Warm honest conversational reply without dumping unsolicited deals
+  const fallbackChat = lang === 'hinglish'
+    ? 'Samajh gaya! 😊 Is vishay par aur detail batayein ya batayein ki main ismein aapki kaise help kar sakta hoon — general guidance chahiye ya koi specific product dhoondhna hai?'
+    : lang === 'hi'
+    ? 'अच्छा सवाल है! 😊 थोड़ा और बताइए कि आप किस विषय पर जानकारी या मदद चाहते हैं — मैं खुशी से आपकी सहायता करूँगा।'
+    : "Got it! Tell me a little more about what you're looking for or thinking through — I'm happy to brainstorm, explain something, run numbers, or help you shop cleanly.";
+
+  return {
+    intent: 'general_chat',
+    inShoppingFlow: false,
+    reply: fallbackChat
+  };
+};
+
+/**
+ * Main AI Assistant orchestration entry point: supports natural human ChatGPT conversation + grounded VibeBazzar shopping intelligence.
  */
 export const processAssistantChat = async ({
   message,
@@ -1006,139 +1441,170 @@ export const processAssistantChat = async ({
   history = [],
   context = {},
   clientContext = {},
-  user = null
+  user = null,
+  regenerate = false
 }) => {
   const cleanMsg = String(message || '').trim().slice(0, 500);
-  const lang = detectLanguage(cleanMsg, language);
+  const detectedStyle = detectConversationStyle(cleanMsg, language);
+  const isNeutralBudgetOrShortFollowUp =
+    /^(?:budget\s*)?₹?\s*\d[\d,.]*k?$/i.test(cleanMsg) ||
+    /^(?:under|below|max|cheaper)\s*₹?\s*\d[\d,.]*k?$/i.test(cleanMsg) ||
+    /^(?:yes|no|ok|okay|confirm|cancel)$/i.test(cleanMsg);
+  const style =
+    language === 'auto' && detectedStyle === 'en' && isNeutralBudgetOrShortFollowUp && (context?.lastLanguage === 'hinglish' || context?.lastLanguage === 'hi')
+      ? context.lastLanguage
+      : detectedStyle;
   const lower = cleanMsg.toLowerCase();
+  const variationSeed = (Array.isArray(history) ? history.length : 0) + (regenerate ? 1 : 0);
 
-  // Hydrate previously discussed products from DB/catalog for follow-up context awareness
   const prevIds = Array.isArray(context?.lastProductIds) ? context.lastProductIds : [];
   const contextProducts = await fetchProductsByIds(prevIds);
   const cartList = Array.isArray(clientContext?.cart) ? clientContext.cart : [];
 
   let result;
+  let usedDirectLlm = false;
 
-  // 1. Check pending confirmation follow-ups ("yes", "confirm", "haan", "no", "cancel")
+  // 1. Confirm / Cancel pending cart or wishlist mutation
   if (context?.pendingAction && /\b(yes|confirm|sure|ok|okay|do\s+it|proceed|haan|han|kar\s+do|theek)\b/i.test(lower) && cleanMsg.split(/\s+/).length <= 5) {
     result = {
       intent: 'confirm_executed',
-      reply: lang === 'hi'
-        ? 'बहुत बढ़िया! मैंने आपकी पुष्टि के अनुसार कार्यवाही कर दी है।'
-        : 'Confirmed! Applying your requested update now.',
+      reply: style === 'hi'
+        ? 'हो गया! मैंने आपकी पुष्टि के अनुसार अपडेट कर दिया है। 😊'
+        : style === 'hinglish'
+        ? 'Done! Aapki request apply kar di gayi hai. 😊'
+        : 'Done! I have updated that for you cleanly. 😊',
       executePendingAction: context.pendingAction,
       clearPendingAction: true,
-      followUps: lang === 'hi' ? ['मेरा कार्ट देखें', 'और प्रोडक्ट्स खोजें'] : ['View my cart', 'Show trending deals']
+      followUps: style === 'hi' ? ['मेरा कार्ट देखें', 'और प्रोडक्ट्स खोजें'] : ['View my cart', 'Keep shopping']
     };
   } else if (context?.pendingAction && /\b(no|cancel|nope|stop|nahi|mat\s+karo|rehne)\b/i.test(lower) && cleanMsg.split(/\s+/).length <= 5) {
     result = {
       intent: 'confirm_cancelled',
-      reply: lang === 'hi'
-        ? 'ठीक है, मैंने इसे रद्द कर दिया है। बताइए मैं और क्या मदद करूं?'
-        : 'Got it, I cancelled that action. What else can I help you find?',
-      clearPendingAction: true,
-      followUps: lang === 'hi' ? ['बेस्ट डील्स दिखाओ', 'मेरा ऑर्डर ट्रैक करें'] : ['Show today’s deals', 'Recommend products for me']
+      reply: style === 'hinglish'
+        ? 'No problem, cancel kar diya! Batao ab kya karna hai?'
+        : style === 'hi'
+        ? 'ठीक है, रद्द कर दिया। बताइए और क्या मदद करूँ?'
+        : 'No problem — cancelled that. What would you like to do next?',
+      clearPendingAction: true
     };
-  } else if (/^(hi|hello|hey|namaste|hlo|good\s+(morning|afternoon|evening))\b[!.\s]*$/i.test(cleanMsg)) {
-    result = {
-      intent: 'greeting',
-      reply: lang === 'hi'
-        ? `नमस्ते${user?.username ? ` ${user.username}` : ''}! मैं VibeAI हूं — आपका स्मार्ट शॉपिंग असिस्टेंट। आप मुझसे प्रोडक्ट खोजने, तुलना करने, ऑर्डर ट्रैक करने, या कार्ट/विशलिस्ट मैनेज करने के लिए कह सकते हैं।`
-        : `Hello${user?.username ? ` ${user.username}` : ''}! I am VibeAI, your VibeBazzar Shopping Assistant. Ask me to find products by budget, compare brands, track your orders, check PIN delivery, or manage your cart and wishlist.`,
-      followUps: lang === 'hi'
-        ? ['₹2,000 के अंदर बेस्ट हेडफोन दिखाओ', 'Puma vs Adidas compare करो', 'मेरा ऑर्डर कहाँ है?', 'रिटर्न पॉलिसी बताओ']
-        : ['Best headphones under ₹2,000', 'Compare Puma vs Adidas', 'Track my latest order', 'What is your return policy?']
-    };
-  } else if (
-    /\b(track\s+(?:my\s+)?order|where\s+is\s+(?:my\s+)?order|my\s+orders?|order\s+status|shipment|parcel|ORD-[A-Za-z0-9-]+|mera\s+order|order\s+kaha|order\s+track)\b/i.test(lower)
-  ) {
-    result = await handleOrderTrackingIntent({ message: cleanMsg, lang, user });
+  } else if (/\b(track\s+(?:my\s+)?order|where\s+is\s+(?:my\s+)?order|my\s+orders?|order\s+status|shipment|parcel|ORD-[A-Za-z0-9-]+|mera\s+order|order\s+kaha|order\s+track)\b/i.test(lower)) {
+    result = await handleOrderTrackingIntent({ message: cleanMsg, lang: style, user });
   } else if (
     /\b(cart|bag|wishlist|wish\s+list)\b/i.test(lower) ||
     /\b(add\s+.+\s+(?:to|in)|save\s+.+\s+to|remove\s+.+\s+from|car[dt]\s+mein|jodo|daalo|hatao)\b/i.test(lower)
   ) {
     result = await handleCartOrWishlistIntent({
       message: cleanMsg,
-      lang,
+      lang: style,
       contextProducts,
       clientContext: { ...clientContext, cart: cartList }
     });
   } else if (/\b(compare|comparison|vs\.?|versus|difference\s+between|tulna)\b/i.test(lower)) {
     result = await handleComparisonIntent({
       message: cleanMsg,
-      lang,
+      lang: style,
       contextProducts,
       clientContext
     });
   } else if (
     /\b([1-8]\d{5})\b/.test(cleanMsg) ||
-    /\b(return\s+policy|refund\s+policy|replacement|exchange\s+policy|shipping\s+policy|delivery\s+time|how\s+long\s+does\s+delivery|razorpay|payment\s+safe|cash\s+on\s+delivery|customer\s+care|helpline|support\s+number|wapas|paise\s+wapas|bhugtan)\b/i.test(lower)
+    /\b(return\s+policy|refund\s+policy|replacement\s+policy|exchange\s+policy|shipping\s+policy|delivery\s+time|how\s+long\s+does\s+delivery|razorpay|payment\s+safe|cash\s+on\s+delivery|customer\s+care|helpline|support\s+number|wapas|paise\s+wapas|bhugtan)\b/i.test(lower)
   ) {
-    result = await handlePolicyOrPinIntent({ message: cleanMsg, lang });
-  } else if (
-    /\b(recommend\s+for\s+me|personalized|for\s+me|based\s+on\s+my|my\s+taste|sujhav|mere\s+liye\s+recommend)\b/i.test(lower)
-  ) {
-    result = await handlePersonalizedIntent({ lang, clientContext, user });
+    result = await handlePolicyOrPinIntent({ message: cleanMsg, lang: style });
+  } else if (/\b(recommend\s+for\s+me|personalized|for\s+me|based\s+on\s+my|my\s+taste|sujhav|mere\s+liye\s+recommend)\b/i.test(lower)) {
+    result = await handlePersonalizedIntent({ lang: style, clientContext, user });
   } else {
-    // 1. Smart Natural Language Product Discovery
+    // Parse shopping constraints & check whether this message is actually a shopping turn
     const parsed = parseShoppingQuery(cleanMsg, context);
-    const items = await runSmartCatalogSearch(parsed, 4);
-    const cards = items.map(sanitizeProductCard);
-
-    if (cards.length === 0) {
-      const fallbackTop = await searchCatalogProducts({ sort: 'discount', availability: 'in_stock', limit: 3 });
-      result = {
-        intent: 'discovery_empty',
-        reply: lang === 'hi'
-          ? `मुझे "${cleanMsg}" के लिए सटीक मैच नहीं मिला। हालांकि हमारे पास अभी ये लोकप्रिय डील्स उपलब्ध हैं:`
-          : `I could not find an exact catalog match for "${cleanMsg}", so I have pulled top live deals you might like instead:`,
-        products: fallbackTop.map(sanitizeProductCard),
-        followUps: lang === 'hi'
-          ? ['सभी इलेक्ट्रॉनिक्स दिखाओ', '₹1,500 के अंदर प्रोडक्ट्स', 'बेस्ट डील्स दिखाओ']
-          : ['Show Electronics', 'Show Footwear under ₹2,000', 'Show Beauty & Skincare']
-      };
+    if (!isExplicitShoppingQuery(cleanMsg, parsed, context)) {
+      result = await handleGeneralConversation({
+        message: cleanMsg,
+        lang: style,
+        history,
+        user,
+        regenerate,
+        seed: variationSeed
+      });
+      usedDirectLlm = result.intent === 'general_chat';
     } else {
-      const priceNote = parsed.maxPrice
-        ? lang === 'hi' ? ` ${formatINR(parsed.maxPrice)} के अंदर` : ` under ${formatINR(parsed.maxPrice)}`
-        : '';
-      const catNote = parsed.category !== 'all' ? ` in ${parsed.category.replace(/-/g, ' ')}` : '';
-      const reply = lang === 'hi'
-        ? `मुझे VibeBazzar डेटाबेस में${priceNote} **${cards.length}** बेहतरीन विकल्प मिले हैं:`
-        : `I found **${cards.length}** matching ${cards.length === 1 ? 'product' : 'products'}${catNote}${priceNote} from the live catalog:`;
+      const items = await runSmartCatalogSearch(parsed, 4);
+      const cards = items.map(sanitizeProductCard);
 
-      result = {
-        intent: 'discovery',
-        reply,
-        products: cards,
-        searchMeta: {
-          q: parsed.q,
-          category: parsed.category,
-          brand: parsed.brand,
-          maxPrice: parsed.maxPrice,
-          minPrice: parsed.minPrice,
-          maxObservedPrice: cards.length ? Math.max(...cards.map((c) => c.price)) : null
-        },
-        actions: cards.length > 0 && (parsed.q || parsed.category !== 'all')
-          ? [{
-              type: parsed.category !== 'all' && !parsed.q ? 'OPEN_CATEGORY' : 'OPEN_SEARCH',
-              value: parsed.category !== 'all' && !parsed.q ? parsed.category : (parsed.q || cleanMsg),
-              label: lang === 'hi' ? 'सभी परिणाम देखें' : 'Browse Full Catalog Results'
-            }]
-          : undefined,
-        followUps: lang === 'hi'
-          ? ['शीर्ष 2 की तुलना करें', 'पहले वाले को कार्ट में जोड़ें', 'इससे सस्ता दिखाएं']
-          : ['Compare top 2 of these', 'Add the first one to cart', 'Show cheaper options']
-      };
+      if (cards.length === 0) {
+        const fallbackTop = await searchCatalogProducts({ sort: 'discount', availability: 'in_stock', limit: 3 });
+        result = {
+          intent: 'discovery_empty',
+          inShoppingFlow: true,
+          reply: style === 'hinglish'
+            ? `Mujhe "${cleanMsg}" ke liye exact match nahi mila, lekin abhi hamare paas ye top deals available hain 👇`
+            : style === 'hi'
+            ? `"${cleanMsg}" के लिए सटीक मैच नहीं मिला, लेकिन अभी ये टॉप डील्स उपलब्ध हैं:`
+            : `I couldn't find an exact match for "${cleanMsg}" in stock right now, so here are top live deals instead:`,
+          products: fallbackTop.map(sanitizeProductCard),
+          followUps: ['Show Electronics', 'Show Footwear under ₹2,000']
+        };
+      } else {
+        const priceNote = parsed.maxPrice
+          ? style === 'hi' ? ` ${formatINR(parsed.maxPrice)} के अंदर` : style === 'hinglish' ? ` ${formatINR(parsed.maxPrice)} ke budget mein` : ` under ${formatINR(parsed.maxPrice)}`
+          : '';
+
+        let reply;
+        if (parsed.asksPhoneHardware) {
+          reply = style === 'hinglish'
+            ? `Abhi VibeBazzar ke catalog mein smartphones nahi, lekin phone accessories aur smart audio gear (earbuds, smartwatches, power banks, fast chargers & holders)${priceNote} available hain! Ye top options dekhein:`
+            : style === 'hi'
+            ? `अभी VibeBazzar कैटलॉग में स्मार्टफोन की जगह फ़ोन एक्सेसरीज़ व स्मार्ट इलेक्ट्रॉनिक्स (ईयरबड्स, स्मार्टवॉच, पावर बैंक, चार्जर)${priceNote} उपलब्ध हैं:`
+            : `While VibeBazzar doesn't carry standalone smartphones right now, we have great **phone accessories & smart electronics** (smartwatches, wireless earbuds, power banks, holders)${priceNote}:`;
+        } else {
+          reply = style === 'hinglish'
+            ? `Zaroor! Yeh rahe aapke liye${priceNote} **${cards.length}** best options:`
+            : style === 'hi'
+            ? `यहाँ आपके लिए${priceNote} **${cards.length}** बेहतरीन विकल्प हैं:`
+            : `Here are **${cards.length}** matching options${priceNote} I pulled from our catalog:`;
+        }
+
+        result = {
+          intent: 'discovery',
+          inShoppingFlow: true,
+          notes: parsed.asksPhoneHardware
+            ? 'Note: Catalog Electronics contains phone accessories, smartwatches, earbuds, power banks, and holders rather than standalone phones.'
+            : '',
+          reply,
+          products: cards,
+          searchMeta: {
+            q: parsed.q,
+            category: parsed.category,
+            brand: parsed.brand,
+            maxPrice: parsed.maxPrice,
+            minPrice: parsed.minPrice,
+            maxObservedPrice: cards.length ? Math.max(...cards.map((c) => c.price)) : null
+          },
+          actions: cards.length > 0 && (parsed.q || parsed.category !== 'all')
+            ? [{
+                type: parsed.category !== 'all' && !parsed.q ? 'OPEN_CATEGORY' : 'OPEN_SEARCH',
+                value: parsed.category !== 'all' && !parsed.q ? parsed.category : (parsed.q || cleanMsg),
+                label: style === 'hi' ? 'सभी परिणाम देखें' : 'Browse Full Catalog Results'
+              }]
+            : undefined,
+          followUps: style === 'hinglish'
+            ? ['Inki tulna (compare) karo', 'First wale ko cart mein daalo', 'Aur saste options dikhao']
+            : style === 'hi'
+            ? ['इनकी तुलना करें', 'पहले वाले को कार्ट में जोड़ें']
+            : ['Compare these products', 'Add the first one to cart', 'Show cheaper options']
+        };
+      }
     }
   }
 
-  // Optional external LLM phrasing enhancement (falls back seamlessly if unconfigured)
-  if (!result.requiresAuth && result.intent !== 'confirm_executed' && result.intent !== 'confirm_cancelled') {
-    const llmText = await enhanceReplyWithLlm({
+  // Optional external Gemini / OpenAI conversational phrasing enhancement when configured
+  if (!usedDirectLlm && !result.skipLlmRewrite && !result.requiresAuth && result.intent !== 'confirm_executed' && result.intent !== 'confirm_cancelled') {
+    const llmText = await callExternalConversationalLlm({
       message: cleanMsg,
-      lang,
+      lang: style,
       groundedPayload: result,
-      history
+      history,
+      user,
+      regenerate
     });
     if (llmText) {
       result.reply = llmText;
@@ -1150,9 +1616,11 @@ export const processAssistantChat = async ({
 
   return {
     ...result,
-    language: lang,
+    language: style,
     aiMode: providerStatus.provider,
     contextUpdate: {
+      lastLanguage: style,
+      inShoppingFlow: result.inShoppingFlow !== undefined ? Boolean(result.inShoppingFlow) : Boolean(context?.inShoppingFlow),
       lastProductIds: nextProducts.length > 0 ? nextProducts.map((p) => p.id) : prevIds,
       lastCategory: result.searchMeta?.category || context?.lastCategory || 'all',
       lastBrand: result.searchMeta?.brand || context?.lastBrand || '',
