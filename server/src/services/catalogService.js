@@ -81,7 +81,7 @@ export const ensureCatalogReady = async () => {
         await pool.query(sql);
         const countRes = await pool.query('SELECT COUNT(*) FROM products');
         const legacyRes = await pool.query(
-          "SELECT COUNT(*) FROM products WHERE slug IS NULL OR slug = '' OR image_default LIKE '/assets/images/%' OR image_default LIKE '/images/products/%'"
+          "SELECT COUNT(*) FROM products WHERE slug IS NULL OR slug = '' OR image_default LIKE '/assets/images/%' OR image_default LIKE 'https://loremflickr.com/%'"
         );
         const count = parseInt(countRes.rows[0].count, 10);
         const legacyCount = parseInt(legacyRes.rows[0].count, 10);

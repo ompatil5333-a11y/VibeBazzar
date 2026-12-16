@@ -34,18 +34,18 @@ export const CATEGORY_GROUPS = {
 };
 
 export const ALL_CATEGORIES_META = [
-  { name: 'Kids Wear', slug: 'kids-wear', subtitle: 'Babyhug, FirstCry, Hopscotch', image: 'https://loremflickr.com/600/600/boys,shorts?lock=1' },
-  { name: 'Home & Kitchen', slug: 'home-kitchen', subtitle: 'Prestige, Solimo, Butterfly, Bajaj', image: 'https://loremflickr.com/600/600/pressure,cooker?lock=2' },
-  { name: 'Toys & Games', slug: 'toys-games', subtitle: 'Mattel, Ravensburger, Hot Wheels', image: 'https://loremflickr.com/600/600/toy,car?lock=3' },
-  { name: 'Footwear', slug: 'footwear', subtitle: 'Puma, Campus, Woodland, Red Chief', image: 'https://loremflickr.com/600/600/sandals,shoes?lock=4' },
+  { name: 'Kids Wear', slug: 'kids-wear', subtitle: 'Babyhug, FirstCry, Hopscotch', image: '/images/products/fashion/mens-terry-lounge-shorts.webp' },
+  { name: 'Home & Kitchen', slug: 'home-kitchen', subtitle: 'Bajaj, Prestige, Solimo, Butterfly', image: '/images/products/home-kitchen/stainless-pressure-cooker.webp' },
+  { name: 'Toys & Games', slug: 'toys-games', subtitle: 'Mattel, Faber-Castell, Hot Wheels', image: '/images/amazon/B00DJ5N9VK.webp' },
+  { name: 'Footwear', slug: 'footwear', subtitle: 'Puma, Campus, Woodland, Bata', image: '/images/products/footwear/all-terrain-running-shoes.webp' },
   { name: 'Electronics', slug: 'electronics', subtitle: 'Sony, boAt, Samsung, OnePlus, Mi', image: '/images/amazon/B0B6F7LX4C.jpg' },
-  { name: "Women's Fashion", slug: 'womens-fashion', subtitle: 'Aurelia, Anouk, Biba, Sangria', image: 'https://loremflickr.com/600/600/leggings,fashion?lock=7' },
-  { name: 'Beauty & Personal Care', slug: 'beauty-personal-care', subtitle: 'Maybelline, Nivea, Mamaearth, Minimalist', image: 'https://loremflickr.com/600/600/moisturizer,cream?lock=9' },
-  { name: 'Grocery & Gourmet', slug: 'grocery-gourmet', subtitle: "Saffola, Haldiram's, Amul, Aashirvaad", image: 'https://loremflickr.com/600/600/coffee,jar?lock=10' },
-  { name: "Men's Fashion", slug: 'mens-fashion', subtitle: 'Peter England, Allen Solly, Roadster, Puma', image: 'https://loremflickr.com/600/600/casual,shirt?lock=13' },
-  { name: 'Bags & Accessories', slug: 'bags-accessories', subtitle: 'Fastrack, Safari, Ray-Ban, Fossil', image: 'https://loremflickr.com/600/600/leather,belt?lock=14' },
+  { name: "Women's Fashion", slug: 'womens-fashion', subtitle: 'Aurelia, Anouk, Biba, Sangria', image: '/images/products/fashion/womens-anarkali-kurta.webp' },
+  { name: 'Beauty & Personal Care', slug: 'beauty-personal-care', subtitle: 'Minimalist, Plum, Nivea, Mamaearth', image: '/images/products/beauty/vitamin-c-glow-serum.webp' },
+  { name: 'Grocery & Gourmet', slug: 'grocery-gourmet', subtitle: "Saffola, Haldiram's, Tata, Britannia", image: '/images/products/grocery/instant-coffee-glass-jar.webp' },
+  { name: "Men's Fashion", slug: 'mens-fashion', subtitle: 'Peter England, Allen Solly, Roadster, Puma', image: '/images/products/fashion/mens-cotton-casual-shirt.webp' },
+  { name: 'Bags & Accessories', slug: 'bags-accessories', subtitle: 'Fastrack, Safari, Skybags, Fossil', image: '/images/products/accessories/classic-bezel-smartwatch.webp' },
   { name: 'Books & Stationery', slug: 'books-stationery', subtitle: 'Classmate, Casio, Faber-Castell, Arihant', image: '/images/amazon/B07KCMR8D6.webp' },
-  { name: 'Sports & Fitness', slug: 'sports-fitness', subtitle: 'Yonex, Cosco, Decathlon, Fitkit', image: 'https://loremflickr.com/600/600/shaker,bottle?lock=23' }
+  { name: 'Sports & Fitness', slug: 'sports-fitness', subtitle: 'Yonex, Nivia, Decathlon, Fitkit', image: '/images/products/sports/graphite-badminton-racket.webp' }
 ];
 
 export const matchesCategoryFilter = (product, selectedCategory) => {

@@ -45,6 +45,148 @@ const rawCatalog = [
   ...(Array.isArray(rawAmazonCatalog) ? rawAmazonCatalog : [])
 ];
 
+const LOCAL_CATEGORY_POOLS = {
+  'kids-wear': [
+    '/images/products/fashion/mens-terry-lounge-shorts.webp',
+    '/images/products/fashion/womens-cropped-sweatshirt.webp',
+    '/images/products/fashion/mens-cotton-casual-shirt.webp',
+    '/images/products/footwear/white-cushion-sneakers.webp'
+  ],
+  'home-kitchen': [
+    '/images/products/home-kitchen/stainless-pressure-cooker.webp',
+    '/images/products/home-kitchen/thermosteel-vacuum-flask.webp',
+    '/images/products/home-kitchen/mixer-grinder-3-jars.webp',
+    '/images/products/home-kitchen/stainless-electric-kettle.webp',
+    '/images/products/home-kitchen/opalware-dinner-set.webp',
+    '/images/products/appliances/digital-air-fryer.webp'
+  ],
+  'toys-games': [
+    '/images/amazon/B00DJ5N9VK.webp',
+    '/images/products/accessories/classic-bezel-smartwatch.webp'
+  ],
+  footwear: [
+    '/images/products/footwear/all-terrain-running-shoes.webp',
+    '/images/products/footwear/white-cushion-sneakers.webp',
+    '/images/products/footwear/mens-classic-oxford-shoes.webp',
+    '/images/products/footwear/mens-leather-formal-oxford.webp',
+    '/images/products/footwear/womens-shimmer-block-heels.webp'
+  ],
+  electronics: [
+    '/images/products/electronics/boat-tws-earbuds.webp',
+    '/images/products/electronics/sony-anc-headphones.webp',
+    '/images/products/electronics/jbl-portable-speaker.webp',
+    '/images/products/accessories/amoled-bluetooth-smartwatch.webp',
+    '/images/products/electronics/dell-inspiron-laptop.webp',
+    '/images/amazon/B07JW9H4J1.webp'
+  ],
+  'womens-fashion': [
+    '/images/products/fashion/womens-anarkali-kurta.webp',
+    '/images/products/fashion/womens-pleated-midi-dress.webp',
+    '/images/products/fashion/womens-cotton-tunic-top.webp',
+    '/images/products/fashion/womens-cropped-sweatshirt.webp',
+    '/images/products/fashion/womens-tailored-blazer-coat.webp'
+  ],
+  'beauty-personal-care': [
+    '/images/products/beauty/hyaluronic-face-serum.webp',
+    '/images/products/beauty/vitamin-c-glow-serum.webp',
+    '/images/products/beauty/argan-hair-spa-combo.webp',
+    '/images/products/beauty/oudh-amber-eau-de-parfum.webp',
+    '/images/products/beauty/hybrid-beard-trimmer.webp'
+  ],
+  'grocery-gourmet': [
+    '/images/products/grocery/instant-coffee-glass-jar.webp',
+    '/images/products/grocery/natural-rolled-oats-pack.webp',
+    '/images/products/grocery/sunflower-cooking-oil-jar.webp',
+    '/images/products/grocery/unpolished-toor-dal-pack.webp',
+    '/images/products/grocery/whole-wheat-atta-pack.webp'
+  ],
+  'mens-fashion': [
+    '/images/products/fashion/mens-cotton-casual-shirt.webp',
+    '/images/products/fashion/mens-slim-casual-shirt.webp',
+    '/images/products/fashion/mens-denim-trucker-jacket.webp',
+    '/images/products/fashion/mens-fleece-zip-jacket.webp',
+    '/images/products/fashion/mens-winter-bomber-jacket.webp',
+    '/images/products/fashion/mens-terry-lounge-shorts.webp'
+  ],
+  'sports-fitness': [
+    '/images/products/sports/adjustable-dumbbell-set.webp',
+    '/images/products/sports/anti-slip-yoga-mat.webp',
+    '/images/products/sports/graphite-badminton-racket.webp',
+    '/images/products/sports/moulded-match-football.webp',
+    '/images/products/sports/training-gym-duffel-bag.webp'
+  ],
+  'bags-accessories': [
+    '/images/products/accessories/classic-bezel-smartwatch.webp',
+    '/images/products/accessories/midnight-square-smartwatch.webp',
+    '/images/products/accessories/ultra-slim-ceramic-watch.webp',
+    '/images/products/fashion/mens-reversible-leather-belt.webp',
+    '/images/products/fashion/polarized-aviator-sunglasses.webp',
+    '/images/products/sports/training-gym-duffel-bag.webp'
+  ],
+  'books-stationery': [
+    '/images/amazon/B07KCMR8D6.webp',
+    '/images/amazon/B00LZLQ624.webp',
+    '/images/amazon/B00UGZWM2I.webp',
+    '/images/amazon/B00LHZWD0C.webp',
+    '/images/amazon/B00LM4W1N2.webp'
+  ]
+};
+
+const resolveLocalImage = (item, id) => {
+  const raw = String(item.image || '').trim();
+  if (raw && !raw.startsWith('https://loremflickr.com')) {
+    return raw;
+  }
+  const title = String(item.name || '').toLowerCase();
+  const catSlug = toCategorySlug(item.category || '');
+
+  // Specific keyword-accurate matches for the 1,000 base items
+  if (/\b(?:heels|sandals)\b/.test(title) && catSlug === 'footwear') return '/images/products/footwear/womens-shimmer-block-heels.webp';
+  if (/\b(?:running|sports)\s+shoes?\b/.test(title)) return '/images/products/footwear/all-terrain-running-shoes.webp';
+  if (/\b(?:oxford|formal|leather)\s+shoes?\b/.test(title)) return '/images/products/footwear/mens-leather-formal-oxford.webp';
+  if (/\b(?:sneaker|school shoes)\b/.test(title)) return '/images/products/footwear/white-cushion-sneakers.webp';
+  if (/\b(?:pressure\s+cooker)\b/.test(title)) return '/images/products/home-kitchen/stainless-pressure-cooker.webp';
+  if (/\b(?:kettle)\b/.test(title)) return '/images/products/home-kitchen/stainless-electric-kettle.webp';
+  if (/\b(?:mixer|grinder|blender)\b/.test(title)) return '/images/products/home-kitchen/mixer-grinder-3-jars.webp';
+  if (/\b(?:bottle|flask)\b/.test(title) && catSlug === 'home-kitchen') return '/images/products/home-kitchen/thermosteel-vacuum-flask.webp';
+  if (/\b(?:dinner|plates|bowl)\b/.test(title)) return '/images/products/home-kitchen/opalware-dinner-set.webp';
+  if (/\b(?:air\s+fryer|induction|cooktop)\b/.test(title)) return '/images/products/appliances/digital-air-fryer.webp';
+  if (/\b(?:earbud|buds|tws)\b/.test(title)) return '/images/products/electronics/boat-tws-earbuds.webp';
+  if (/\b(?:headphone|headset|neckband|earphone)\b/.test(title)) return '/images/products/electronics/sony-anc-headphones.webp';
+  if (/\b(?:speaker)\b/.test(title)) return '/images/products/electronics/jbl-portable-speaker.webp';
+  if (/\b(?:smart\s*watch|smartwatch)\b/.test(title)) return '/images/products/accessories/amoled-bluetooth-smartwatch.webp';
+  if (/\b(?:usb|cable|charger)\b/.test(title)) return '/images/amazon/B07JW9H4J1.webp';
+  if (/\b(?:laptop)\b/.test(title)) return '/images/products/electronics/hp-pavilion-laptop.webp';
+  if (/\b(?:trimmer)\b/.test(title)) return '/images/products/beauty/hybrid-beard-trimmer.webp';
+  if (/\b(?:perfume|deo|fragrance)\b/.test(title)) return '/images/products/beauty/oudh-amber-eau-de-parfum.webp';
+  if (/\b(?:serum)\b/.test(title)) return '/images/products/beauty/vitamin-c-glow-serum.webp';
+  if (/\b(?:coffee)\b/.test(title)) return '/images/products/grocery/instant-coffee-glass-jar.webp';
+  if (/\b(?:oats|almond)\b/.test(title)) return '/images/products/grocery/natural-rolled-oats-pack.webp';
+  if (/\b(?:oil)\b/.test(title) && catSlug === 'grocery-gourmet') return '/images/products/grocery/sunflower-cooking-oil-jar.webp';
+  if (/\b(?:dal)\b/.test(title)) return '/images/products/grocery/unpolished-toor-dal-pack.webp';
+  if (/\b(?:atta)\b/.test(title)) return '/images/products/grocery/whole-wheat-atta-pack.webp';
+  if (/\b(?:kurti|anarkali|saree)\b/.test(title)) return '/images/products/fashion/womens-anarkali-kurta.webp';
+  if (/\b(?:dress)\b/.test(title)) return '/images/products/fashion/womens-pleated-midi-dress.webp';
+  if (/\b(?:blazer)\b/.test(title)) return '/images/products/fashion/womens-tailored-blazer-coat.webp';
+  if (/\b(?:top|tunic)\b/.test(title) && catSlug === 'womens-fashion') return '/images/products/fashion/womens-cotton-tunic-top.webp';
+  if (/\b(?:jacket|bomber)\b/.test(title)) return '/images/products/fashion/mens-winter-bomber-jacket.webp';
+  if (/\b(?:hoodie|sweatshirt)\b/.test(title)) return '/images/products/fashion/mens-fleece-zip-jacket.webp';
+  if (/\b(?:shirt)\b/.test(title) && catSlug === 'mens-fashion') return '/images/products/fashion/mens-cotton-casual-shirt.webp';
+  if (/\b(?:shorts)\b/.test(title)) return '/images/products/fashion/mens-terry-lounge-shorts.webp';
+  if (/\b(?:belt)\b/.test(title)) return '/images/products/fashion/mens-reversible-leather-belt.webp';
+  if (/\b(?:sunglasses)\b/.test(title)) return '/images/products/fashion/polarized-aviator-sunglasses.webp';
+  if (/\b(?:duffel|trolley|bag|backpack)\b/.test(title)) return '/images/products/sports/training-gym-duffel-bag.webp';
+  if (/\b(?:dumbbell|resistance)\b/.test(title)) return '/images/products/sports/adjustable-dumbbell-set.webp';
+  if (/\b(?:yoga|mat)\b/.test(title)) return '/images/products/sports/anti-slip-yoga-mat.webp';
+  if (/\b(?:badminton|racket)\b/.test(title)) return '/images/products/sports/graphite-badminton-racket.webp';
+  if (/\b(?:football)\b/.test(title)) return '/images/products/sports/moulded-match-football.webp';
+  if (/\b(?:watch)\b/.test(title)) return '/images/products/accessories/classic-bezel-smartwatch.webp';
+  if (/\b(?:earring)\b/.test(title)) return '/images/products/accessories/rose-gold-teardrop-earrings.webp';
+
+  const poolArr = LOCAL_CATEGORY_POOLS[catSlug] || LOCAL_CATEGORY_POOLS.electronics;
+  return poolArr[Math.abs(id) % poolArr.length];
+};
+
 const computeDiscount = (price, originalPrice) => {
   if (!originalPrice || originalPrice <= price) return 0;
   return Math.round(((originalPrice - price) / originalPrice) * 100);
@@ -61,7 +203,7 @@ export const productsData = rawCatalog.map((item) => {
   const stock = Number(item.stock ?? 0);
   const reviews = Number(item.reviews ?? 0);
   const rating = Number(item.rating ?? 4.5);
-  const imageUrl = String(item.image || '/images/placeholder-product.svg');
+  const imageUrl = resolveLocalImage(item, id);
 
   return {
     id,
