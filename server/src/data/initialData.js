@@ -1,9 +1,11 @@
 import fs from 'fs';
 import path from 'path';
+import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const require = createRequire(import.meta.url);
 
 const toCategorySlug = (name = '') =>
   String(name)
@@ -14,27 +16,33 @@ const toCategorySlug = (name = '') =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
 
-const loadJsonFile = (fileName, required = true) => {
+const loadRawCatalog1000 = () => {
   const candidates = [
-    path.resolve(__dirname, fileName),
-    path.resolve(__dirname, '../../../', fileName),
-    path.resolve(process.cwd(), fileName),
-    path.resolve(process.cwd(), '../', fileName)
+    path.resolve(__dirname, '../../../products_1000.json'),
+    path.resolve(process.cwd(), 'products_1000.json'),
+    path.resolve(process.cwd(), '../products_1000.json')
   ];
   for (const filePath of candidates) {
     if (fs.existsSync(filePath)) {
       return JSON.parse(fs.readFileSync(filePath, 'utf8'));
     }
   }
-  if (required) {
-    throw new Error(`${fileName} not found in expected workspace paths.`);
-  }
-  return [];
+  throw new Error('products_1000.json not found in expected workspace paths.');
 };
 
+let rawAmazonCatalog = [];
+try {
+  rawAmazonCatalog = require('./amazon_products.json');
+} catch {
+  const altAmazonPath = path.resolve(__dirname, 'amazon_products.json');
+  if (fs.existsSync(altAmazonPath)) {
+    rawAmazonCatalog = JSON.parse(fs.readFileSync(altAmazonPath, 'utf8'));
+  }
+}
+
 const rawCatalog = [
-  ...loadJsonFile('products_1000.json', true),
-  ...loadJsonFile('amazon_products.json', false)
+  ...loadRawCatalog1000(),
+  ...(Array.isArray(rawAmazonCatalog) ? rawAmazonCatalog : [])
 ];
 
 const computeDiscount = (price, originalPrice) => {
