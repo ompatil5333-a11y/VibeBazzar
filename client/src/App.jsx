@@ -54,13 +54,27 @@ export function App() {
 
   useEffect(() => {
     Promise.all([
-      fetch('/api/products?limit=240').then((res) => res.json()),
+      fetch('/api/products?limit=160').then((res) => res.json()),
+      fetch('/api/products?category=electronics&sort=popularity&limit=40').then((res) => res.json()).catch(() => null),
+      fetch('/api/products?category=home-kitchen&sort=popularity&limit=40').then((res) => res.json()).catch(() => null),
+      fetch('/api/products?category=books-stationery&sort=popularity&limit=20').then((res) => res.json()).catch(() => null),
+      fetch('/api/products?filter=deals&sort=popularity&limit=40').then((res) => res.json()).catch(() => null),
       fetch('/api/products/categories').then((res) => res.json()).catch(() => null)
     ])
-      .then(([prodJson, catJson]) => {
-        if (prodJson?.success && prodJson.data) {
-          setProducts(prodJson.data);
+      .then(([baseJson, elecJson, homeJson, booksJson, dealsJson, catJson]) => {
+        const merged = [];
+        const seen = new Set();
+        for (const chunk of [elecJson, homeJson, dealsJson, booksJson, baseJson]) {
+          if (chunk?.success && Array.isArray(chunk.data)) {
+            for (const p of chunk.data) {
+              if (!seen.has(p.id)) {
+                seen.add(p.id);
+                merged.push(p);
+              }
+            }
+          }
         }
+        setProducts(merged);
         if (catJson?.success && Array.isArray(catJson.data)) {
           const counts = {};
           for (const c of catJson.data) {

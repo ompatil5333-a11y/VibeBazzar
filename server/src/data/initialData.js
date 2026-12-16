@@ -14,21 +14,28 @@ const toCategorySlug = (name = '') =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
 
-const loadRawCatalogJson = () => {
+const loadJsonFile = (fileName, required = true) => {
   const candidates = [
-    path.resolve(__dirname, '../../../products_1000.json'),
-    path.resolve(process.cwd(), 'products_1000.json'),
-    path.resolve(process.cwd(), '../products_1000.json')
+    path.resolve(__dirname, fileName),
+    path.resolve(__dirname, '../../../', fileName),
+    path.resolve(process.cwd(), fileName),
+    path.resolve(process.cwd(), '../', fileName)
   ];
   for (const filePath of candidates) {
     if (fs.existsSync(filePath)) {
       return JSON.parse(fs.readFileSync(filePath, 'utf8'));
     }
   }
-  throw new Error('products_1000.json not found in expected workspace paths.');
+  if (required) {
+    throw new Error(`${fileName} not found in expected workspace paths.`);
+  }
+  return [];
 };
 
-const rawCatalog = loadRawCatalogJson();
+const rawCatalog = [
+  ...loadJsonFile('products_1000.json', true),
+  ...loadJsonFile('amazon_products.json', false)
+];
 
 const computeDiscount = (price, originalPrice) => {
   if (!originalPrice || originalPrice <= price) return 0;
@@ -54,7 +61,7 @@ export const productsData = rawCatalog.map((item) => {
     title: String(item.name || '').trim(),
     brand: String(item.brand || 'VibeBazzar').trim(),
     category: String(item.category || 'General').trim(),
-    subcategory: '', // Not present in products_1000.json
+    subcategory: String(item.subcategory || '').trim(),
     badge: discountPercent > 0 ? `${discountPercent}% OFF` : '',
     price,
     originalPrice,
@@ -65,17 +72,19 @@ export const productsData = rawCatalog.map((item) => {
     ratingCount: reviews,
     stock,
     sold: Math.max(10, Math.min(250, Math.round(reviews / 20))),
-    sku: `VB-${String(id).padStart(4, '0')}`,
+    sku: item.asin ? String(item.asin) : `VB-${String(id).padStart(4, '0')}`,
     availability: stock > 0 ? (stock < 15 ? 'low_stock' : 'in_stock') : 'out_of_stock',
     imageDefault: imageUrl,
-    imageHover: imageUrl, // Single image field in products_1000.json; fallback to primary image
+    imageHover: imageUrl,
     images: [imageUrl],
     specifications: {
       Brand: String(item.brand || 'VibeBazzar').trim(),
       Category: String(item.category || 'General').trim(),
+      ...(item.subcategory ? { Subcategory: String(item.subcategory).trim() } : {}),
+      ...(item.asin ? { ModelCode: String(item.asin).trim() } : {}),
       Currency: String(item.currency || 'INR')
     },
-    keywords: `${item.name || ''} ${item.brand || ''} ${item.category || ''} ${item.slug || ''}`.toLowerCase(),
+    keywords: `${item.name || ''} ${item.brand || ''} ${item.category || ''} ${item.subcategory || ''} ${item.asin || ''} ${item.slug || ''}`.toLowerCase(),
     isNew: id > 900,
     isTrending: reviews >= 2500,
     isTopRated: rating >= 4.5,
@@ -83,6 +92,20 @@ export const productsData = rawCatalog.map((item) => {
     description: String(item.description || '').trim()
   };
 });
+
+const amazonSampleReviews = rawCatalog
+  .filter((item) => item.sampleReview && Number(item.id) > 1000)
+  .slice(0, 80)
+  .map((item, idx) => ({
+    id: 10 + idx,
+    productId: Number(item.id),
+    authorName: String(item.sampleReview.author || 'Verified Buyer').slice(0, 120),
+    rating: Math.max(1, Math.min(5, Math.round(Number(item.rating) || 4))),
+    title: String(item.sampleReview.title || 'Verified Purchase').slice(0, 180),
+    comment: String(item.sampleReview.comment || 'Great value and reliable delivery.').slice(0, 500),
+    isVerified: true,
+    createdAt: '2026-12-01T10:00:00Z'
+  }));
 
 // Derive exact categories dynamically from products_1000.json preserving natural first-seen order
 const categoryMetaMap = new Map();
@@ -160,7 +183,8 @@ export const reviewsData = [
     comment: 'Good build quality and fast charging support.',
     isVerified: true,
     createdAt: '2026-11-18T09:10:00Z'
-  }
+  },
+  ...amazonSampleReviews
 ];
 
 export const testimonialsData = [

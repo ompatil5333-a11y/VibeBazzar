@@ -40,24 +40,31 @@ describe('VibeBazzar 1,000-Product Catalog: Search, Suggestions, Categories, Fil
     const allRes = await fetch(`${baseUrl}/api/products?page=1&limit=24`);
     assert.equal(allRes.status, 200);
     const allData = await allRes.json();
-    assert.equal(allData.total, 1000);
+    assert.equal(allData.total, 2351);
     assert.equal(allData.limit, 24);
     assert.equal(allData.data.length, 24);
-    assert.equal(allData.totalPages, Math.ceil(1000 / 24));
+    assert.equal(allData.totalPages, Math.ceil(2351 / 24));
 
-    // Search Sony (brand)
+    // Search Sony (brand or description compatibility match)
     const sonyRes = await fetch(`${baseUrl}/api/products?q=sony`);
     const sonyData = await sonyRes.json();
     assert.ok(sonyData.total >= 5);
-    assert.ok(sonyData.data.every((p) => p.brand === 'Sony' || p.title.toLowerCase().includes('sony')));
+    assert.ok(
+      sonyData.data.every(
+        (p) =>
+          p.brand === 'Sony' ||
+          p.title.toLowerCase().includes('sony') ||
+          (p.description || '').toLowerCase().includes('sony')
+      )
+    );
 
     // Search Puma (brand)
     const pumaRes = await fetch(`${baseUrl}/api/products?q=puma`);
     const pumaData = await pumaRes.json();
     assert.ok(pumaData.total >= 10);
 
-    // Search Pressure Cooker / Shoes / Shirt
-    for (const kw of ['cooker', 'shoes', 'shirt']) {
+    // Search Pressure Cooker / Shoes / Shirt / Amazon Wayona / boAt
+    for (const kw of ['cooker', 'shoes', 'shirt', 'Wayona', 'boAt']) {
       const r = await fetch(`${baseUrl}/api/products?q=${kw}`);
       const d = await r.json();
       assert.ok(d.total >= 1, `Expected results for keyword "${kw}"`);
@@ -94,11 +101,11 @@ describe('VibeBazzar 1,000-Product Catalog: Search, Suggestions, Categories, Fil
     assert.ok(kids.data.every((p) => p.category === 'Kids Wear'));
 
     const electronics = await (await fetch(`${baseUrl}/api/products?category=electronics`)).json();
-    assert.equal(electronics.total, 84);
+    assert.equal(electronics.total, 952);
     assert.ok(electronics.data.every((p) => p.category === 'Electronics'));
 
     const beauty = await (await fetch(`${baseUrl}/api/products?category=beauty-personal-care`)).json();
-    assert.equal(beauty.total, 83);
+    assert.equal(beauty.total, 84);
     assert.ok(beauty.data.every((p) => p.category === 'Beauty & Personal Care'));
 
     const fashionAlias = await (await fetch(`${baseUrl}/api/products?category=fashion&page=1&limit=24`)).json();
@@ -122,15 +129,15 @@ describe('VibeBazzar 1,000-Product Catalog: Search, Suggestions, Categories, Fil
     assert.ok(discountFiltered.data.every((p) => p.discountPercent >= 40));
 
     const inStockFiltered = await (await fetch(`${baseUrl}/api/products?availability=in_stock`)).json();
-    assert.equal(inStockFiltered.total, 995);
+    assert.equal(inStockFiltered.total, 2346);
     assert.ok(inStockFiltered.data.every((p) => p.stock > 0));
   });
 
-  test('10-11. Sorting & 24-per-page Pagination work seamlessly across 1,000 products', async () => {
+  test('10-11. Sorting & 24-per-page Pagination work seamlessly across 2,351 products', async () => {
     const defaultPaged = await (await fetch(`${baseUrl}/api/products?page=1`)).json();
     assert.equal(defaultPaged.limit, 24);
     assert.equal(defaultPaged.data.length, 24);
-    assert.equal(defaultPaged.totalPages, 42);
+    assert.equal(defaultPaged.totalPages, 98);
 
     const asc = await (await fetch(`${baseUrl}/api/products?sort=price_asc&page=1&limit=24`)).json();
     assert.equal(asc.data.length, 24);
@@ -181,6 +188,14 @@ describe('VibeBazzar 1,000-Product Catalog: Search, Suggestions, Categories, Fil
     const revData = await revRes.json();
     assert.equal(revData.success, true);
     assert.equal(revData.review.rating, 5);
+
+    // Also verify newly added Amazon CSV product (id 1001) with local image & customer review
+    const amzRes = await fetch(`${baseUrl}/api/products/1001`);
+    assert.equal(amzRes.status, 200);
+    const amzData = await amzRes.json();
+    assert.ok(amzData.data.id === 1001);
+    assert.ok(amzData.data.imageDefault.startsWith('/images/amazon/') || amzData.data.imageDefault.startsWith('/images/'));
+    assert.ok(Array.isArray(amzData.data.reviews) && amzData.data.reviews.length >= 1);
   });
 
 });

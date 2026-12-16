@@ -38,13 +38,13 @@ export const ALL_CATEGORIES_META = [
   { name: 'Home & Kitchen', slug: 'home-kitchen', subtitle: 'Prestige, Solimo, Butterfly, Bajaj', image: 'https://loremflickr.com/600/600/pressure,cooker?lock=2' },
   { name: 'Toys & Games', slug: 'toys-games', subtitle: 'Mattel, Ravensburger, Hot Wheels', image: 'https://loremflickr.com/600/600/toy,car?lock=3' },
   { name: 'Footwear', slug: 'footwear', subtitle: 'Puma, Campus, Woodland, Red Chief', image: 'https://loremflickr.com/600/600/sandals,shoes?lock=4' },
-  { name: 'Electronics', slug: 'electronics', subtitle: 'Sony, Logitech, realme, Portronics', image: 'https://loremflickr.com/600/600/usb,cable?lock=5' },
+  { name: 'Electronics', slug: 'electronics', subtitle: 'Sony, boAt, Samsung, OnePlus, Mi', image: '/images/amazon/B0B6F7LX4C.jpg' },
   { name: "Women's Fashion", slug: 'womens-fashion', subtitle: 'Aurelia, Anouk, Biba, Sangria', image: 'https://loremflickr.com/600/600/leggings,fashion?lock=7' },
   { name: 'Beauty & Personal Care', slug: 'beauty-personal-care', subtitle: 'Maybelline, Nivea, Mamaearth, Minimalist', image: 'https://loremflickr.com/600/600/moisturizer,cream?lock=9' },
   { name: 'Grocery & Gourmet', slug: 'grocery-gourmet', subtitle: "Saffola, Haldiram's, Amul, Aashirvaad", image: 'https://loremflickr.com/600/600/coffee,jar?lock=10' },
   { name: "Men's Fashion", slug: 'mens-fashion', subtitle: 'Peter England, Allen Solly, Roadster, Puma', image: 'https://loremflickr.com/600/600/casual,shirt?lock=13' },
   { name: 'Bags & Accessories', slug: 'bags-accessories', subtitle: 'Fastrack, Safari, Ray-Ban, Fossil', image: 'https://loremflickr.com/600/600/leather,belt?lock=14' },
-  { name: 'Books & Stationery', slug: 'books-stationery', subtitle: 'Arihant, Faber-Castell, Camlin, Penguin', image: 'https://loremflickr.com/600/600/paperback,book?lock=15' },
+  { name: 'Books & Stationery', slug: 'books-stationery', subtitle: 'Classmate, Casio, Faber-Castell, Arihant', image: '/images/amazon/B07KCMR8D6.webp' },
   { name: 'Sports & Fitness', slug: 'sports-fitness', subtitle: 'Yonex, Cosco, Decathlon, Fitkit', image: 'https://loremflickr.com/600/600/shaker,bottle?lock=23' }
 ];
 
