@@ -10,6 +10,8 @@ import {
   register,
   login,
   adminLogin,
+  getAdminSetupStatus,
+  setupFirstSuperAdmin,
   getMe,
   updateProfile,
   uploadProfilePhoto,
@@ -41,10 +43,12 @@ router.post('/reset-password', resetPassword);
 router.post('/callback', completeSessionCallback);
 router.post('/logout', logoutSession);
 
-// Compatibility Auth & Admin Routes
+// Compatibility Auth & Admin/Merchant Studio Routes
 router.post('/register', register);
 router.post('/login', login);
 router.post('/admin/login', adminLogin);
+router.get('/admin/setup-status', getAdminSetupStatus);
+router.post('/admin/setup-super-admin', setupFirstSuperAdmin);
 
 // Protected Customer Profile, Security, Address Book & Wishlist Routes
 router.get('/me', verifyToken, getMe);

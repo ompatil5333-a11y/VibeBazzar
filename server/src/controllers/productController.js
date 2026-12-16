@@ -1,4 +1,5 @@
 import { pool } from '../config/db.js';
+import { getSupabaseClient } from '../config/supabase.js';
 import {
   bannersData,
   testimonialsData,
@@ -8,6 +9,7 @@ import {
   ensureCatalogReady,
   isDbConnectionError,
   formatProductRow,
+  fetchAuthoritativeProduct,
   getMemoryProducts,
   setMemoryProducts,
   getMemoryCategories,
@@ -524,9 +526,19 @@ export const createProduct = async (req, res) => {
       : 0;
     const nextId = memoryProducts.length > 0 ? Math.max(...memoryProducts.map((p) => p.id)) + 1 : 1;
 
+    const isMerchant = (req.user?.role || '').toLowerCase() === 'merchant';
+    const merchantId = isMerchant
+      ? Number(req.user.id)
+      : (parsePositiveInt(req.body?.merchantId) || null);
+    const specsPayload = {
+      ...(sanitized.specifications || {}),
+      ...(merchantId ? { _merchantId: merchantId } : {})
+    };
+
     const newProduct = {
       id: nextId,
       title: sanitized.title,
+      slug: `${sanitized.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${nextId}`,
       brand: sanitized.brand || 'VibeBazzar',
       category: sanitized.category,
       subcategory: sanitized.subcategory || '',
@@ -544,7 +556,8 @@ export const createProduct = async (req, res) => {
       imageDefault: sanitized.imageDefault,
       imageHover: sanitized.imageHover,
       images: sanitized.images || [sanitized.imageDefault, sanitized.imageHover].filter(Boolean),
-      specifications: sanitized.specifications || {},
+      specifications: specsPayload,
+      merchantId,
       keywords: sanitized.keywords || `${sanitized.title} ${sanitized.brand || ''} ${sanitized.category}`.toLowerCase(),
       isNew: sanitized.isNew,
       isTrending: sanitized.isTrending,
@@ -557,19 +570,20 @@ export const createProduct = async (req, res) => {
       await ensureCatalogReady();
       const dbRes = await pool.query(
         `INSERT INTO products (
-          title, brand, category, subcategory, badge, price, original_price,
+          title, slug, brand, category, subcategory, badge, price, original_price,
           discount_percent, cost_price, stock, sold, sku, availability,
-          image_default, image_hover, images, specifications, keywords,
+          image_default, image_hover, images, specifications, keywords, merchant_id,
           is_new, is_trending, is_top_rated, is_deal_of_day, description
         ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7,
-          $8, $9, $10, $11, $12, $13,
-          $14, $15, $16::jsonb, $17::jsonb, $18,
-          $19, $20, $21, $22, $23
+          $1, $2, $3, $4, $5, $6, $7, $8,
+          $9, $10, $11, $12, $13, $14,
+          $15, $16, $17::jsonb, $18::jsonb, $19, $20,
+          $21, $22, $23, $24, $25
         )
         RETURNING *`,
         [
           newProduct.title,
+          newProduct.slug,
           newProduct.brand,
           newProduct.category,
           newProduct.subcategory,
@@ -585,8 +599,9 @@ export const createProduct = async (req, res) => {
           newProduct.imageDefault,
           newProduct.imageHover,
           JSON.stringify(newProduct.images),
-          JSON.stringify(newProduct.specifications),
+          JSON.stringify(specsPayload),
           newProduct.keywords,
+          merchantId,
           newProduct.isNew,
           newProduct.isTrending,
           newProduct.isTopRated,
@@ -608,7 +623,56 @@ export const createProduct = async (req, res) => {
       if (!isDbConnectionError(dbErr)) {
         throw dbErr;
       }
-      console.warn('Could not insert product into Supabase, saving in memory:', dbErr.message);
+      console.warn('Could not insert product into PG, trying Supabase REST / memory:', dbErr.message);
+    }
+
+    const supabase = getSupabaseClient();
+    const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.NODE_TEST_CONTEXT);
+    if (supabase && !isTestEnv) {
+      try {
+        const { data: sbIns, error: sbErr } = await supabase
+          .from('products')
+          .insert({
+            id: newProduct.id,
+            title: newProduct.title,
+            brand: newProduct.brand,
+            category: newProduct.category,
+            subcategory: newProduct.subcategory,
+            badge: newProduct.badge,
+            price: newProduct.price,
+            original_price: newProduct.originalPrice,
+            discount_percent: newProduct.discountPercent,
+            cost_price: newProduct.costPrice,
+            stock: newProduct.stock,
+            sold: 0,
+            sku: newProduct.sku,
+            availability: newProduct.availability,
+            image_default: newProduct.imageDefault,
+            image_hover: newProduct.imageHover,
+            images: newProduct.images,
+            specifications: specsPayload,
+            keywords: newProduct.keywords,
+            is_new: newProduct.isNew,
+            is_trending: newProduct.isTrending,
+            is_top_rated: newProduct.isTopRated,
+            is_deal_of_day: newProduct.isDealOfDay,
+            description: newProduct.description
+          })
+          .select('*')
+          .single();
+        if (!sbErr && sbIns) {
+          const formatted = formatProductRow(sbIns);
+          setMemoryProducts([formatted, ...memoryProducts.filter((p) => p.id !== formatted.id)]);
+          await syncCategoryCounts();
+          return res.status(201).json({
+            success: true,
+            message: 'Product created successfully',
+            data: formatted
+          });
+        }
+      } catch (sbCatch) {
+        console.warn('Supabase REST product insert notice:', sbCatch.message);
+      }
     }
 
     setMemoryProducts([newProduct, ...memoryProducts]);
@@ -624,12 +688,26 @@ export const createProduct = async (req, res) => {
   }
 };
 
-// UPDATE Product (Admin Only)
+// UPDATE Product (Admin & Merchant — Merchants scoped to own products)
 export const updateProduct = async (req, res) => {
   try {
     const id = parsePositiveInt(req.params.id);
     if (!id) {
       return res.status(400).json({ success: false, message: 'Invalid product ID.' });
+    }
+
+    const isMerchant = (req.user?.role || '').toLowerCase() === 'merchant';
+    if (isMerchant) {
+      const existing = await fetchAuthoritativeProduct(id);
+      if (!existing) {
+        return res.status(404).json({ success: false, message: `Product #${id} not found.` });
+      }
+      if (Number(existing.merchantId) !== Number(req.user.id)) {
+        return res.status(403).json({
+          success: false,
+          message: 'Forbidden. Merchants can only edit their own products.'
+        });
+      }
     }
 
     const { valid, errors, sanitized } = validateProductPayload(req.body, true);
@@ -728,12 +806,26 @@ export const updateProduct = async (req, res) => {
   }
 };
 
-// DELETE Product (Admin Only)
+// DELETE Product (Admin & Merchant — Merchants scoped to own products)
 export const deleteProduct = async (req, res) => {
   try {
     const id = parsePositiveInt(req.params.id);
     if (!id) {
       return res.status(400).json({ success: false, message: 'Invalid product ID.' });
+    }
+
+    const isMerchant = (req.user?.role || '').toLowerCase() === 'merchant';
+    if (isMerchant) {
+      const existing = await fetchAuthoritativeProduct(id);
+      if (!existing) {
+        return res.status(404).json({ success: false, message: `Product #${id} not found.` });
+      }
+      if (Number(existing.merchantId) !== Number(req.user.id)) {
+        return res.status(403).json({
+          success: false,
+          message: 'Forbidden. Merchants can only delete their own products.'
+        });
+      }
     }
 
     try {

@@ -12,7 +12,7 @@ import {
   getTestimonials,
   getBlogs
 } from '../controllers/productController.js';
-import { verifyToken, requireAdmin } from '../middlewares/authMiddleware.js';
+import { verifyToken, requireStudioAccess } from '../middlewares/authMiddleware.js';
 
 const router = express.Router();
 
@@ -28,9 +28,9 @@ router.get('/:id', getProductById);
 // Protected Customer Review Endpoint
 router.post('/:id/reviews', verifyToken, addProductReview);
 
-// Protected Admin Catalog Mutation Endpoints
-router.post('/', verifyToken, requireAdmin, createProduct);
-router.put('/:id', verifyToken, requireAdmin, updateProduct);
-router.delete('/:id', verifyToken, requireAdmin, deleteProduct);
+// Protected Admin & Merchant Catalog Mutation Endpoints
+router.post('/', verifyToken, requireStudioAccess, createProduct);
+router.put('/:id', verifyToken, requireStudioAccess, updateProduct);
+router.delete('/:id', verifyToken, requireStudioAccess, deleteProduct);
 
 export default router;

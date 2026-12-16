@@ -154,6 +154,7 @@ export const formatProductRow = (r) => {
     imageHover: r.image_hover || r.image_default,
     images: parsedImages,
     specifications: r.specifications && typeof r.specifications === 'object' ? r.specifications : {},
+    merchantId: r.merchant_id ?? r.specifications?._merchantId ?? null,
     keywords: r.keywords || '',
     isNew: Boolean(r.is_new),
     isTrending: Boolean(r.is_trending),
@@ -166,6 +167,7 @@ export const formatProductRow = (r) => {
 export const getMemoryProducts = () => memoryProducts;
 export const setMemoryProducts = (nextProducts) => { memoryProducts = nextProducts; };
 export const getMemoryCategories = () => memoryCategories;
+export const setMemoryCategories = (nextCategories) => { memoryCategories = nextCategories; };
 export const getMemoryReviews = () => memoryReviews;
 
 export const parsePositiveInt = (val) => {

@@ -122,16 +122,30 @@ export const runMigrations = async () => {
     await seedCatalogData(pool);
     console.log('✅ Tables, 12 categories, and 60 products seeded/verified in PostgreSQL.');
 
-    // Seed / update admin user from environment variables if configured
+    // Seed / update admin or super_admin user from environment variables if configured
+    if (process.env.SUPER_ADMIN_EMAIL && process.env.SUPER_ADMIN_PASSWORD) {
+      const saEmail = process.env.SUPER_ADMIN_EMAIL.trim().toLowerCase();
+      const saUsername = (process.env.SUPER_ADMIN_USERNAME || saEmail.split('@')[0]).trim().toLowerCase();
+      const passwordHash = await bcrypt.hash(process.env.SUPER_ADMIN_PASSWORD, 10);
+      await pool.query(
+        `INSERT INTO users (username, email, password_hash, full_name, role)
+         VALUES ($1, $2, $3, $4, 'super_admin')
+         ON CONFLICT (username) DO UPDATE SET role = 'super_admin', email = EXCLUDED.email, password_hash = EXCLUDED.password_hash`,
+        [saUsername, saEmail, passwordHash, 'Vibe Bazzar Super Admin']
+      );
+      console.log('✅ Super Admin account verified in PostgreSQL from environment configuration.');
+    }
+
     if (process.env.ADMIN_USERNAME && process.env.ADMIN_PASSWORD) {
       const adminUsername = process.env.ADMIN_USERNAME.trim().toLowerCase();
       const adminEmail = (process.env.ADMIN_EMAIL || `${adminUsername}@vibebazzar.com`).trim().toLowerCase();
       const passwordHash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 10);
+      const envRole = (process.env.ADMIN_ROLE || 'admin').trim().toLowerCase() === 'super_admin' ? 'super_admin' : 'admin';
       await pool.query(
         `INSERT INTO users (username, email, password_hash, full_name, role)
-         VALUES ($1, $2, $3, $4, 'admin')
-         ON CONFLICT (username) DO UPDATE SET role = 'admin', password_hash = EXCLUDED.password_hash`,
-        [adminUsername, adminEmail, passwordHash, 'Vibe Bazzar Admin']
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (username) DO UPDATE SET role = CASE WHEN users.role = 'super_admin' THEN 'super_admin' ELSE EXCLUDED.role END, password_hash = EXCLUDED.password_hash`,
+        [adminUsername, adminEmail, passwordHash, 'Vibe Bazzar Admin', envRole]
       );
       console.log('✅ Admin account verified in PostgreSQL from environment configuration.');
     }

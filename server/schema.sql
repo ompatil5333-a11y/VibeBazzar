@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS users (
   mobile_verified BOOLEAN DEFAULT FALSE,
   profile_image TEXT DEFAULT '',
   address TEXT,
-  role VARCHAR(50) DEFAULT 'customer', -- 'customer' | 'admin'
+  role VARCHAR(50) DEFAULT 'customer', -- 'super_admin' | 'admin' | 'merchant' | 'customer'
+  store_name VARCHAR(255) DEFAULT '',
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -32,6 +33,7 @@ BEGIN
   ALTER TABLE public.users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN DEFAULT TRUE;
   ALTER TABLE public.users ADD COLUMN IF NOT EXISTS mobile_verified BOOLEAN DEFAULT FALSE;
   ALTER TABLE public.users ADD COLUMN IF NOT EXISTS profile_image TEXT DEFAULT '';
+  ALTER TABLE public.users ADD COLUMN IF NOT EXISTS store_name VARCHAR(255) DEFAULT '';
   ALTER TABLE public.users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP;
 END $$;
 
@@ -149,6 +151,7 @@ CREATE TABLE IF NOT EXISTS products (
   images JSONB DEFAULT '[]'::jsonb,
   specifications JSONB DEFAULT '{}'::jsonb,
   keywords TEXT DEFAULT '',
+  merchant_id INT REFERENCES users(id) ON DELETE SET NULL,
   is_new BOOLEAN DEFAULT FALSE,
   is_trending BOOLEAN DEFAULT FALSE,
   is_top_rated BOOLEAN DEFAULT FALSE,
@@ -190,6 +193,9 @@ BEGIN
   END IF;
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'keywords') THEN 
     ALTER TABLE products ADD COLUMN keywords TEXT DEFAULT ''; 
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'merchant_id') THEN 
+    ALTER TABLE products ADD COLUMN merchant_id INT REFERENCES users(id) ON DELETE SET NULL; 
   END IF;
 END $$;
 
@@ -288,6 +294,23 @@ CREATE TABLE IF NOT EXISTS newsletter_subscribers (
   subscribed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 11. Coupons & Discounts Table
+CREATE TABLE IF NOT EXISTS coupons (
+  id SERIAL PRIMARY KEY,
+  code VARCHAR(64) UNIQUE NOT NULL,
+  description TEXT DEFAULT '',
+  discount_type VARCHAR(20) NOT NULL DEFAULT 'percent',
+  discount_value DECIMAL(10, 2) NOT NULL DEFAULT 10.00,
+  min_order_amount DECIMAL(10, 2) DEFAULT 0.00,
+  max_discount DECIMAL(10, 2),
+  merchant_id INT REFERENCES users(id) ON DELETE SET NULL,
+  active BOOLEAN DEFAULT TRUE,
+  usage_limit INT DEFAULT 1000,
+  used_count INT DEFAULT 0,
+  expires_at TIMESTAMP WITH TIME ZONE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Enable Row-Level Security cleanly on sensitive tables (backend service role bypasses RLS)
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
@@ -296,6 +319,7 @@ ALTER TABLE user_cart ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_wishlist ENABLE ROW LEVEL SECURITY;
 ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE revoked_tokens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE coupons ENABLE ROW LEVEL SECURITY;
 
 -- Allow authenticated Supabase users to view, insert, and update ONLY their own profile row
 DO $$

@@ -204,4 +204,14 @@ export const requireRole = (...allowedRoles) => (req, res, next) => {
   next();
 };
 
-export const requireAdmin = requireRole('admin');
+export const VALID_ROLES = ['super_admin', 'admin', 'merchant', 'customer'];
+export const ADMIN_ROLES = ['super_admin', 'admin'];
+export const STUDIO_ROLES = ['super_admin', 'admin', 'merchant'];
+
+export const isSuperAdminRole = (role) => String(role || '').trim().toLowerCase() === 'super_admin';
+export const isAdminRole = (role) => ADMIN_ROLES.includes(String(role || '').trim().toLowerCase());
+export const isStudioRole = (role) => STUDIO_ROLES.includes(String(role || '').trim().toLowerCase());
+
+export const requireSuperAdmin = requireRole('super_admin');
+export const requireAdmin = requireRole('super_admin', 'admin');
+export const requireStudioAccess = requireRole('super_admin', 'admin', 'merchant');

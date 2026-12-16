@@ -1,5 +1,6 @@
 import { pool } from '../config/db.js';
 import { getSupabaseClient } from '../config/supabase.js';
+import { isAdminRole } from '../middlewares/authMiddleware.js';
 import {
   isDbConnectionError,
   parsePositiveInt,
@@ -52,6 +53,49 @@ let fallbackOrders = [
     createdAt: new Date(Date.now() - 3600000 * 4).toISOString()
   }
 ];
+
+export const getFallbackOrders = () => fallbackOrders;
+
+export const getMerchantProductIdSet = async (merchantId) => {
+  const numericMid = Number(merchantId);
+  const idSet = new Set();
+  if (!Number.isFinite(numericMid) || numericMid <= 0) return idSet;
+
+  // Seed with memory products first
+  for (const p of getMemoryProducts()) {
+    if (Number(p.merchantId) === numericMid) idSet.add(Number(p.id));
+  }
+
+  try {
+    const res = await pool.query(
+      `SELECT id FROM products WHERE merchant_id = $1 OR (specifications->>'_merchantId')::int = $1`,
+      [numericMid]
+    );
+    for (const r of res.rows) idSet.add(Number(r.id));
+    return idSet;
+  } catch (dbErr) {
+    if (!isDbConnectionError(dbErr)) throw dbErr;
+  }
+
+  const supabase = getSupabaseClient();
+  const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.NODE_TEST_CONTEXT);
+  if (supabase && !isTestEnv) {
+    try {
+      const { data: sbProds } = await supabase.from('products').select('id, specifications');
+      for (const p of sbProds || []) {
+        if (Number(p.merchant_id) === numericMid || Number(p.specifications?._merchantId) === numericMid) {
+          idSet.add(Number(p.id));
+        }
+      }
+    } catch {
+      // Ignore
+    }
+  }
+  return idSet;
+};
+
+const orderContainsMerchantProduct = (items, merchantProdIds) =>
+  Array.isArray(items) && items.some((it) => merchantProdIds.has(Number(it.id ?? it.product_id)));
 
 const formatOrderRow = (o, items = []) => ({
   id: o.id,
@@ -524,17 +568,19 @@ export const fetchOrdersForUser = async (userId, specificOrderId = null) => {
 
 export const getOrders = async (req, res) => {
   try {
-    const isAdmin = (req.user.role || '').toLowerCase() === 'admin';
+    const isAdmin = isAdminRole(req.user.role);
+    const isMerchant = (req.user.role || '').toLowerCase() === 'merchant';
     const requestedUserId = req.query.userId ? parseInt(req.query.userId, 10) : null;
 
-    if (!isAdmin && requestedUserId !== null && requestedUserId !== Number(req.user.id)) {
+    if (!isAdmin && !isMerchant && requestedUserId !== null && requestedUserId !== Number(req.user.id)) {
       return res.status(403).json({
         success: false,
         message: 'Forbidden. You can only access your own orders.'
       });
     }
 
-    const filterUserId = isAdmin ? requestedUserId : Number(req.user.id);
+    const merchantProdIds = isMerchant ? await getMerchantProductIdSet(req.user.id) : null;
+    const filterUserId = isAdmin ? requestedUserId : (isMerchant ? null : Number(req.user.id));
 
     try {
       let query = 'SELECT * FROM orders';
@@ -559,7 +605,11 @@ export const getOrders = async (req, res) => {
         })
       );
 
-      return res.json({ success: true, count: ordersWithItems.length, data: ordersWithItems });
+      const finalPg = isMerchant
+        ? ordersWithItems.filter((o) => orderContainsMerchantProduct(o.items, merchantProdIds))
+        : ordersWithItems;
+
+      return res.json({ success: true, count: finalPg.length, data: finalPg });
     } catch (dbErr) {
       if (!isDbConnectionError(dbErr)) {
         throw dbErr;
@@ -595,7 +645,10 @@ export const getOrders = async (req, res) => {
             }
           }
           const formatted = sbOrders.map((o) => formatOrderRow(o, itemsByOrder.get(o.id) || []));
-          return res.json({ success: true, count: formatted.length, data: formatted });
+          const finalSb = isMerchant
+            ? formatted.filter((o) => orderContainsMerchantProduct(o.items, merchantProdIds))
+            : formatted;
+          return res.json({ success: true, count: finalSb.length, data: finalSb });
         }
       } catch (sbGetErr) {
         console.warn('Supabase REST getOrders notice:', sbGetErr.message);
@@ -603,7 +656,9 @@ export const getOrders = async (req, res) => {
     }
 
     let results = [...fallbackOrders];
-    if (filterUserId !== null && !Number.isNaN(filterUserId)) {
+    if (isMerchant) {
+      results = results.filter((o) => orderContainsMerchantProduct(o.items, merchantProdIds));
+    } else if (filterUserId !== null && !Number.isNaN(filterUserId)) {
       results = results.filter((o) => Number(o.userId) === Number(filterUserId));
     }
 
@@ -616,7 +671,9 @@ export const getOrders = async (req, res) => {
 export const getOrderById = async (req, res) => {
   try {
     const { id } = req.params;
-    const isAdmin = (req.user.role || '').toLowerCase() === 'admin';
+    const isAdmin = isAdminRole(req.user.role);
+    const isMerchant = (req.user.role || '').toLowerCase() === 'merchant';
+    const merchantProdIds = isMerchant ? await getMerchantProductIdSet(req.user.id) : null;
 
     try {
       const dbRes = await pool.query('SELECT * FROM orders WHERE id = $1', [id]);
@@ -624,13 +681,6 @@ export const getOrderById = async (req, res) => {
         return res.status(404).json({ success: false, message: 'Order not found.' });
       }
       const orderRow = dbRes.rows[0];
-      if (!isAdmin && Number(orderRow.user_id) !== Number(req.user.id)) {
-        return res.status(403).json({
-          success: false,
-          message: 'Forbidden. You do not have permission to view this order.'
-        });
-      }
-
       const itemRes = await pool.query('SELECT * FROM order_items WHERE order_id = $1', [id]);
       const items = itemRes.rows.map((i) => ({
         id: i.product_id,
@@ -638,6 +688,14 @@ export const getOrderById = async (req, res) => {
         quantity: i.quantity,
         price: parseFloat(i.unit_price)
       }));
+
+      const allowedMerchant = isMerchant && orderContainsMerchantProduct(items, merchantProdIds);
+      if (!isAdmin && !allowedMerchant && Number(orderRow.user_id) !== Number(req.user.id)) {
+        return res.status(403).json({
+          success: false,
+          message: 'Forbidden. You do not have permission to view this order.'
+        });
+      }
 
       return res.json({ success: true, order: formatOrderRow(orderRow, items) });
     } catch (dbErr) {
@@ -655,12 +713,6 @@ export const getOrderById = async (req, res) => {
           .eq('id', id)
           .maybeSingle();
         if (!sbErr && sbOrder) {
-          if (!isAdmin && Number(sbOrder.user_id) !== Number(req.user.id)) {
-            return res.status(403).json({
-              success: false,
-              message: 'Forbidden. You do not have permission to view this order.'
-            });
-          }
           const { data: sbItems } = await supabase
             .from('order_items')
             .select('*')
@@ -671,6 +723,13 @@ export const getOrderById = async (req, res) => {
             quantity: i.quantity,
             price: parseFloat(i.unit_price)
           }));
+          const allowedMerchant = isMerchant && orderContainsMerchantProduct(items, merchantProdIds);
+          if (!isAdmin && !allowedMerchant && Number(sbOrder.user_id) !== Number(req.user.id)) {
+            return res.status(403).json({
+              success: false,
+              message: 'Forbidden. You do not have permission to view this order.'
+            });
+          }
           return res.json({ success: true, order: formatOrderRow(sbOrder, items) });
         }
       } catch (sbErr) {
@@ -682,7 +741,8 @@ export const getOrderById = async (req, res) => {
     if (!memOrder) {
       return res.status(404).json({ success: false, message: 'Order not found.' });
     }
-    if (!isAdmin && Number(memOrder.userId) !== Number(req.user.id)) {
+    const allowedMerchant = isMerchant && orderContainsMerchantProduct(memOrder.items, merchantProdIds);
+    if (!isAdmin && !allowedMerchant && Number(memOrder.userId) !== Number(req.user.id)) {
       return res.status(403).json({
         success: false,
         message: 'Forbidden. You do not have permission to view this order.'
@@ -695,11 +755,13 @@ export const getOrderById = async (req, res) => {
   }
 };
 
-// UPDATE ORDER STATUS (Admin Only; validates transitions and syncs stock/payment status)
+// UPDATE ORDER STATUS (Admin & Merchant scoped to own products; validates transitions and syncs stock/payment status)
 export const updateOrderStatus = async (req, res) => {
   try {
     const { id } = req.params;
     const { status, adminNotes } = req.body || {};
+    const isMerchant = (req.user?.role || '').toLowerCase() === 'merchant';
+    const merchantProdIds = isMerchant ? await getMerchantProductIdSet(req.user.id) : null;
 
     if (!status || !VALID_ORDER_STATUSES.includes(status)) {
       return res.status(400).json({
@@ -717,6 +779,18 @@ export const updateOrderStatus = async (req, res) => {
       if (existingRes.rows.length === 0) {
         await client.query('ROLLBACK');
         return res.status(404).json({ success: false, message: `Order #${id} not found.` });
+      }
+
+      if (isMerchant) {
+        const ordItemsRes = await client.query('SELECT product_id FROM order_items WHERE order_id = $1', [id]);
+        const ownsAny = ordItemsRes.rows.some((r) => merchantProdIds.has(Number(r.product_id)));
+        if (!ownsAny) {
+          await client.query('ROLLBACK');
+          return res.status(403).json({
+            success: false,
+            message: 'Forbidden. Merchants can only update fulfillment for orders containing their products.'
+          });
+        }
       }
 
       const currentOrder = existingRes.rows[0];
@@ -787,6 +861,16 @@ export const updateOrderStatus = async (req, res) => {
       try {
         const { data: curSb } = await supabase.from('orders').select('*').eq('id', id).maybeSingle();
         if (curSb) {
+          if (isMerchant) {
+            const { data: curSbItems } = await supabase.from('order_items').select('product_id').eq('order_id', id);
+            const ownsAny = (curSbItems || []).some((r) => merchantProdIds.has(Number(r.product_id)));
+            if (!ownsAny) {
+              return res.status(403).json({
+                success: false,
+                message: 'Forbidden. Merchants can only update fulfillment for orders containing their products.'
+              });
+            }
+          }
           if (curSb.order_status === 'delivered' && status !== 'delivered') {
             return res.status(400).json({
               success: false,
@@ -826,6 +910,12 @@ export const updateOrderStatus = async (req, res) => {
     }
 
     const currentOrder = fallbackOrders[orderIdx];
+    if (isMerchant && !orderContainsMerchantProduct(currentOrder.items, merchantProdIds)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden. Merchants can only update fulfillment for orders containing their products.'
+      });
+    }
     if (currentOrder.orderStatus === 'delivered' && status !== 'delivered') {
       return res.status(400).json({
         success: false,

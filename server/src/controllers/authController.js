@@ -7,7 +7,10 @@ import {
   getJwtSecret,
   SESSION_COOKIE_NAME,
   extractAuthToken,
-  revokeTokenJti
+  revokeTokenJti,
+  isAdminRole,
+  isSuperAdminRole,
+  isStudioRole
 } from '../middlewares/authMiddleware.js';
 import {
   isDbConnectionError,
@@ -55,6 +58,11 @@ export const resetAuthFallbackForTests = () => {
   fallbackAddrSeq = 5000;
   fallbackWishlists = {};
 };
+
+export const getFallbackUsersStore = () => ({
+  users: fallbackUsers,
+  nextId: () => ++fallbackUserSeq
+});
 
 const signAuthToken = (user, rememberMe = true) => {
   const role = (user.role || 'customer').toLowerCase();
@@ -113,6 +121,7 @@ const formatUserPayload = (u) => ({
   fullName: u.full_name ?? u.fullName ?? u.username,
   phone: u.phone || '',
   address: u.address || '',
+  storeName: u.store_name ?? u.storeName ?? '',
   profileImage: u.profile_image ?? u.profileImage ?? u.avatar_url ?? '',
   preferences: normalizeCommPrefs(u.preferences),
   emailVerified: Boolean(u.email_verified ?? u.emailVerified ?? true),
@@ -130,48 +139,86 @@ const getClientIp = (req) => {
   return req.ip || req.socket?.remoteAddress || 'unknown';
 };
 
-const isAdminEmail = (email) => {
-  const envAdminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  return Boolean(envAdminEmail && email && email.toLowerCase() === envAdminEmail);
+const timingSafeMatch = (aStr, bStr) => {
+  if (typeof aStr !== 'string' || typeof bStr !== 'string' || !bStr) return false;
+  const a = Buffer.from(aStr, 'utf8');
+  const b = Buffer.from(bStr, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
 
-const verifyEnvAdminCredentials = async (loginId, password) => {
-  const envUsername = process.env.ADMIN_USERNAME?.trim().toLowerCase();
-  const envEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const envPasswordHash = process.env.ADMIN_PASSWORD_HASH?.trim();
-  const envPassword = process.env.ADMIN_PASSWORD;
+const isAdminEmail = (email) => {
+  const clean = (email || '').trim().toLowerCase();
+  if (!clean) return false;
+  const envAdminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const envSuperEmail = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
+  return Boolean((envAdminEmail && clean === envAdminEmail) || (envSuperEmail && clean === envSuperEmail));
+};
+
+const checkEnvBlockMatch = async ({ cleanId, password, usernameEnv, emailEnv, passwordEnv, hashEnv, role }) => {
+  const envUsername = usernameEnv?.trim().toLowerCase();
+  const envEmail = emailEnv?.trim().toLowerCase();
+  const envPasswordHash = hashEnv?.trim();
+  const envPassword = passwordEnv;
 
   if ((!envUsername && !envEmail) || (!envPasswordHash && !envPassword)) {
     return null;
   }
 
-  const cleanId = loginId.trim().toLowerCase();
   const identifierMatches =
     (envUsername && cleanId === envUsername) ||
     (envEmail && cleanId === envEmail);
-
   if (!identifierMatches) return null;
 
   let passwordMatches = false;
   if (envPasswordHash) {
     passwordMatches = await bcrypt.compare(password, envPasswordHash);
   } else if (envPassword) {
-    const a = Buffer.from(password, 'utf8');
-    const b = Buffer.from(envPassword, 'utf8');
-    passwordMatches = a.length === b.length && crypto.timingSafeEqual(a, b);
+    passwordMatches = timingSafeMatch(password, envPassword);
   }
 
   if (!passwordMatches) return null;
 
   return {
     id: 0,
-    username: envUsername || 'admin',
-    email: envEmail || 'admin@vibebazzar.com',
-    fullName: 'Vibe Bazzar Admin',
+    username: envUsername || (role === 'super_admin' ? 'superadmin' : 'admin'),
+    email: envEmail || `${envUsername || role}@vibebazzar.com`,
+    fullName: role === 'super_admin' ? 'Vibe Bazzar Super Admin' : 'Vibe Bazzar Admin',
     phone: '',
     address: '',
-    role: 'admin'
+    storeName: 'VibeBazzar HQ',
+    role
   };
+};
+
+const verifyEnvAdminCredentials = async (loginId, password) => {
+  const cleanId = loginId.trim().toLowerCase();
+
+  // Check SUPER_ADMIN_* env config first
+  const superAdmin = await checkEnvBlockMatch({
+    cleanId,
+    password,
+    usernameEnv: process.env.SUPER_ADMIN_USERNAME,
+    emailEnv: process.env.SUPER_ADMIN_EMAIL,
+    passwordEnv: process.env.SUPER_ADMIN_PASSWORD,
+    hashEnv: process.env.SUPER_ADMIN_PASSWORD_HASH,
+    role: 'super_admin'
+  });
+  if (superAdmin) return superAdmin;
+
+  const adminRoleOverride =
+    (process.env.ADMIN_ROLE || 'admin').trim().toLowerCase() === 'super_admin'
+      ? 'super_admin'
+      : 'admin';
+
+  return checkEnvBlockMatch({
+    cleanId,
+    password,
+    usernameEnv: process.env.ADMIN_USERNAME,
+    emailEnv: process.env.ADMIN_EMAIL,
+    passwordEnv: process.env.ADMIN_PASSWORD,
+    hashEnv: process.env.ADMIN_PASSWORD_HASH,
+    role: adminRoleOverride
+  });
 };
 
 /**
@@ -233,7 +280,7 @@ const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser, emai
 
     if (existingRes.rows.length > 0) {
       const existing = existingRes.rows[0];
-      if ((existing.role || '').toLowerCase() === 'admin') {
+      if (isAdminRole(existing.role)) {
         return { blockedAdmin: true };
       }
       const nextName =
@@ -268,12 +315,15 @@ const syncVerifiedCustomerProfile = async ({ email, fullName, supabaseUser, emai
   if (!pgAvailable && supabase && process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT) {
     const { data: existingSb } = await supabase
       .from('users')
-      .select('id, username, email, full_name, phone, address, profile_image, created_at')
+      .select('id, username, email, full_name, phone, address, profile_image, role, created_at')
       .ilike('email', cleanEmail)
       .limit(1)
       .maybeSingle();
 
     if (existingSb) {
+      if (isAdminRole(existingSb.role)) {
+        return { blockedAdmin: true };
+      }
       const nextName =
         resolvedName && (!existingSb.full_name || existingSb.full_name === existingSb.username)
           ? resolvedName
@@ -602,7 +652,7 @@ export const signInCustomer = async (req, res) => {
           if (
             legacyRow &&
             legacyRow.password_hash &&
-            (legacyRow.role || 'customer').toLowerCase() !== 'admin' &&
+            !isAdminRole(legacyRow.role) &&
             (await bcrypt.compare(password, legacyRow.password_hash))
           ) {
             const { data: listed } = await supabaseAdmin.auth.admin.listUsers({ perPage: 200 });
@@ -1091,61 +1141,374 @@ export const login = async (req, res) => {
 
 export const adminLogin = async (req, res) => {
   try {
-    const { loginId, username, password } = req.body || {};
-    const identifier = (loginId || username || '').trim();
+    const { loginId, username, email, password, rememberMe = true } = req.body || {};
+    const identifier = (loginId || email || username || '').trim();
+
+    const ip = getClientIp(req);
+    const ipLimit = checkAuthRateLimit(`admin_login_ip:${ip}`, 25);
+    if (!ipLimit.allowed) {
+      return res.status(429).json({
+        success: false,
+        retryAfter: ipLimit.retryAfter,
+        message: `Too many authentication attempts. Please wait ${ipLimit.retryAfter} seconds.`
+      });
+    }
 
     if (!identifier || !password || typeof password !== 'string') {
       return res.status(400).json({
         success: false,
-        message: 'Admin username/email and password are required.'
+        message: 'Username or email and password are required.'
       });
     }
 
     const cleanId = identifier.trim().toLowerCase();
+    const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.NODE_TEST_CONTEXT);
 
+    // Helper: Validate user password against bcrypt hash OR live Supabase Auth
+    const verifyStudioPassword = async (row) => {
+      if (row.password_hash && (await bcrypt.compare(password, row.password_hash))) {
+        return true;
+      }
+      if (row.passwordHash && (await bcrypt.compare(password, row.passwordHash))) {
+        return true;
+      }
+      if (row.email && !isTestEnv) {
+        const sbAuth = await supabaseSignInWithPassword({ email: row.email, password });
+        if (sbAuth?.ok) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const respondAuthenticatedStudio = async (row, sourceRole) => {
+      const normalizedRole = (sourceRole || row.role || 'customer').toLowerCase();
+      if (!isStudioRole(normalizedRole)) {
+        return res.status(403).json({
+          success: false,
+          code: 'INSUFFICIENT_PRIVILEGES',
+          message: 'Insufficient privileges. Customer accounts cannot access Admin & Merchant Studio.'
+        });
+      }
+      const safeUser = formatUserPayload({ ...row, role: normalizedRole });
+      const token = signAuthToken(safeUser, Boolean(rememberMe));
+      setSessionCookie(res, token, Boolean(rememberMe));
+      return res.json({
+        success: true,
+        message: `${normalizedRole === 'merchant' ? 'Merchant' : normalizedRole === 'super_admin' ? 'Super Admin' : 'Admin'} authentication verified.`,
+        token,
+        user: safeUser
+      });
+    };
+
+    let matchedDbRow = null;
+
+    // 1. Check PostgreSQL users table (any role: super_admin, admin, merchant, or customer for proper 403/401 feedback)
     try {
       const dbRes = await pool.query(
-        'SELECT * FROM users WHERE (LOWER(email) = $1 OR LOWER(username) = $1) AND LOWER(role) = \'admin\'',
+        'SELECT * FROM users WHERE LOWER(email) = $1 OR LOWER(username) = $1 LIMIT 1',
         [cleanId]
       );
-
       if (dbRes.rows.length > 0) {
-        const adminRow = dbRes.rows[0];
-        const valid = adminRow.password_hash ? await bcrypt.compare(password, adminRow.password_hash) : false;
-        if (valid) {
-          const safeAdmin = formatUserPayload(adminRow);
-          const token = signAuthToken(safeAdmin);
-          return res.json({
-            success: true,
-            message: 'Admin authentication verified.',
-            token,
-            user: safeAdmin
-          });
-        }
-        return res.status(401).json({
-          success: false,
-          message: 'Invalid admin username or password.'
-        });
+        matchedDbRow = dbRes.rows[0];
       }
     } catch (dbErr) {
       if (!isDbConnectionError(dbErr)) throw dbErr;
-      console.warn('DB unreachable on adminLogin, checking environment-configured admin credentials.');
     }
 
+    // 2. If PG unavailable or not found yet, check live Supabase REST `public.users`
+    const supabase = getSupabaseClient();
+    if (!matchedDbRow && supabase && !isTestEnv) {
+      try {
+        const { data: byEmail } = await supabase
+          .from('users')
+          .select('*')
+          .ilike('email', cleanId)
+          .limit(1)
+          .maybeSingle();
+        if (byEmail) {
+          matchedDbRow = byEmail;
+        } else {
+          const { data: byUsername } = await supabase
+            .from('users')
+            .select('*')
+            .ilike('username', cleanId)
+            .limit(1)
+            .maybeSingle();
+          if (byUsername) matchedDbRow = byUsername;
+        }
+      } catch (sbErr) {
+        console.warn('Supabase REST lookup notice on adminLogin:', sbErr.message);
+      }
+    }
+
+    // 3. Also check in-memory fallback users (used in tests or offline fallback)
+    if (!matchedDbRow) {
+      const memMatch = fallbackUsers.find(
+        (u) =>
+          (u.email && u.email.toLowerCase() === cleanId) ||
+          (u.username && u.username.toLowerCase() === cleanId)
+      );
+      if (memMatch) matchedDbRow = memMatch;
+    }
+
+    if (matchedDbRow) {
+      const passwordOk = await verifyStudioPassword(matchedDbRow);
+      if (passwordOk) {
+        return respondAuthenticatedStudio(matchedDbRow, matchedDbRow.role);
+      }
+      // If DB row didn't match password, still allow env-configured root admin credentials if matching identifier
+      const envFallback = await verifyEnvAdminCredentials(cleanId, password);
+      if (envFallback) {
+        const resolvedRole = isSuperAdminRole(matchedDbRow.role) ? 'super_admin' : envFallback.role;
+        return respondAuthenticatedStudio(envFallback, resolvedRole);
+      }
+      return res.status(401).json({
+        success: false,
+        code: 'INVALID_CREDENTIALS',
+        message: 'Incorrect email/username or password.'
+      });
+    }
+
+    // 4. Environment-configured Super Admin / Admin credentials (without DB row required)
     const envAdmin = await verifyEnvAdminCredentials(cleanId, password);
     if (envAdmin) {
-      const token = signAuthToken(envAdmin);
-      return res.json({
-        success: true,
-        message: 'Admin authentication verified.',
-        token,
-        user: envAdmin
-      });
+      return respondAuthenticatedStudio(envAdmin, envAdmin.role);
     }
 
     return res.status(401).json({
       success: false,
-      message: 'Invalid admin credentials or insufficient privileges.'
+      code: 'INVALID_CREDENTIALS',
+      message: 'Invalid studio credentials. Check your email/username and password.'
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// Helper: Count existing Super Admin accounts across PG -> Supabase REST -> memory -> env
+export const checkSuperAdminExists = async () => {
+  const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.NODE_TEST_CONTEXT);
+  const hasEnvSuperAdmin = Boolean(
+    process.env.SUPER_ADMIN_EMAIL &&
+    (process.env.SUPER_ADMIN_PASSWORD || process.env.SUPER_ADMIN_PASSWORD_HASH)
+  );
+  const hasEnvAdmin = Boolean(
+    (process.env.ADMIN_USERNAME || process.env.ADMIN_EMAIL) &&
+    (process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD_HASH)
+  );
+
+  let dbSuperAdminCount = 0;
+  try {
+    const resCount = await pool.query("SELECT COUNT(*)::int AS cnt FROM users WHERE LOWER(role) = 'super_admin'");
+    dbSuperAdminCount = resCount.rows[0]?.cnt || 0;
+  } catch (dbErr) {
+    if (!isDbConnectionError(dbErr)) throw dbErr;
+    const supabase = getSupabaseClient();
+    if (supabase && !isTestEnv) {
+      try {
+        const { data } = await supabase
+          .from('users')
+          .select('id')
+          .ilike('role', 'super_admin')
+          .limit(5);
+        dbSuperAdminCount = Array.isArray(data) ? data.length : 0;
+      } catch {
+        dbSuperAdminCount = 0;
+      }
+    }
+  }
+
+  const memSuperAdminCount = fallbackUsers.filter(
+    (u) => String(u.role || '').toLowerCase() === 'super_admin'
+  ).length;
+
+  return {
+    hasSuperAdmin: dbSuperAdminCount > 0 || memSuperAdminCount > 0 || hasEnvSuperAdmin,
+    hasEnvAdmin,
+    hasEnvSuperAdmin,
+    setupTokenConfigured: Boolean(process.env.ADMIN_SETUP_TOKEN && process.env.ADMIN_SETUP_TOKEN.trim().length >= 8)
+  };
+};
+
+// GET /api/auth/admin/setup-status
+export const getAdminSetupStatus = async (req, res) => {
+  try {
+    const status = await checkSuperAdminExists();
+    return res.json({
+      success: true,
+      data: {
+        hasSuperAdmin: status.hasSuperAdmin,
+        hasEnvAdmin: status.hasEnvAdmin,
+        setupTokenConfigured: status.setupTokenConfigured,
+        canBootstrap: !status.hasSuperAdmin
+      }
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/auth/admin/setup-super-admin (Secure one-time Super Admin creation gated by ADMIN_SETUP_TOKEN)
+export const setupFirstSuperAdmin = async (req, res) => {
+  try {
+    const ip = getClientIp(req);
+    const ipLimit = checkAuthRateLimit(`setup_sa_ip:${ip}`, 10);
+    if (!ipLimit.allowed) {
+      return res.status(429).json({
+        success: false,
+        retryAfter: ipLimit.retryAfter,
+        message: `Too many setup attempts. Please wait ${ipLimit.retryAfter} seconds.`
+      });
+    }
+
+    const expectedToken = (process.env.ADMIN_SETUP_TOKEN || '').trim();
+    if (!expectedToken || expectedToken.length < 8) {
+      return res.status(503).json({
+        success: false,
+        message: 'Server ADMIN_SETUP_TOKEN is not configured. Configure ADMIN_SETUP_TOKEN in server environment variables or run the Super Admin CLI/SQL setup.'
+      });
+    }
+
+    const { fullName, email: rawEmail, username: rawUsername, password = '', confirmPassword, setupToken = '' } = req.body || {};
+
+    if (!timingSafeMatch(String(setupToken).trim(), expectedToken)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Invalid server setup token.'
+      });
+    }
+
+    const status = await checkSuperAdminExists();
+    if (status.hasSuperAdmin) {
+      return res.status(409).json({
+        success: false,
+        message: 'A Super Admin account already exists. Initial bootstrap is permanently locked.'
+      });
+    }
+
+    if (!fullName || typeof fullName !== 'string' || fullName.trim().length < 2) {
+      return res.status(400).json({ success: false, message: 'Full name is required (min 2 characters).' });
+    }
+    const emailCheck = validateAndNormalizeEmail(rawEmail);
+    if (!emailCheck.valid) {
+      return res.status(400).json({ success: false, message: emailCheck.message });
+    }
+    const cleanEmail = emailCheck.email;
+
+    const pwdCheck = validatePasswordStrength(password);
+    if (!pwdCheck.valid) {
+      return res.status(400).json({ success: false, message: pwdCheck.message });
+    }
+    if (confirmPassword !== undefined && password !== confirmPassword) {
+      return res.status(400).json({ success: false, message: 'Passwords do not match.' });
+    }
+
+    const cleanUsername = (
+      (rawUsername && typeof rawUsername === 'string' && rawUsername.trim()) ||
+      cleanEmail.split('@')[0].replace(/[^a-z0-9_]/gi, '').slice(0, 32) ||
+      'superadmin'
+    ).toLowerCase();
+    const passwordHash = await bcrypt.hash(password, 12);
+    const cleanFullName = fullName.trim().slice(0, 120);
+    const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.NODE_TEST_CONTEXT);
+
+    let createdUser = null;
+    try {
+      const existingRes = await pool.query(
+        'SELECT * FROM users WHERE LOWER(email) = $1 OR LOWER(username) = $2 LIMIT 1',
+        [cleanEmail, cleanUsername]
+      );
+      if (existingRes.rows.length > 0) {
+        const upd = await pool.query(
+          `UPDATE users SET full_name = $1, password_hash = $2, role = 'super_admin', email_verified = TRUE WHERE id = $3 RETURNING *`,
+          [cleanFullName, passwordHash, existingRes.rows[0].id]
+        );
+        createdUser = upd.rows[0];
+      } else {
+        const ins = await pool.query(
+          `INSERT INTO users (username, email, password_hash, full_name, role, email_verified)
+           VALUES ($1, $2, $3, $4, 'super_admin', TRUE)
+           RETURNING *`,
+          [cleanUsername, cleanEmail, passwordHash, cleanFullName]
+        );
+        createdUser = ins.rows[0];
+      }
+    } catch (dbErr) {
+      if (!isDbConnectionError(dbErr)) throw dbErr;
+      const supabase = getSupabaseClient();
+      if (supabase && !isTestEnv) {
+        const { data: existingSb } = await supabase
+          .from('users')
+          .select('*')
+          .ilike('email', cleanEmail)
+          .limit(1)
+          .maybeSingle();
+
+        if (existingSb) {
+          const { data: updSb, error: updErr } = await supabase
+            .from('users')
+            .update({ full_name: cleanFullName, password_hash: passwordHash, role: 'super_admin', email_verified: true })
+            .eq('id', existingSb.id)
+            .select('*')
+            .single();
+          if (updErr) throw new Error(updErr.message);
+          createdUser = updSb;
+        } else {
+          const { data: insSb, error: insErr } = await supabase
+            .from('users')
+            .insert({
+              username: cleanUsername,
+              email: cleanEmail,
+              password_hash: passwordHash,
+              full_name: cleanFullName,
+              role: 'super_admin',
+              email_verified: true
+            })
+            .select('*')
+            .single();
+          if (insErr) throw new Error(insErr.message);
+          createdUser = insSb;
+        }
+      } else {
+        const memIdx = fallbackUsers.findIndex(
+          (u) => (u.email && u.email.toLowerCase() === cleanEmail) || u.username === cleanUsername
+        );
+        if (memIdx !== -1) {
+          fallbackUsers[memIdx] = {
+            ...fallbackUsers[memIdx],
+            full_name: cleanFullName,
+            password_hash: passwordHash,
+            role: 'super_admin'
+          };
+          createdUser = fallbackUsers[memIdx];
+        } else {
+          createdUser = {
+            id: ++fallbackUserSeq,
+            username: cleanUsername,
+            email: cleanEmail,
+            password_hash: passwordHash,
+            full_name: cleanFullName,
+            phone: '',
+            address: '',
+            role: 'super_admin',
+            email_verified: true,
+            created_at: new Date().toISOString()
+          };
+          fallbackUsers.push(createdUser);
+        }
+      }
+    }
+
+    const payload = formatUserPayload(createdUser);
+    const token = signAuthToken(payload, true);
+    setSessionCookie(res, token, true);
+
+    return res.status(201).json({
+      success: true,
+      message: 'Super Admin account initialized successfully.',
+      token,
+      user: payload
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -1160,15 +1523,16 @@ export const getMe = async (req, res) => {
   try {
     const userId = req.user.id;
 
-    if (userId === 0 && req.user.role === 'admin') {
+    if (userId === 0 && isAdminRole(req.user.role)) {
       return res.json({
         success: true,
         user: {
           id: 0,
           username: req.user.username,
           email: req.user.email,
-          fullName: 'Vibe Bazzar Admin',
-          role: 'admin'
+          fullName: isSuperAdminRole(req.user.role) ? 'Vibe Bazzar Super Admin' : 'Vibe Bazzar Admin',
+          storeName: 'VibeBazzar HQ',
+          role: req.user.role
         }
       });
     }
