@@ -169,29 +169,30 @@
   white-space: nowrap;
 }
 
-/* Search Bar */
+/* Search Bar (Flipkart Crisp White Pill/Box) */
 .vb-search-form {
   flex: 1;
   display: flex;
   align-items: stretch;
-  height: 42px;
+  height: 40px;
   background: #ffffff;
-  border-radius: 8px;
+  border-radius: 4px;
   overflow: hidden;
-  border: 2px solid transparent;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
 }
 .vb-search-form:focus-within {
-  border-color: var(--vb-orange);
-  box-shadow: 0 0 0 2px rgba(255, 164, 28, 0.35);
+  border-color: #ffe500;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.22);
 }
 
 .vb-search-select-wrap {
   position: relative;
   display: flex;
   align-items: center;
-  background: #f3f3f3;
-  border-right: 1px solid #d1d5db;
+  background: #f1f5f9;
+  border-right: 1px solid #e2e8f0;
   flex-shrink: 0;
 }
 
@@ -203,16 +204,16 @@
   color: #334155;
   font-size: 12.5px;
   font-weight: 600;
-  padding: 0 26px 0 12px;
+  padding: 0 24px 0 11px;
   height: 100%;
   cursor: pointer;
   outline: none;
-  max-width: 135px;
+  max-width: 126px;
 }
 
 .vb-search-select-caret {
   position: absolute;
-  right: 8px;
+  right: 7px;
   pointer-events: none;
   color: #475569;
 }
@@ -232,25 +233,545 @@
 }
 
 .vb-search-submit {
-  width: 48px;
+  width: 44px;
   border: none;
-  background: var(--vb-amber);
-  color: #131921;
+  background: #ffffff;
+  color: #2874f0;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 .vb-search-submit:hover {
-  background: var(--vb-amber-hover);
+  background: #eff6ff;
+  color: #1d4ed8;
 }
 
-.vb-search-mobile-wrap,
-.vb-mobile-location-bar,
-.vb-mobile-icon-btn {
+/* ==========================================================================
+   FLIPKART-INSPIRED TOP HEADER & HORIZONTAL CATEGORY BAR
+   ========================================================================== */
+.vb-fk-header-shell {
+  position: sticky;
+  top: 0;
+  z-index: 900;
+  width: 100%;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.16);
+}
+
+.vb-fk-main {
+  background: linear-gradient(135deg, #2874f0 0%, #1d64dc 100%);
+  color: #ffffff;
+  padding: 9px 0;
+}
+
+.vb-fk-inner {
+  max-width: 1460px;
+  margin: 0 auto;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.vb-fk-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vb-fk-mobile-drawer-btn,
+.vb-fk-mob-icon-btn,
+.vb-fk-mobile-search-row,
+.vb-fk-mobile-substrip {
   display: none;
+}
+
+.vb-fk-brand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 3px 6px;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+  text-align: left;
+  border-radius: 6px;
+}
+
+.vb-fk-brand-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.vb-fk-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.08;
+}
+
+.vb-fk-wordmark {
+  font-size: 20px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: -0.4px;
+  color: #ffffff;
+}
+
+.vb-fk-tld {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffe500;
+}
+
+.vb-fk-subbrand {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-style: italic;
+  font-weight: 600;
+  color: #e2e8f0;
+  margin-top: 2px;
+}
+
+.vb-fk-plus {
+  color: #ffe500;
+  font-weight: 700;
+}
+
+.vb-fk-search-slot {
+  flex: 1;
+  max-width: 600px;
+  min-width: 240px;
+}
+
+.vb-fk-right {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-shrink: 0;
+}
+
+.vb-fk-dropdown-wrap {
+  position: relative;
+}
+
+.vb-fk-login-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 20px;
+  border-radius: 3px;
+  border: none;
+  background: #ffffff;
+  color: #2874f0;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.15);
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.vb-fk-login-pill:hover {
+  background: #f8fafc;
+}
+
+.vb-fk-account-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px 5px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.vb-fk-account-pill:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.vb-fk-avatar-thumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 1.5px solid #ffffff;
+}
+
+.vb-fk-account-name {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vb-fk-caret {
+  transition: transform 0.18s ease;
+}
+.vb-fk-caret.rotated {
+  transform: rotate(180deg);
+}
+
+.vb-fk-action-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.15s ease;
+}
+.vb-fk-action-link:hover {
+  opacity: 0.88;
+}
+
+.vb-fk-icon-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 4px;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.vb-fk-icon-action:hover {
+  opacity: 0.9;
+}
+
+.vb-fk-badge-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.vb-fk-count-pill {
+  position: absolute;
+  top: -7px;
+  right: -8px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ff6161;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #2874f0;
+}
+
+.vb-fk-cart-pill {
+  background: #ffe500;
+  color: #0f172a;
+}
+
+.vb-fk-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 248px;
+  background: var(--vb-card-bg);
+  color: var(--vb-text);
+  border: 1px solid var(--vb-card-border);
+  border-radius: 6px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.24);
+  padding: 6px 0;
+  z-index: 1500;
+}
+
+.vb-fk-dropdown-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--vb-card-border);
+}
+
+.vb-fk-dd-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.vb-fk-dropdown-head strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--vb-text);
+}
+
+.vb-fk-dropdown-head span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--vb-text-muted);
+  word-break: break-all;
+}
+
+.vb-fk-dropdown-signup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--vb-card-border);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.vb-fk-dropdown-signup-row button {
+  width: auto !important;
+  padding: 2px 6px !important;
+  color: #2874f0 !important;
+  font-weight: 700 !important;
+}
+
+.vb-fk-dropdown > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  border: none;
+  background: transparent;
+  color: var(--vb-text);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vb-fk-dropdown > button:hover {
+  background: rgba(40, 116, 240, 0.08);
+  color: #2874f0;
+}
+
+.vb-fk-dd-logout {
+  border-top: 1px solid var(--vb-card-border) !important;
+  color: #dc2626 !important;
+  margin-top: 4px;
+}
+
+.vb-fk-more-currency-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-top: 1px solid var(--vb-card-border);
+  border-bottom: 1px solid var(--vb-card-border);
+}
+
+.vb-fk-more-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--vb-text);
+}
+
+.vb-fk-currency-select {
+  border: 1px solid var(--vb-card-border);
+  background: var(--vb-canvas);
+  color: var(--vb-text);
+  border-radius: 5px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Flipkart Horizontal White Category Strip Below Main Header */
+.vb-fk-catbar {
+  background: var(--vb-card-bg);
+  border-bottom: 1px solid var(--vb-card-border);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+  position: relative;
+  z-index: 850;
+}
+
+.vb-fk-catbar-inner {
+  max-width: 1460px;
+  margin: 0 auto;
+  padding: 8px 16px;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vb-fk-cat-item-wrap {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.vb-fk-cat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 6px;
+  border: none;
+  background: transparent;
+  color: var(--vb-text);
+  cursor: pointer;
+  border-radius: 8px;
+  transition: transform 0.16s ease, color 0.16s ease, background 0.16s ease;
+  width: 100%;
+}
+
+.vb-fk-cat-item:hover {
+  transform: translateY(-2px);
+  color: #2874f0;
+}
+
+.vb-fk-cat-item.active {
+  color: #2874f0;
+  background: rgba(40, 116, 240, 0.06);
+}
+
+.vb-fk-cat-thumb-box {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--vb-card-border);
+  transition: box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.vb-fk-cat-item:hover .vb-fk-cat-thumb-box {
+  border-color: rgba(40, 116, 240, 0.45);
+  box-shadow: 0 6px 14px rgba(40, 116, 240, 0.16);
+}
+
+.vb-fk-cat-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.vb-fk-cat-badge {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 800;
+  text-align: center;
+  padding: 1px 0;
+  letter-spacing: 0.4px;
+}
+
+.vb-fk-cat-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.vb-fk-cat-caret {
+  opacity: 0.65;
+  transition: transform 0.15s ease;
+}
+
+.vb-fk-cat-item-wrap:hover .vb-fk-cat-caret {
+  transform: rotate(180deg);
+}
+
+.vb-fk-megamenu {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 230px;
+  background: var(--vb-card-bg);
+  color: var(--vb-text);
+  border: 1px solid var(--vb-card-border);
+  border-radius: 8px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18);
+  padding: 8px;
+  z-index: 1600;
+  animation: vbMegaFade 0.15s ease-out;
+}
+
+@keyframes vbMegaFade {
+  from { opacity: 0; transform: translate(-50%, 6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.vb-fk-mega-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #2874f0;
+  border-bottom: 1px solid var(--vb-card-border);
+  margin-bottom: 4px;
+}
+
+.vb-fk-mega-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--vb-text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+
+.vb-fk-mega-link:hover {
+  background: rgba(40, 116, 240, 0.09);
+  color: #2874f0;
+}
+
+.vb-fk-drawer-top {
+  background: linear-gradient(135deg, #2874f0 0%, #1d64dc 100%) !important;
 }
 
 /* Right Actions */
@@ -2078,14 +2599,37 @@
    ========================================================================== */
 
 @media (max-width: 1120px) {
-  .vb-header-inner {
-    flex-wrap: wrap;
+  .vb-fk-inner {
     gap: 10px;
+    padding: 0 14px;
   }
-  .vb-search-desktop {
-    order: 3;
-    flex: 1 0 100%;
-    width: 100%;
+  .vb-fk-right {
+    gap: 12px;
+  }
+  .vb-fk-seller-btn span {
+    display: none;
+  }
+  .vb-search-select-wrap {
+    display: none;
+  }
+  .vb-fk-login-pill {
+    padding: 7px 14px;
+  }
+  .vb-fk-catbar-inner {
+    overflow-x: auto;
+    justify-content: flex-start;
+    scrollbar-width: none;
+    gap: 4px;
+  }
+  .vb-fk-catbar-inner::-webkit-scrollbar {
+    display: none;
+  }
+  .vb-fk-cat-item-wrap {
+    flex: 0 0 auto;
+    min-width: 84px;
+  }
+  .vb-fk-megamenu {
+    display: none !important;
   }
 
   .vb-category-grid,
@@ -2122,66 +2666,115 @@
     padding: 0 12px;
   }
 
-  /* Responsive Header */
-  .vb-header-main {
+  /* Flipkart-Inspired Mobile Header */
+  .vb-fk-main {
     padding: 8px 0 0;
   }
-  .vb-header-inner {
+  .vb-fk-inner {
     padding: 0 12px;
     gap: 8px;
   }
 
-  .vb-deliver-btn,
-  .vb-search-desktop,
-  .vb-utility-pills,
-  .vb-orders-btn,
-  .vb-account-wrap,
-  .vb-cart-label,
-  .vb-subnav-desktop-only {
+  .vb-fk-search-slot,
+  .vb-fk-login-wrap,
+  .vb-fk-seller-btn,
+  .vb-fk-more-wrap,
+  .vb-fk-desktop-label,
+  .vb-fk-subbrand,
+  .vb-fk-cat-caret {
     display: none;
   }
 
-  .vb-mobile-icon-btn {
+  .vb-fk-mobile-drawer-btn,
+  .vb-fk-mob-icon-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 7px;
-    border-radius: 6px;
+    padding: 6px;
     border: none;
+    border-radius: 6px;
     background: transparent;
     color: #ffffff;
     cursor: pointer;
   }
 
-  .vb-search-mobile-wrap {
-    display: block;
-    padding: 8px 12px 6px;
-  }
-  .vb-search-mobile {
-    height: 40px;
-    border-radius: 8px;
+  .vb-fk-right {
+    gap: 8px;
   }
 
-  .vb-mobile-location-bar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    width: 100%;
-    padding: 7px 14px;
-    border: none;
-    background: #232f3e;
-    color: #e2e8f0;
-    font-size: 12px;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .vb-brand-logo {
+  .vb-fk-brand-logo {
     width: 28px;
     height: 28px;
   }
-  .vb-brand-wordmark {
+  .vb-fk-wordmark {
     font-size: 17px;
+  }
+
+  .vb-fk-mobile-search-row {
+    display: block;
+    padding: 8px 12px 8px;
+  }
+  .vb-search-mobile {
+    height: 38px;
+    border-radius: 4px;
+  }
+
+  .vb-fk-mobile-substrip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    background: #1b5ac7;
+    color: #ffffff;
+  }
+
+  .vb-fk-mob-loc-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: none;
+    background: transparent;
+    color: #f8fafc;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .vb-fk-mob-seller-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .vb-fk-catbar-inner {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .vb-fk-cat-item-wrap {
+    min-width: 72px;
+  }
+  .vb-fk-cat-thumb-box {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+  .vb-fk-cat-label {
+    font-size: 11px;
   }
 
   /* Hero Mobile */
@@ -3123,11 +3716,6 @@
 }
 
 @media (max-width: 1120px) {
-  .vb-search-desktop-container {
-    order: 3;
-    flex: 1 0 100%;
-    width: 100%;
-  }
   .vb-explorer-layout {
     grid-template-columns: 230px minmax(0, 1fr);
   }

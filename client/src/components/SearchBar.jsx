@@ -157,11 +157,7 @@ export const SearchBar = ({ variant = 'desktop' }) => {
         <input
           type="text"
           className="vb-search-input"
-          placeholder={
-            variant === 'mobile'
-              ? 'Search iPhone, Samsung, Nike, Laptops...'
-              : 'Search VibeBazzar.in for iPhone, Samsung, Nike, Laptops, Appliances...'
-          }
+          placeholder="Search for products, brands and more"
           value={searchQuery}
           onFocus={() => {
             if (searchQuery.trim()) setDropdownOpen(true);
