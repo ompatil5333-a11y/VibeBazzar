@@ -2,49 +2,61 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useShop } from '../context/ShopContext';
 import {
   ChevronLeft,
-  ChevronRight,
-  ArrowRight,
-  ShieldCheck,
-  Truck,
-  Snowflake,
-  Flame
+  ChevronRight
 } from 'lucide-react';
 
 const HERO_SLIDES = [
   {
     id: 1,
+    type: 'cliq-editorial',
+    emblemTop: 'END OF',
+    emblemMid: 'SEASON',
+    emblemBottom: 'SALE',
+    emblemSub: 'NOW LIVE',
+    offerHeadline: 'UP TO 50% OFF',
+    offerCopy: 'One more reason to get your glam on',
+    cta: 'SHOP NOW',
+    targetCategory: 'beauty-personal-care',
+    image: '/assets/images/banner-cliq-glam.jpg',
+    bgGradient: 'linear-gradient(105deg, #0b3c78 0%, #165aa6 55%, #1d6fc2 100%)'
+  },
+  {
+    id: 2,
+    type: 'cliq-editorial',
+    emblemTop: 'TECH',
+    emblemMid: 'EDIT',
+    emblemBottom: '2026',
+    emblemSub: 'NEW DROPS',
+    offerHeadline: 'UP TO 45% OFF',
+    offerCopy: 'Flagship smartphones, audio & smartwatches',
+    cta: 'SHOP NOW',
+    targetCategory: 'electronics',
+    techCluster: true,
+    bgGradient: 'linear-gradient(108deg, #090d16 0%, #141e33 55%, #1e3a8a 100%)'
+  },
+  {
+    id: 3,
     type: 'artwork',
     title: 'Fall Collection — New Arrivals 40% Off',
     targetCategory: 'fashion',
     image: '/assets/images/banner-fall-collection.jpg',
     wideImage: '/assets/images/banner-fall-collection-wide.jpg',
-    bgGradient: 'linear-gradient(90deg, #FAEFDB 0%, #EFE2CE 50%, #E3D4BD 100%)',
-    isLight: true
+    bgGradient: 'linear-gradient(90deg, #FAEFDB 0%, #EFE2CE 50%, #E3D4BD 100%)'
   },
   {
-    id: 2,
-    type: 'artwork',
-    fullRatio: true,
-    title: 'Vibe Bazaar — Shop The New Arrivals',
-    targetCategory: 'fashion',
-    image: '/assets/images/banner-new-arrivals.jpg',
-    bgGradient: 'linear-gradient(90deg, #9C8163 0%, #B89D7D 50%, #8C7458 100%)',
-    isLight: false
-  },
-  {
-    id: 3,
-    type: 'winter-sale',
-    tag: 'WINTER MEGA SALE • UP TO 70% OFF',
-    title: 'Big Winter Blast',
-    subheadline: 'Cozy Layers, Winter Boots, Heaters & Warm Brews — Biggest Drops of the Season.',
-    subtitle: 'Flat savings across puffer jackets, knitwear, leather boots, insulated flasks & room heaters with express delivery.',
-    cta: 'Shop Winter Blast',
-    secondaryCta: 'Explore Appliances',
+    id: 4,
+    type: 'cliq-editorial',
+    emblemTop: 'BIG',
+    emblemMid: 'WINTER',
+    emblemBottom: 'BLAST',
+    emblemSub: 'LIMITED DROP',
+    offerHeadline: 'UP TO 70% OFF',
+    offerCopy: 'Cozy jackets, winter boots & home warmth',
+    cta: 'SHOP NOW',
     targetPage: 'deals',
-    secondaryCategory: 'appliances',
     image: '/assets/images/banner-winter-blast.webp',
-    highlights: ['Up to 70% Off Winterwear', 'Extra 10% Bank Offer', 'Free Express Delivery'],
-    isLight: false
+    imgDarkBlend: true,
+    bgGradient: 'linear-gradient(105deg, #172554 0%, #1e3a8a 52%, #0f172a 100%)'
   }
 ];
 
@@ -61,7 +73,6 @@ export const Banner = () => {
   const touchStartX = useRef(null);
   const touchStartY = useRef(null);
 
-  // Track reduced motion preference cleanly
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -71,7 +82,6 @@ export const Banner = () => {
     return () => mq.removeEventListener?.('change', onChange);
   }, []);
 
-  // Stop autoplay whenever the browser tab becomes inactive
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const onVisChange = () => setIsTabActive(!document.hidden);
@@ -79,7 +89,6 @@ export const Banner = () => {
     return () => document.removeEventListener('visibilitychange', onVisChange);
   }, []);
 
-  // Automatic 6-second hero slide transitions
   useEffect(() => {
     if (isPaused || !isTabActive || prefersReducedMotion) return;
     const timer = window.setInterval(() => {
@@ -91,38 +100,12 @@ export const Banner = () => {
   const nextSlide = () => setCurrentSlide((prev) => (prev + 1) % HERO_SLIDES.length);
   const prevSlide = () => setCurrentSlide((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length);
 
-  const handleSlideCta = (slide) => {
+  const handleSlideAction = (slide) => {
     if (slide.targetPage) {
       setActivePage(slide.targetPage);
       return;
     }
     openCategoryPage(slide.targetCategory || 'all');
-  };
-
-  const handleSecondaryCta = (slide) => {
-    if (slide.secondaryCategory) {
-      openCategoryPage(slide.secondaryCategory);
-      return;
-    }
-    const dealsEl = document.getElementById('todays-deals-section');
-    if (dealsEl) dealsEl.scrollIntoView({ behavior: 'smooth' });
-  };
-
-  // Zero-re-render desktop parallax via CSS custom properties
-  const handleMouseMove = (e) => {
-    if (prefersReducedMotion || !sliderRef.current) return;
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) return;
-    const rect = sliderRef.current.getBoundingClientRect();
-    const nx = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
-    const ny = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
-    sliderRef.current.style.setProperty('--vb-px', nx.toFixed(3));
-    sliderRef.current.style.setProperty('--vb-py', ny.toFixed(3));
-  };
-
-  const resetParallax = () => {
-    if (!sliderRef.current) return;
-    sliderRef.current.style.setProperty('--vb-px', '0');
-    sliderRef.current.style.setProperty('--vb-py', '0');
   };
 
   const handleTouchStart = (e) => {
@@ -156,20 +139,15 @@ export const Banner = () => {
     }
   };
 
-  const activeSlideObj = HERO_SLIDES[currentSlide];
-
   return (
     <section
-      className="vb-hero-section"
+      className="vb-hero-section vb-cliq-hero-section"
       aria-label="Featured Promotions"
       aria-roledescription="carousel"
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => {
-        setIsPaused(false);
-        resetParallax();
-      }}
+      onMouseLeave={() => setIsPaused(false)}
       onFocusCapture={() => setIsPaused(true)}
       onBlurCapture={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setIsPaused(false);
@@ -177,82 +155,42 @@ export const Banner = () => {
     >
       <div
         ref={sliderRef}
-        className={`vb-hero-slider ${
-          activeSlideObj?.type === 'artwork'
-            ? `is-artwork-active ${activeSlideObj?.fullRatio ? 'is-full-2x1' : ''}`
-            : activeSlideObj?.type === 'winter-sale'
-            ? 'is-winter-active'
-            : ''
-        }`}
-        onMouseMove={handleMouseMove}
+        className="vb-hero-slider vb-cliq-hero-slider"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
         {HERO_SLIDES.map((slide, index) => {
           const isActive = index === currentSlide;
 
-          if (slide.type === 'winter-sale') {
+          if (slide.type === 'artwork') {
             return (
               <div
                 key={slide.id}
-                className={`vb-hero-slide vb-hero-slide--winter ${isActive ? 'is-active' : ''}`}
+                className={`vb-hero-slide vb-cliq-hero-slide ${isActive ? 'is-active' : ''}`}
+                style={{ background: slide.bgGradient }}
                 aria-hidden={!isActive}
               >
-                <img
-                  src={slide.image}
-                  alt={slide.title}
-                  className="vb-hero-img vb-hero-img--winter"
-                />
-                <div className="vb-hero-scrim vb-hero-scrim--winter" />
-
-                <div className="vb-winter-frost-layer" aria-hidden="true">
-                  <span className="vb-frost-orb vb-frost-orb--ice" />
-                  <span className="vb-frost-orb vb-frost-orb--amber" />
-                  <span className="vb-snow-flake vb-snow-flake--1" />
-                  <span className="vb-snow-flake vb-snow-flake--2" />
-                  <span className="vb-snow-flake vb-snow-flake--3" />
-                  <span className="vb-snow-flake vb-snow-flake--4" />
-                  <span className="vb-snow-flake vb-snow-flake--5" />
-                </div>
-
-                <div className="vb-hero-content vb-hero-content--winter">
-                  <span className="vb-hero-badge vb-hero-badge--winter">
-                    <Snowflake size={13} />
-                    {slide.tag}
-                  </span>
-
-                  <h1 className="vb-hero-title vb-hero-title--winter">
-                    Big <span className="vb-winter-accent">Winter Blast</span>
-                  </h1>
-
-                  <p className="vb-hero-subheadline--winter">{slide.subheadline}</p>
-                  <p className="vb-hero-subtitle vb-hero-subtitle--winter">{slide.subtitle}</p>
-
-                  <div className="vb-hero-cta-row">
-                    <button
-                      type="button"
-                      className="vb-hero-cta vb-hero-cta--winter"
-                      tabIndex={isActive ? 0 : -1}
-                      onClick={() => handleSlideCta(slide)}
-                    >
-                      <span>{slide.cta}</span>
-                      <ArrowRight size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      className="vb-hero-cta-secondary vb-hero-cta-secondary--winter"
-                      tabIndex={isActive ? 0 : -1}
-                      onClick={() => handleSecondaryCta(slide)}
-                    >
-                      {slide.secondaryCta}
-                    </button>
-                  </div>
-
-                  <div className="vb-winter-highlights">
-                    <span><Flame size={12} /> {slide.highlights[0]}</span>
-                    <span><ShieldCheck size={12} /> {slide.highlights[1]}</span>
-                    <span><Truck size={12} /> {slide.highlights[2]}</span>
-                  </div>
+                <div
+                  role="button"
+                  className="vb-cliq-artwork-btn"
+                  tabIndex={isActive ? 0 : -1}
+                  onClick={() => handleSlideAction(slide)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSlideAction(slide);
+                    }
+                  }}
+                  aria-label={slide.title}
+                >
+                  <picture className="vb-cliq-artwork-pic">
+                    <source media="(min-width: 769px)" srcSet={slide.wideImage || slide.image} />
+                    <img
+                      src={slide.image}
+                      alt={slide.title}
+                      className="vb-cliq-artwork-img"
+                    />
+                  </picture>
                 </div>
               </div>
             );
@@ -261,56 +199,87 @@ export const Banner = () => {
           return (
             <div
               key={slide.id}
-              className={`vb-hero-slide vb-hero-slide--artwork ${isActive ? 'is-active' : ''}`}
+              className={`vb-hero-slide vb-cliq-hero-slide ${isActive ? 'is-active' : ''}`}
               style={{ background: slide.bgGradient }}
               aria-hidden={!isActive}
             >
+              {slide.image ? (
+                <img
+                  src={slide.image}
+                  alt={slide.offerHeadline}
+                  className={`vb-cliq-hero-bg-img ${slide.imgDarkBlend ? 'has-dark-blend' : ''} ${slide.imgRight ? 'align-right' : ''}`}
+                />
+              ) : null}
+              {slide.techCluster && (
+                <div className="vb-cliq-tech-cluster" aria-hidden="true">
+                  <div className="vb-cliq-tech-glow" />
+                  <img src="/assets/images/hero-tech-laptop.webp" alt="" className="vb-cliq-tech-item vb-cliq-tech-laptop" />
+                  <img src="/assets/images/hero-tech-headphones.webp" alt="" className="vb-cliq-tech-item vb-cliq-tech-audio" />
+                  <img src="/assets/images/hero-tech-phone.webp" alt="" className="vb-cliq-tech-item vb-cliq-tech-phone" />
+                  <img src="/assets/images/hero-tech-watch.webp" alt="" className="vb-cliq-tech-item vb-cliq-tech-watch" />
+                  <img src="/assets/images/hero-tech-speaker.webp" alt="" className="vb-cliq-tech-item vb-cliq-tech-speaker" />
+                </div>
+              )}
+              <div className="vb-cliq-hero-scrim" />
+
               <div
+                className="vb-cliq-hero-content"
+                onClick={() => handleSlideAction(slide)}
                 role="button"
-                className="vb-hero-artwork-trigger"
                 tabIndex={isActive ? 0 : -1}
-                onClick={() => handleSlideCta(slide)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    handleSlideCta(slide);
+                    handleSlideAction(slide);
                   }
                 }}
-                aria-label={slide.title}
               >
-                <picture className="vb-hero-artwork-picture">
-                  <source media="(min-width: 769px)" srcSet={slide.wideImage || slide.image} />
-                  <img
-                    src={slide.image}
-                    alt={slide.title}
-                    className="vb-hero-img vb-hero-img--artwork"
-                  />
-                </picture>
+                {/* Left Editorial Emblem */}
+                <div className="vb-cliq-emblem-col">
+                  <div className="vb-cliq-emblem-stack">
+                    <span className="vb-cliq-emblem-line1">{slide.emblemTop}</span>
+                    <span className="vb-cliq-emblem-line2">{slide.emblemMid}</span>
+                    <span className="vb-cliq-emblem-line3">{slide.emblemBottom}</span>
+                  </div>
+                  <span className="vb-cliq-emblem-sub">{slide.emblemSub}</span>
+                </div>
+
+                {/* Hairline Vertical Divider */}
+                <div className="vb-cliq-hero-divider" aria-hidden="true" />
+
+                {/* Offer Copy & Pill CTA */}
+                <div className="vb-cliq-offer-col">
+                  <h2 className="vb-cliq-offer-title">{slide.offerHeadline}</h2>
+                  <p className="vb-cliq-offer-copy">{slide.offerCopy}</p>
+                  <span className="vb-cliq-shop-pill">{slide.cta}</span>
+                </div>
               </div>
             </div>
           );
         })}
 
+        {/* Circular White Left/Right Navigation Buttons matching Tata CLiQ */}
         <button
           type="button"
-          className={`vb-hero-arrow vb-hero-arrow--prev ${activeSlideObj?.isLight ? 'is-light-slide' : ''}`}
+          className="vb-cliq-hero-arrow vb-cliq-hero-arrow--prev"
           onClick={prevSlide}
           aria-label="Previous promotional slide"
         >
-          <ChevronLeft size={26} />
+          <ChevronLeft size={20} strokeWidth={2.2} />
         </button>
 
         <button
           type="button"
-          className={`vb-hero-arrow vb-hero-arrow--next ${activeSlideObj?.isLight ? 'is-light-slide' : ''}`}
+          className="vb-cliq-hero-arrow vb-cliq-hero-arrow--next"
           onClick={nextSlide}
           aria-label="Next promotional slide"
         >
-          <ChevronRight size={26} />
+          <ChevronRight size={20} strokeWidth={2.2} />
         </button>
 
+        {/* Bottom-Right White Pill Dot Indicator Capsule */}
         <div
-          className={`vb-hero-dots ${activeSlideObj?.isLight ? 'is-light-slide' : ''}`}
+          className="vb-cliq-hero-dots"
           role="tablist"
           aria-label="Slide selector"
         >
@@ -320,8 +289,8 @@ export const Banner = () => {
               type="button"
               role="tab"
               aria-selected={idx === currentSlide}
-              aria-label={`Go to slide ${idx + 1}: ${slide.title}`}
-              className={`vb-hero-dot ${idx === currentSlide ? 'active' : ''}`}
+              aria-label={`Go to slide ${idx + 1}: ${slide.title || slide.offerHeadline}`}
+              className={`vb-cliq-hero-dot ${idx === currentSlide ? 'active' : ''}`}
               onClick={() => setCurrentSlide(idx)}
             />
           ))}
