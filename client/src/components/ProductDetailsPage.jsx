@@ -13,8 +13,19 @@ import {
   Plus,
   Minus,
   CheckCircle2,
-  MapPin
+  MapPin,
+  ThumbsUp,
+  MessageSquarePlus,
+  Sparkles
 } from 'lucide-react';
+
+const RATING_LABELS = {
+  5: 'Excellent — Loved it!',
+  4: 'Very Good — Recommended',
+  3: 'Good — Meets Expectations',
+  2: 'Fair — Could Be Better',
+  1: 'Poor — Needs Improvement'
+};
 
 export const ProductDetailsPage = () => {
   const {
@@ -38,12 +49,16 @@ export const ProductDetailsPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Review Form State
+  // Review Form & Interactive Feedback Filters State
   const [reviewRating, setReviewRating] = useState(5);
+  const [hoverRating, setHoverRating] = useState(0);
   const [reviewTitle, setReviewTitle] = useState('');
   const [reviewComment, setReviewComment] = useState('');
   const [reviewStatus, setReviewStatus] = useState(null);
   const [submittingReview, setSubmittingReview] = useState(false);
+  const [starFilter, setStarFilter] = useState('all');
+  const [reviewSort, setReviewSort] = useState('recent');
+  const [helpfulIds, setHelpfulIds] = useState({});
 
   const loadProduct = async (id) => {
     setLoading(true);
@@ -374,104 +389,294 @@ export const ProductDetailsPage = () => {
           </aside>
         </div>
 
-        {/* Customer Reviews Section */}
-        <section className="vb-surface-box vb-pdp-reviews-section" style={{ marginTop: 22 }}>
-          <div className="vb-pdp-reviews-grid">
-            <div>
-              <h2 className="vb-section-title">Customer Reviews</h2>
-              <p className="vb-section-subtitle">
-                Average {Number(product.rating || 5).toFixed(1)} out of 5 stars ({product.ratingCount || 0} ratings)
-              </p>
+        {/* Customer Feedback & Reviews Section */}
+        <section className="vb-surface-box vb-fb-section" style={{ marginTop: 22 }}>
+          {(() => {
+            const avgScore = Number(product.rating || 4.5);
+            const totalRatings = Number(product.ratingCount || reviews.length || 0);
+            const starCounts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+            for (const r of reviews) {
+              const s = Math.min(5, Math.max(1, Math.round(Number(r.rating) || 5)));
+              starCounts[s] += 1;
+            }
+            const totalSample = reviews.length || 1;
+            const visibleReviews = [...reviews]
+              .filter((r) => {
+                if (starFilter === 'all') return true;
+                if (starFilter === 'low') return Number(r.rating) <= 3;
+                return Math.round(Number(r.rating)) === Number(starFilter);
+              })
+              .sort((a, b) => {
+                if (reviewSort === 'highest') return Number(b.rating) - Number(a.rating);
+                if (reviewSort === 'lowest') return Number(a.rating) - Number(b.rating);
+                return Number(b.id || 0) - Number(a.id || 0);
+              });
 
-              <form className="vb-review-form" onSubmit={handleSubmitReview}>
-                <h4>Write a Customer Review</h4>
-                {!user && (
-                  <p className="vb-review-signin-note">
-                    Please <button type="button" onClick={() => setActivePage('login')}>Sign in</button> to post a verified review.
-                  </p>
-                )}
+            const toggleHelpful = (revId) => {
+              setHelpfulIds((prev) => ({ ...prev, [revId]: !prev[revId] }));
+            };
 
-                <label>
-                  Rating
-                  <select value={reviewRating} onChange={(e) => setReviewRating(Number(e.target.value))}>
-                    <option value={5}>5 Stars — Excellent</option>
-                    <option value={4}>4 Stars — Very Good</option>
-                    <option value={3}>3 Stars — Good</option>
-                    <option value={2}>2 Stars — Fair</option>
-                    <option value={1}>1 Star — Poor</option>
-                  </select>
-                </label>
+            return (
+              <>
+                {/* Top Summary + Rating Breakdown */}
+                <div className="vb-fb-header-row">
+                  <div className="vb-fb-score-card">
+                    <span className="vb-fb-kicker">
+                      <Sparkles size={13} /> VERIFIED FEEDBACK
+                    </span>
+                    <h2 className="vb-fb-title">Customer Reviews</h2>
+                    <div className="vb-fb-score-display">
+                      <strong className="vb-fb-big-num">{avgScore.toFixed(1)}</strong>
+                      <div className="vb-fb-score-meta">
+                        <div className="vb-fb-score-stars">
+                          {[...Array(5)].map((_, i) => (
+                            <Star
+                              key={i}
+                              size={17}
+                              fill={i < Math.round(avgScore) ? '#fbbf24' : 'transparent'}
+                              color={i < Math.round(avgScore) ? '#fbbf24' : '#64748b'}
+                            />
+                          ))}
+                        </div>
+                        <span>{totalRatings.toLocaleString('en-IN')} global ratings</span>
+                      </div>
+                    </div>
+                  </div>
 
-                <label>
-                  Review Headline
-                  <input
-                    type="text"
-                    value={reviewTitle}
-                    onChange={(e) => setReviewTitle(e.target.value)}
-                    placeholder="What's most important to know?"
-                  />
-                </label>
+                  <div className="vb-fb-histogram">
+                    {[5, 4, 3, 2, 1].map((starNum) => {
+                      const pct =
+                        reviews.length > 0
+                          ? Math.round((starCounts[starNum] / totalSample) * 100)
+                          : starNum === 5
+                          ? Math.round(avgScore >= 4.4 ? 68 : 48)
+                          : starNum === 4
+                          ? 24
+                          : starNum === 3
+                          ? 12
+                          : starNum === 2
+                          ? 4
+                          : 2;
+                      const isSel = String(starFilter) === String(starNum);
+                      return (
+                        <button
+                          key={starNum}
+                          type="button"
+                          className={`vb-fb-hist-row ${isSel ? 'active' : ''}`}
+                          onClick={() => setStarFilter(isSel ? 'all' : String(starNum))}
+                          title={`Filter ${starNum}-star reviews`}
+                        >
+                          <span className="vb-fb-hist-label">{starNum} ★</span>
+                          <span className="vb-fb-hist-track">
+                            <span className="vb-fb-hist-fill" style={{ width: `${pct}%` }} />
+                          </span>
+                          <span className="vb-fb-hist-pct">{pct}%</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-                <label>
-                  Written Review *
-                  <textarea
-                    rows={3}
-                    required
-                    value={reviewComment}
-                    onChange={(e) => setReviewComment(e.target.value)}
-                    placeholder="Share what you liked or disliked about this product..."
-                  />
-                </label>
+                {/* Main Split: Write Review Form (Left) + Reviews Feed (Right) */}
+                <div className="vb-fb-grid">
+                  <form className="vb-fb-form-card" onSubmit={handleSubmitReview}>
+                    <div className="vb-fb-form-head">
+                      <MessageSquarePlus size={18} color="#6366f1" />
+                      <div>
+                        <h4>Write a Customer Review</h4>
+                        <span>Share honest feedback with future shoppers</span>
+                      </div>
+                    </div>
 
-                {reviewStatus && (
-                  <p className={`vb-review-msg ${reviewStatus.type}`}>{reviewStatus.text}</p>
-                )}
+                    {!user && (
+                      <div className="vb-fb-signin-banner">
+                        <span>Sign in to publish a verified review</span>
+                        <button type="button" onClick={() => setActivePage('login')}>
+                          Sign In →
+                        </button>
+                      </div>
+                    )}
 
-                <button
-                  type="submit"
-                  disabled={submittingReview}
-                  className="vb-btn-cart"
-                  style={{ width: 'fit-content', padding: '9px 20px' }}
-                >
-                  {submittingReview ? 'Submitting...' : user ? 'Submit Review' : 'Sign In to Review'}
-                </button>
-              </form>
-            </div>
-
-            <div className="vb-review-list">
-              <h3>Top Verified Reviews</h3>
-              {reviews.length === 0 ? (
-                <p className="vb-section-subtitle">
-                  No written reviews yet for this item. Be the first to review it!
-                </p>
-              ) : (
-                reviews.map((rev) => (
-                  <article className="vb-review-card" key={rev.id}>
-                    <div className="vb-review-author">
-                      <strong>{rev.authorName}</strong>
-                      {rev.isVerified && (
-                        <span className="vb-verified-pill">
-                          <CheckCircle2 size={12} /> Verified Purchase
+                    <div className="vb-fb-field">
+                      <span className="vb-fb-label">Your Overall Rating</span>
+                      <div className="vb-fb-star-picker" role="radiogroup" aria-label="Select star rating">
+                        {[1, 2, 3, 4, 5].map((num) => {
+                          const filled = num <= (hoverRating || reviewRating);
+                          return (
+                            <button
+                              key={num}
+                              type="button"
+                              className={`vb-fb-star-btn ${filled ? 'is-filled' : ''}`}
+                              onMouseEnter={() => setHoverRating(num)}
+                              onMouseLeave={() => setHoverRating(0)}
+                              onClick={() => setReviewRating(num)}
+                              aria-label={`${num} Star${num > 1 ? 's' : ''}`}
+                            >
+                              <Star
+                                size={22}
+                                fill={filled ? '#fbbf24' : 'transparent'}
+                                color={filled ? '#fbbf24' : '#64748b'}
+                              />
+                            </button>
+                          );
+                        })}
+                        <span className="vb-fb-rating-mood">
+                          {RATING_LABELS[hoverRating || reviewRating]}
                         </span>
-                      )}
+                      </div>
                     </div>
-                    <div className="vb-review-stars">
-                      {[...Array(5)].map((_, i) => (
-                        <Star
-                          key={i}
-                          size={13}
-                          fill={i < rev.rating ? '#ffa41c' : '#e2e8f0'}
-                          color={i < rev.rating ? '#ffa41c' : '#cbd5e1'}
-                        />
-                      ))}
-                      {rev.title && <strong>{rev.title}</strong>}
+
+                    <label className="vb-fb-field">
+                      <span className="vb-fb-label">Review Headline</span>
+                      <input
+                        type="text"
+                        maxLength={120}
+                        value={reviewTitle}
+                        onChange={(e) => setReviewTitle(e.target.value)}
+                        placeholder="Summarize your experience in one line"
+                        className="vb-fb-input"
+                      />
+                    </label>
+
+                    <label className="vb-fb-field">
+                      <span className="vb-fb-label">
+                        Written Review *
+                        <small>{reviewComment.length}/500</small>
+                      </span>
+                      <textarea
+                        rows={4}
+                        maxLength={500}
+                        required
+                        value={reviewComment}
+                        onChange={(e) => setReviewComment(e.target.value)}
+                        placeholder="What stood out? Quality, fit, battery, packaging, or delivery..."
+                        className="vb-fb-textarea"
+                      />
+                    </label>
+
+                    {reviewStatus && (
+                      <p className={`vb-review-msg ${reviewStatus.type}`}>{reviewStatus.text}</p>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={submittingReview}
+                      className="vb-fb-submit-btn"
+                    >
+                      {submittingReview ? 'Submitting Feedback...' : user ? 'Submit Verified Review' : 'Sign In to Review'}
+                    </button>
+                  </form>
+
+                  <div className="vb-fb-feed">
+                    <div className="vb-fb-feed-bar">
+                      <h3>Top Verified Reviews ({visibleReviews.length})</h3>
+                      <div className="vb-fb-feed-controls">
+                        <div className="vb-fb-filter-pills">
+                          {[
+                            { id: 'all', label: 'All' },
+                            { id: '5', label: '5 ★' },
+                            { id: '4', label: '4 ★' },
+                            { id: 'low', label: '1–3 ★' }
+                          ].map((p) => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              className={`vb-fb-filter-pill ${starFilter === p.id ? 'active' : ''}`}
+                              onClick={() => setStarFilter(p.id)}
+                            >
+                              {p.label}
+                            </button>
+                          ))}
+                        </div>
+                        <select
+                          aria-label="Sort reviews"
+                          value={reviewSort}
+                          onChange={(e) => setReviewSort(e.target.value)}
+                          className="vb-fb-sort-select"
+                        >
+                          <option value="recent">Most Recent</option>
+                          <option value="highest">Highest Rated</option>
+                          <option value="lowest">Lowest Rated</option>
+                        </select>
+                      </div>
                     </div>
-                    <p>{rev.comment}</p>
-                  </article>
-                ))
-              )}
-            </div>
-          </div>
+
+                    {visibleReviews.length === 0 ? (
+                      <div className="vb-fb-empty">
+                        <Star size={28} color="#64748b" />
+                        <h4>No reviews match this filter</h4>
+                        <p>
+                          {reviews.length === 0
+                            ? 'Be the first customer to share feedback on this product.'
+                            : 'Switch back to All reviews to read every verified customer opinion.'}
+                        </p>
+                        {starFilter !== 'all' && (
+                          <button type="button" onClick={() => setStarFilter('all')} className="vb-fb-reset-btn">
+                            Show All Reviews
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="vb-fb-cards-list">
+                        {visibleReviews.map((rev) => {
+                          const author = String(rev.authorName || 'Customer').trim();
+                          const initials = author
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .map((w) => w[0]?.toUpperCase() || '')
+                            .join('') || 'VB';
+                          const isHelpful = Boolean(helpfulIds[rev.id]);
+                          return (
+                            <article className="vb-fb-card" key={rev.id}>
+                              <div className="vb-fb-card-top">
+                                <div className="vb-fb-author-wrap">
+                                  <span className="vb-fb-avatar">{initials}</span>
+                                  <div>
+                                    <div className="vb-fb-author-name">{author}</div>
+                                    <div className="vb-fb-card-stars">
+                                      {[...Array(5)].map((_, i) => (
+                                        <Star
+                                          key={i}
+                                          size={13}
+                                          fill={i < rev.rating ? '#fbbf24' : 'transparent'}
+                                          color={i < rev.rating ? '#fbbf24' : '#64748b'}
+                                        />
+                                      ))}
+                                      <span>{rev.rating}.0</span>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {rev.isVerified && (
+                                  <span className="vb-fb-verified-badge">
+                                    <CheckCircle2 size={12} /> Verified Purchase
+                                  </span>
+                                )}
+                              </div>
+
+                              {rev.title && <h4 className="vb-fb-card-headline">{rev.title}</h4>}
+                              <p className="vb-fb-card-body">{rev.comment}</p>
+
+                              <div className="vb-fb-card-foot">
+                                <button
+                                  type="button"
+                                  className={`vb-fb-helpful-btn ${isHelpful ? 'active' : ''}`}
+                                  onClick={() => toggleHelpful(rev.id)}
+                                >
+                                  <ThumbsUp size={13} />
+                                  <span>{isHelpful ? 'Helpful (1)' : 'Helpful'}</span>
+                                </button>
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </>
+            );
+          })()}
         </section>
 
         {/* Related Products */}
