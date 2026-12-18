@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useShop } from '../context/ShopContext';
 import { ALL_CATEGORIES_META } from '../utils/categoryMap';
-import { Search, X, ChevronDown, Tag, ArrowUpRight } from 'lucide-react';
+import { Search, X, ChevronDown, Tag, ArrowUpRight, Mic } from 'lucide-react';
 
 const HighlightText = ({ text = '', query = '' }) => {
   const cleanQ = query.trim();
@@ -36,7 +36,37 @@ export const SearchBar = ({ variant = 'desktop' }) => {
   const [suggestions, setSuggestions] = useState({ products: [], categories: [], brands: [] });
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [isListening, setIsListening] = useState(false);
   const containerRef = useRef(null);
+
+  const handleVoiceSearch = () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setDropdownOpen(true);
+      return;
+    }
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'en-IN';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      setIsListening(true);
+      rec.onresult = (event) => {
+        const transcript = String(event.results?.[0]?.[0]?.transcript || '').trim();
+        setIsListening(false);
+        if (transcript) {
+          setSearchQuery(transcript);
+          setDropdownOpen(false);
+          openSearchPage(transcript, selectedCategory);
+        }
+      };
+      rec.onerror = () => setIsListening(false);
+      rec.onend = () => setIsListening(false);
+      rec.start();
+    } catch {
+      setIsListening(false);
+    }
+  };
 
   // Close suggestions when clicking outside
   useEffect(() => {
@@ -131,33 +161,18 @@ export const SearchBar = ({ variant = 'desktop' }) => {
       className={`vb-search-container ${variant === 'mobile' ? 'vb-search-mobile-container' : 'vb-search-desktop-container'}`}
     >
       <form
-        className={`vb-search-form ${variant === 'mobile' ? 'vb-search-mobile' : ''}`}
+        className={`vb-search-form vb-cliq-search-form ${variant === 'mobile' ? 'vb-search-mobile' : ''}`}
         onSubmit={handleSubmit}
         role="search"
       >
-        {variant === 'desktop' && (
-          <div className="vb-search-select-wrap">
-            <select
-              aria-label="Search category"
-              className="vb-search-select"
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
-            >
-              <option value="all">All</option>
-              {ALL_CATEGORIES_META.map((cat) => (
-                <option key={cat.slug} value={cat.slug}>
-                  {cat.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={13} className="vb-search-select-caret" />
-          </div>
-        )}
+        <button type="submit" className="vb-search-submit vb-cliq-search-btn" aria-label="Search">
+          <Search size={variant === 'mobile' ? 17 : 18} strokeWidth={2.2} />
+        </button>
 
         <input
           type="text"
-          className="vb-search-input"
-          placeholder="Search for products, brands and more"
+          className="vb-search-input vb-cliq-search-input"
+          placeholder={isListening ? 'Listening... speak product or brand name' : 'Search for Categories, Brands & Products'}
           value={searchQuery}
           onFocus={() => {
             if (searchQuery.trim()) setDropdownOpen(true);
@@ -175,7 +190,7 @@ export const SearchBar = ({ variant = 'desktop' }) => {
         {searchQuery && (
           <button
             type="button"
-            className="vb-search-clear-btn"
+            className="vb-search-clear-btn vb-cliq-clear-btn"
             onClick={() => {
               setSearchQuery('');
               setSuggestions({ products: [], categories: [], brands: [] });
@@ -188,8 +203,14 @@ export const SearchBar = ({ variant = 'desktop' }) => {
           </button>
         )}
 
-        <button type="submit" className="vb-search-submit" aria-label="Search">
-          <Search size={variant === 'mobile' ? 18 : 19} strokeWidth={2.4} />
+        <button
+          type="button"
+          className={`vb-cliq-mic-btn ${isListening ? 'is-listening' : ''}`}
+          onClick={handleVoiceSearch}
+          aria-label="Voice search"
+          title="Search by Voice"
+        >
+          <Mic size={17} />
         </button>
       </form>
 

@@ -5,6 +5,7 @@ import { SearchBar } from './SearchBar';
 import { LocationPickerModal } from './LocationPickerModal';
 import {
   MapPin,
+  ShoppingBag,
   ShoppingCart,
   Menu,
   X,
@@ -19,139 +20,38 @@ import {
   Flame,
   HelpCircle,
   Store,
-  Sparkles,
-  Grid,
-  Globe,
   Bell,
+  Globe,
+  Sparkles,
   ArrowRight
 } from 'lucide-react';
 
-const FK_CATEGORIES = [
-  {
-    id: 'all-categories',
-    label: 'All Categories',
-    slug: 'all',
-    image: '/assets/images/logo/vibe-3d-logo.jpg',
-    fallbackIcon: Grid,
-    isAllDrawer: true,
-    subLinks: [
-      { label: 'All Products (Catalog)', type: 'category', slug: 'all' },
-      { label: "Men's Fashion", type: 'category', slug: 'mens-fashion' },
-      { label: "Women's Fashion", type: 'category', slug: 'womens-fashion' },
-      { label: 'Toys & Games', type: 'category', slug: 'toys-games' },
-      { label: 'Books & Stationery', type: 'category', slug: 'books-stationery' },
-      { label: 'Sports & Fitness', type: 'category', slug: 'sports-fitness' }
-    ]
-  },
-  {
-    id: 'fashion',
-    label: 'Fashion',
-    slug: 'fashion',
-    image: '/images/products/fashion/womens-anarkali-kurta.webp',
-    subLinks: [
-      { label: "Men's Clothing", type: 'category', slug: 'mens-fashion' },
-      { label: "Women's Clothing", type: 'category', slug: 'womens-fashion' },
-      { label: 'Winter Jackets', type: 'search', query: 'Jacket' },
-      { label: 'Ethnic Kurtas', type: 'search', query: 'Kurta' },
-      { label: 'Shirts & T-Shirts', type: 'search', query: 'Shirt' }
-    ]
-  },
-  {
-    id: 'electronics',
-    label: 'Electronics',
-    slug: 'electronics',
-    image: '/images/amazon/B0B6F7LX4C.jpg',
-    subLinks: [
-      { label: 'All Electronics', type: 'category', slug: 'electronics' },
-      { label: 'Smartphones & Mobiles', type: 'search', query: 'Phone' },
-      { label: 'Headphones & Audio', type: 'search', query: 'Headphones' },
-      { label: 'Laptops & Work', type: 'search', query: 'Laptop' },
-      { label: 'Smartwatches', type: 'search', query: 'Smartwatch' }
-    ]
-  },
-  {
-    id: 'home-kitchen',
-    label: 'Home & Kitchen',
-    slug: 'home-kitchen',
-    image: '/images/products/home-kitchen/stainless-pressure-cooker.webp',
-    subLinks: [
-      { label: 'All Home & Kitchen', type: 'category', slug: 'home-kitchen' },
-      { label: 'Air Conditioners', type: 'search', query: 'Air Conditioner' },
-      { label: 'Kitchen Cookware', type: 'search', query: 'Cooker' },
-      { label: 'Small Appliances', type: 'search', query: 'Kettle' },
-      { label: 'Mixer & Grinders', type: 'search', query: 'Mixer' }
-    ]
-  },
-  {
-    id: 'beauty',
-    label: 'Beauty',
-    slug: 'beauty-personal-care',
-    image: '/images/products/beauty/vitamin-c-glow-serum.webp',
-    subLinks: [
-      { label: 'Beauty & Personal Care', type: 'category', slug: 'beauty-personal-care' },
-      { label: 'Face Serums & Glow', type: 'search', query: 'Serum' },
-      { label: 'Skincare Essentials', type: 'search', query: 'Cream' },
-      { label: 'Haircare & Styling', type: 'search', query: 'Hair' }
-    ]
-  },
-  {
-    id: 'footwear',
-    label: 'Footwear',
-    slug: 'footwear',
-    image: '/images/products/footwear/all-terrain-running-shoes.webp',
-    subLinks: [
-      { label: 'All Footwear', type: 'category', slug: 'footwear' },
-      { label: 'Running Shoes', type: 'search', query: 'Running Shoes' },
-      { label: 'Sneakers & Casual', type: 'search', query: 'Sneakers' },
-      { label: 'Nike & Puma Picks', type: 'search', query: 'Nike' }
-    ]
-  },
-  {
-    id: 'grocery',
-    label: 'Grocery',
-    slug: 'grocery-gourmet',
-    image: '/images/products/grocery/instant-coffee-glass-jar.webp',
-    subLinks: [
-      { label: 'Grocery & Gourmet', type: 'category', slug: 'grocery-gourmet' },
-      { label: 'Coffee & Beverages', type: 'search', query: 'Coffee' },
-      { label: 'Healthy Pantry', type: 'search', query: 'Organic' }
-    ]
-  },
-  {
-    id: 'kids-wear',
-    label: 'Kids Wear',
-    slug: 'kids-wear',
-    image: '/images/products/fashion/mens-terry-lounge-shorts.webp',
-    subLinks: [
-      { label: 'All Kids Wear', type: 'category', slug: 'kids-wear' },
-      { label: 'Toys & Learning', type: 'category', slug: 'toys-games' },
-      { label: 'Casual Sets & Shorts', type: 'search', query: 'Kids' }
-    ]
-  },
-  {
-    id: 'accessories',
-    label: 'Accessories',
-    slug: 'bags-accessories',
-    image: '/images/products/accessories/classic-bezel-smartwatch.webp',
-    subLinks: [
-      { label: 'Bags & Accessories', type: 'category', slug: 'bags-accessories' },
-      { label: 'Watches & Wearables', type: 'search', query: 'Watch' },
-      { label: 'Sports Gear', type: 'category', slug: 'sports-fitness' }
-    ]
-  },
-  {
-    id: 'todays-deals',
-    label: "Today's Deals",
-    slug: 'deals',
-    image: '/images/products/electronics/jbl-portable-speaker.webp',
-    isDeals: true,
-    badge: 'HOT',
-    subLinks: [
-      { label: 'Flash Deals & Discounts', type: 'deals' },
-      { label: 'Trending Best Sellers', type: 'search', query: 'Sony' },
-      { label: 'Top Budget Picks', type: 'search', query: 'boAt' }
-    ]
-  }
+const PARTNER_BRANDS = [
+  { name: 'Apple', tag: 'iPhones & Mac' },
+  { name: 'Samsung', tag: 'Galaxy & Appliances' },
+  { name: 'Sony', tag: 'Audio & Bravia' },
+  { name: 'Nike', tag: 'Footwear & Active' },
+  { name: 'Adidas', tag: 'Sneakers & Sport' },
+  { name: 'Puma', tag: 'Streetwear & Gear' },
+  { name: 'boAt', tag: 'Airdopes & Watches' },
+  { name: 'JBL', tag: 'Speakers & Sound' },
+  { name: 'HP', tag: 'Laptops & Work' },
+  { name: 'Lenovo', tag: 'Ideapad & Tablets' },
+  { name: 'Prestige', tag: 'Home & Kitchen' },
+  { name: 'Minimalist', tag: 'Beauty & Skincare' }
+];
+
+const QUICK_MOBILE_CATS = [
+  { label: 'All Categories', slug: 'all' },
+  { label: 'Fashion', slug: 'fashion' },
+  { label: 'Electronics', slug: 'electronics' },
+  { label: 'Home & Kitchen', slug: 'home-kitchen' },
+  { label: 'Beauty', slug: 'beauty-personal-care' },
+  { label: 'Footwear', slug: 'footwear' },
+  { label: 'Grocery', slug: 'grocery-gourmet' },
+  { label: 'Kids Wear', slug: 'kids-wear' },
+  { label: 'Accessories', slug: 'bags-accessories' },
+  { label: "Today's Deals", slug: 'deals', isDeals: true }
 ];
 
 export const Header = () => {
@@ -181,32 +81,29 @@ export const Header = () => {
   } = useShop();
 
   const [loginMenuOpen, setLoginMenuOpen] = useState(false);
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
-  const [openMegaId, setOpenMegaId] = useState(null);
+  const [catMenuOpen, setCatMenuOpen] = useState(false);
+  const [brandMenuOpen, setBrandMenuOpen] = useState(false);
+  const [notifMenuOpen, setNotifMenuOpen] = useState(false);
   const [allCategoriesDrawerOpen, setAllCategoriesDrawerOpen] = useState(false);
 
   const loginRef = useRef(null);
-  const moreRef = useRef(null);
-  const catBarRef = useRef(null);
+  const catRef = useRef(null);
+  const brandRef = useRef(null);
+  const notifRef = useRef(null);
 
-  // Close menus cleanly on outside click or Escape
   useEffect(() => {
     const handleOutside = (e) => {
-      if (loginRef.current && !loginRef.current.contains(e.target)) {
-        setLoginMenuOpen(false);
-      }
-      if (moreRef.current && !moreRef.current.contains(e.target)) {
-        setMoreMenuOpen(false);
-      }
-      if (catBarRef.current && !catBarRef.current.contains(e.target)) {
-        setOpenMegaId(null);
-      }
+      if (loginRef.current && !loginRef.current.contains(e.target)) setLoginMenuOpen(false);
+      if (catRef.current && !catRef.current.contains(e.target)) setCatMenuOpen(false);
+      if (brandRef.current && !brandRef.current.contains(e.target)) setBrandMenuOpen(false);
+      if (notifRef.current && !notifRef.current.contains(e.target)) setNotifMenuOpen(false);
     };
     const handleEsc = (e) => {
       if (e.key === 'Escape') {
         setLoginMenuOpen(false);
-        setMoreMenuOpen(false);
-        setOpenMegaId(null);
+        setCatMenuOpen(false);
+        setBrandMenuOpen(false);
+        setNotifMenuOpen(false);
         setAllCategoriesDrawerOpen(false);
       }
     };
@@ -221,467 +118,502 @@ export const Header = () => {
   const userRole = String(user?.role || '').toLowerCase();
   const hasStudioAccess = ['super_admin', 'admin', 'merchant'].includes(userRole);
 
-  const handleCategoryTrigger = (cat) => {
-    setOpenMegaId(null);
-    setAllCategoriesDrawerOpen(false);
-    if (cat.isDeals) {
-      setActivePage('deals');
-    } else if (cat.isAllDrawer) {
-      openCategoryPage('all');
-    } else {
-      openCategoryPage(cat.slug);
-    }
-  };
-
-  const handleMegaSubClick = (sub) => {
-    setOpenMegaId(null);
-    if (sub.type === 'deals') {
-      setActivePage('deals');
-    } else if (sub.type === 'search') {
-      openSearchPage(sub.query, 'all');
-    } else {
-      openCategoryPage(sub.slug || 'all');
-    }
-  };
-
   const goToAuth = (mode = 'login') => {
     setLoginMenuOpen(false);
     if (typeof setAuthMode === 'function') setAuthMode(mode);
     setActivePage('login');
   };
 
-  return (
-    <header className="vb-header-shell vb-fk-header-shell" id="top">
-      {/* 1. Flipkart-Inspired Primary Blue Header */}
-      <div className="vb-fk-main">
-        <div className="vb-fk-inner">
-          {/* LEFT: Hamburger (mobile) + VibeBazzar Logo & VibeBazzar.in Wordmark */}
-          <div className="vb-fk-left">
-            <button
-              type="button"
-              className="vb-fk-mobile-drawer-btn"
-              onClick={() => setAllCategoriesDrawerOpen(true)}
-              aria-label="Open category menu"
-            >
-              <Menu size={21} />
-            </button>
+  const navigateHome = () => {
+    setActivePage('home');
+    setSelectedCategory('all');
+    setSearchQuery('');
+  };
 
+  return (
+    <header className="vb-header-shell vb-cliq-header-shell" id="top">
+      {/* Desktop & Tablet CLiQ-Inspired Dual-Level Luxury Charcoal + Black Header */}
+      <div className="vb-cliq-desktop-wrap">
+        <div className="vb-cliq-outer-grid">
+          {/* LEFT: Full-Height Original VibeBazzar Brand Lockup */}
+          <div className="vb-cliq-brand-col">
             <button
               type="button"
-              className="vb-fk-brand-btn"
-              onClick={() => {
-                setActivePage('home');
-                setSelectedCategory('all');
-                setSearchQuery('');
-              }}
+              className="vb-cliq-brand-btn"
+              onClick={navigateHome}
               aria-label="VibeBazzar Home"
             >
               <img
                 src="/assets/images/logo/vibe-3d-logo.jpg"
                 alt="VibeBazzar"
-                className="vb-fk-brand-logo"
+                className="vb-cliq-logo-img"
               />
-              <span className="vb-fk-brand-text">
-                <span className="vb-fk-wordmark">
-                  VibeBazzar<span className="vb-fk-tld">.in</span>
-                </span>
-                <span className="vb-fk-subbrand">
-                  Explore <span className="vb-fk-plus">Plus</span>
-                  <Sparkles size={10} />
+              <span className="vb-cliq-wordmark-stack">
+                <span className="vb-cliq-brand-top">VIBE</span>
+                <span className="vb-cliq-brand-bottom">
+                  <span className="vb-cliq-accent-b">Bazzar</span>
+                  <span className="vb-cliq-accent-in">.in</span>
                 </span>
               </span>
             </button>
           </div>
 
-          {/* CENTER: Large Crisp White Search Bar */}
-          <div className="vb-fk-search-slot">
-            <SearchBar variant="desktop" />
-          </div>
-
-          {/* RIGHT: Login/Account Dropdown, Become a Seller, More Dropdown, Wishlist, Cart */}
-          <div className="vb-fk-right">
-            {/* Login / My Account Dropdown */}
-            <div
-              ref={loginRef}
-              className="vb-fk-dropdown-wrap vb-fk-login-wrap"
-              onMouseEnter={() => setLoginMenuOpen(true)}
-              onMouseLeave={() => setLoginMenuOpen(false)}
-            >
-              {user ? (
-                <button
-                  type="button"
-                  className="vb-fk-account-pill"
-                  onClick={() => setLoginMenuOpen((v) => !v)}
-                  aria-expanded={loginMenuOpen}
-                >
-                  <img
-                    key={`hdr-${user.profileImage || 'default'}`}
-                    src={user.profileImage || '/assets/images/logo/vibe-3d-logo.jpg'}
-                    alt={user.fullName || user.username || 'Profile'}
-                    className="vb-fk-avatar-thumb"
-                    onError={(e) => {
-                      e.currentTarget.src = '/assets/images/logo/vibe-3d-logo.jpg';
-                    }}
-                  />
-                  <span className="vb-fk-account-name">
-                    {(user.fullName || user.username || 'Account').split(' ')[0]}
-                  </span>
-                  <ChevronDown size={14} className={`vb-fk-caret ${loginMenuOpen ? 'rotated' : ''}`} />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="vb-fk-login-pill"
-                  onClick={() => goToAuth('login')}
-                  aria-expanded={loginMenuOpen}
-                >
-                  <User size={15} />
-                  <span>Login</span>
-                  <ChevronDown size={13} className={`vb-fk-caret ${loginMenuOpen ? 'rotated' : ''}`} />
-                </button>
-              )}
-
-              {loginMenuOpen && (
-                <div className="vb-fk-dropdown vb-fk-account-dropdown" role="menu">
-                  {user ? (
-                    <div className="vb-fk-dropdown-head">
-                      <img
-                        src={user.profileImage || '/assets/images/logo/vibe-3d-logo.jpg'}
-                        alt={user.fullName || 'Account'}
-                        className="vb-fk-dd-avatar"
-                        onError={(e) => {
-                          e.currentTarget.src = '/assets/images/logo/vibe-3d-logo.jpg';
-                        }}
-                      />
-                      <div style={{ minWidth: 0 }}>
-                        <strong>{user.fullName || user.username}</strong>
-                        <span>{user.email || user.phone}</span>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="vb-fk-dropdown-signup-row">
-                      <span>New customer?</span>
-                      <button type="button" onClick={() => goToAuth('register')}>
-                        Sign Up
-                      </button>
-                    </div>
-                  )}
-
+          {/* RIGHT: 2-Row Stack (Row 1 Pure Black Utility Bar + Row 2 Charcoal Main Nav & Search) */}
+          <div className="vb-cliq-right-stack">
+            {/* Row 1: Pure Black Top Utility Strip (#000000) */}
+            <div className="vb-cliq-top-bar">
+              <div className="vb-cliq-top-bar-inner">
+                <div className="vb-cliq-top-left">
                   <button
                     type="button"
-                    onClick={() => {
-                      setLoginMenuOpen(false);
-                      requireAuthForPage('account');
-                    }}
+                    className="vb-cliq-top-link vb-cliq-luxe-link"
+                    onClick={() => setActivePage('deals')}
                   >
-                    <User size={14} /> My Profile
+                    <Sparkles size={12} color="#ff3b7f" />
+                    <span>VibeBazzar Luxe</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setLoginMenuOpen(false);
-                      requireAuthForPage('orders');
-                    }}
+                    className="vb-cliq-top-loc-btn"
+                    onClick={() => setIsLocationModalOpen(true)}
+                    title="Change Google Maps delivery location"
                   >
-                    <Package size={14} /> Orders
+                    <MapPin size={12} />
+                    <span>
+                      {deliveryLocation?.city || 'Jalgaon'} {deliveryLocation?.pincode || '425001'}
+                    </span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLoginMenuOpen(false);
-                      requireAuthForPage('wishlist');
-                    }}
-                  >
-                    <Heart size={14} /> Wishlist ({wishlistCount})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLoginMenuOpen(false);
-                      if (user) openAccountTab('addresses');
-                      else goToAuth('login');
-                    }}
-                  >
-                    <MapPin size={14} /> Saved Addresses
-                  </button>
-                  {user && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLoginMenuOpen(false);
-                        openAccountTab('security');
-                      }}
-                    >
-                      <ShieldCheck size={14} /> Security &amp; Password
-                    </button>
-                  )}
-                  {hasStudioAccess && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLoginMenuOpen(false);
-                        setActivePage('admin');
-                      }}
-                    >
-                      <Store size={14} /> Admin &amp; Merchant Studio
-                    </button>
-                  )}
-                  {user && (
-                    <button
-                      type="button"
-                      className="vb-fk-dd-logout"
-                      onClick={() => {
-                        setLoginMenuOpen(false);
-                        logout();
-                      }}
-                    >
-                      <LogOut size={14} /> Logout
-                    </button>
-                  )}
                 </div>
-              )}
+
+                <div className="vb-cliq-top-right">
+                  <button
+                    type="button"
+                    className="vb-cliq-top-link"
+                    onClick={() => (user ? openAccountTab('overview') : setActivePage('deals'))}
+                  >
+                    VibeRewards
+                  </button>
+                  <button
+                    type="button"
+                    className="vb-cliq-top-link"
+                    onClick={() => setActivePage('admin')}
+                  >
+                    Seller Studio
+                  </button>
+                  <button
+                    type="button"
+                    className="vb-cliq-top-link"
+                    onClick={() => setActivePage('support')}
+                  >
+                    VibeCare
+                  </button>
+                  <button
+                    type="button"
+                    className="vb-cliq-top-link"
+                    onClick={() => requireAuthForPage('orders', 'Please sign in to track your orders.')}
+                  >
+                    Track Orders
+                  </button>
+
+                  {/* Auth / Account Trigger */}
+                  <div
+                    ref={loginRef}
+                    className="vb-cliq-rel"
+                    onMouseEnter={() => setLoginMenuOpen(true)}
+                    onMouseLeave={() => setLoginMenuOpen(false)}
+                  >
+                    {user ? (
+                      <button
+                        type="button"
+                        className="vb-cliq-top-link vb-cliq-top-user-btn"
+                        onClick={() => setLoginMenuOpen((v) => !v)}
+                        aria-expanded={loginMenuOpen}
+                      >
+                        <img
+                          src={user.profileImage || '/assets/images/logo/vibe-3d-logo.jpg'}
+                          alt={user.fullName || 'Account'}
+                          className="vb-cliq-mini-avatar"
+                          onError={(e) => {
+                            e.currentTarget.src = '/assets/images/logo/vibe-3d-logo.jpg';
+                          }}
+                        />
+                        <span>Hi, {(user.fullName || user.username || 'User').split(' ')[0]}</span>
+                        <ChevronDown size={12} />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="vb-cliq-top-link vb-cliq-auth-trigger"
+                        onClick={() => setLoginMenuOpen((v) => !v)}
+                        aria-expanded={loginMenuOpen}
+                      >
+                        Sign in / Sign Up
+                      </button>
+                    )}
+
+                    {loginMenuOpen && (
+                      <div className="vb-cliq-dropdown vb-cliq-account-dd" role="menu">
+                        {user ? (
+                          <div className="vb-cliq-dd-user-head">
+                            <strong>{user.fullName || user.username}</strong>
+                            <span>{user.email || user.phone}</span>
+                          </div>
+                        ) : (
+                          <div className="vb-cliq-dd-auth-cta-row">
+                            <button
+                              type="button"
+                              className="vb-cliq-dd-primary-cta"
+                              onClick={() => goToAuth('login')}
+                            >
+                              Sign In / Login
+                            </button>
+                            <button
+                              type="button"
+                              className="vb-cliq-dd-link-btn"
+                              onClick={() => goToAuth('register')}
+                            >
+                              New customer? Create Account →
+                            </button>
+                          </div>
+                        )}
+                        <button type="button" onClick={() => { setLoginMenuOpen(false); requireAuthForPage('account'); }}>
+                          <User size={14} /> My Account &amp; Profile
+                        </button>
+                        <button type="button" onClick={() => { setLoginMenuOpen(false); requireAuthForPage('orders'); }}>
+                          <Package size={14} /> My Orders
+                        </button>
+                        <button type="button" onClick={() => { setLoginMenuOpen(false); requireAuthForPage('wishlist'); }}>
+                          <Heart size={14} /> Saved Wishlist ({wishlistCount})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLoginMenuOpen(false);
+                            if (user) openAccountTab('addresses');
+                            else goToAuth('login');
+                          }}
+                        >
+                          <MapPin size={14} /> Saved Addresses
+                        </button>
+                        {hasStudioAccess && (
+                          <button type="button" onClick={() => { setLoginMenuOpen(false); setActivePage('admin'); }}>
+                            <Store size={14} /> Admin &amp; Merchant Studio
+                          </button>
+                        )}
+                        {user && (
+                          <button
+                            type="button"
+                            className="vb-cliq-dd-logout"
+                            onClick={() => {
+                              setLoginMenuOpen(false);
+                              logout();
+                            }}
+                          >
+                            <LogOut size={14} /> Logout
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
 
-            {/* Become a Seller (Navigates to Admin & Merchant Studio) */}
-            <button
-              type="button"
-              className="vb-fk-action-link vb-fk-seller-btn"
-              onClick={() => setActivePage('admin')}
-              title="Open VibeBazzar Merchant & Admin Studio"
-            >
-              <Store size={17} />
-              <span>Become a Seller</span>
-            </button>
-
-            {/* More Options Dropdown (Delivery Location, Currency, Theme, Deals, 24x7 Care) */}
-            <div
-              ref={moreRef}
-              className="vb-fk-dropdown-wrap vb-fk-more-wrap"
-              onMouseEnter={() => setMoreMenuOpen(true)}
-              onMouseLeave={() => setMoreMenuOpen(false)}
-            >
-              <button
-                type="button"
-                className="vb-fk-action-link"
-                onClick={() => setMoreMenuOpen((v) => !v)}
-                aria-expanded={moreMenuOpen}
-              >
-                <span>More</span>
-                <ChevronDown size={14} className={`vb-fk-caret ${moreMenuOpen ? 'rotated' : ''}`} />
-              </button>
-
-              {moreMenuOpen && (
-                <div className="vb-fk-dropdown vb-fk-more-dropdown" role="menu">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      setIsLocationModalOpen(true);
-                    }}
+            {/* Row 2: Charcoal Main Nav Bar (#212121) — Categories, Brands, Dark Search Box, Bell, Wishlist, Bag */}
+            <div className="vb-cliq-main-bar">
+              <div className="vb-cliq-main-bar-inner">
+                <div className="vb-cliq-nav-menus">
+                  {/* Categories Mega Dropdown */}
+                  <div
+                    ref={catRef}
+                    className="vb-cliq-rel"
+                    onMouseEnter={() => { setCatMenuOpen(true); setBrandMenuOpen(false); }}
+                    onMouseLeave={() => setCatMenuOpen(false)}
                   >
-                    <MapPin size={15} />
-                    <span>
-                      Deliver to: <b>{deliveryLocation?.city || 'Jalgaon'} {deliveryLocation?.pincode || '425001'}</b>
-                    </span>
-                  </button>
-
-                  <div className="vb-fk-more-currency-row">
-                    <span className="vb-fk-more-label">
-                      <Globe size={15} /> Currency
-                    </span>
-                    <select
-                      aria-label="Currency"
-                      value={currency}
-                      onChange={(e) => setCurrency(e.target.value)}
-                      className="vb-fk-currency-select"
+                    <button
+                      type="button"
+                      className={`vb-cliq-nav-trigger ${catMenuOpen ? 'open' : ''}`}
+                      onClick={() => setCatMenuOpen((v) => !v)}
+                      aria-expanded={catMenuOpen}
                     >
-                      <option value="INR">🇮🇳 INR ₹</option>
-                      <option value="USD">🇺🇸 USD $</option>
-                      <option value="EUR">🇪🇺 EUR €</option>
-                    </select>
+                      <span>Categories</span>
+                      <ChevronDown size={15} className={`vb-cliq-chevron ${catMenuOpen ? 'rotated' : ''}`} />
+                    </button>
+
+                    {catMenuOpen && (
+                      <div className="vb-cliq-megamenu" role="menu">
+                        <div className="vb-cliq-mega-header">
+                          <span>Shop All Departments</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCatMenuOpen(false);
+                              openCategoryPage('all');
+                            }}
+                          >
+                            View Complete Catalog <ArrowRight size={13} />
+                          </button>
+                        </div>
+                        <div className="vb-cliq-mega-grid">
+                          {ALL_CATEGORIES_META.map((cat) => (
+                            <button
+                              key={cat.slug}
+                              type="button"
+                              className={`vb-cliq-mega-card ${selectedCategory === cat.slug && activePage === 'category' ? 'active' : ''}`}
+                              onClick={() => {
+                                setCatMenuOpen(false);
+                                openCategoryPage(cat.slug);
+                              }}
+                            >
+                              <img
+                                src={cat.image}
+                                alt={cat.name}
+                                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                              />
+                              <div>
+                                <strong>{cat.name}</strong>
+                                <span>{cat.subtitle}</span>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                        <div className="vb-cliq-mega-footer">
+                          <button type="button" onClick={() => { setCatMenuOpen(false); setActivePage('deals'); }}>
+                            <Flame size={14} color="#fb7185" /> Today&apos;s Flash Deals &amp; Offers
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Brands Mega Dropdown */}
+                  <div
+                    ref={brandRef}
+                    className="vb-cliq-rel"
+                    onMouseEnter={() => { setBrandMenuOpen(true); setCatMenuOpen(false); }}
+                    onMouseLeave={() => setBrandMenuOpen(false)}
+                  >
+                    <button
+                      type="button"
+                      className={`vb-cliq-nav-trigger ${brandMenuOpen ? 'open' : ''}`}
+                      onClick={() => setBrandMenuOpen((v) => !v)}
+                      aria-expanded={brandMenuOpen}
+                    >
+                      <span>Brands</span>
+                      <ChevronDown size={15} className={`vb-cliq-chevron ${brandMenuOpen ? 'rotated' : ''}`} />
+                    </button>
+
+                    {brandMenuOpen && (
+                      <div className="vb-cliq-megamenu vb-cliq-brands-mega" role="menu">
+                        <div className="vb-cliq-mega-header">
+                          <span>Official Partner Brands</span>
+                          <span>Click any brand to explore</span>
+                        </div>
+                        <div className="vb-cliq-brands-grid">
+                          {PARTNER_BRANDS.map((b) => (
+                            <button
+                              key={b.name}
+                              type="button"
+                              className="vb-cliq-brand-chip"
+                              onClick={() => {
+                                setBrandMenuOpen(false);
+                                openSearchPage(b.name, 'all');
+                              }}
+                            >
+                              <strong>{b.name}</strong>
+                              <span>{b.tag}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Wide Dark Search Input with Magnifying Glass + Voice Search Mic */}
+                <div className="vb-cliq-search-slot">
+                  <SearchBar variant="desktop" />
+                </div>
+
+                {/* Minimalist Right Icons: Bell (Notifications + Currency/Theme), Heart (Wishlist), ShoppingBag (Cart) */}
+                <div className="vb-cliq-icons">
+                  <div
+                    ref={notifRef}
+                    className="vb-cliq-rel"
+                    onMouseEnter={() => setNotifMenuOpen(true)}
+                    onMouseLeave={() => setNotifMenuOpen(false)}
+                  >
+                    <button
+                      type="button"
+                      className="vb-cliq-icon-btn"
+                      onClick={() => setNotifMenuOpen((v) => !v)}
+                      aria-label="Notifications & Preferences"
+                      title="Alerts, Currency & Theme"
+                    >
+                      <Bell size={20} strokeWidth={1.7} />
+                    </button>
+
+                    {notifMenuOpen && (
+                      <div className="vb-cliq-dropdown vb-cliq-notif-dd" role="menu">
+                        <div className="vb-cliq-dd-section-title">Preferences &amp; Alerts</div>
+                        <button type="button" onClick={() => { setNotifMenuOpen(false); setActivePage('deals'); }}>
+                          <Flame size={14} color="#ec4899" /> Today&apos;s Hot Deals Live Now
+                        </button>
+                        <button type="button" onClick={() => { setNotifMenuOpen(false); setIsLocationModalOpen(true); }}>
+                          <MapPin size={14} /> Location: {deliveryLocation?.city || 'Jalgaon'} ({deliveryLocation?.pincode || '425001'})
+                        </button>
+                        <div className="vb-cliq-currency-row">
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                            <Globe size={14} /> Currency
+                          </span>
+                          <select
+                            aria-label="Currency"
+                            value={currency}
+                            onChange={(e) => setCurrency(e.target.value)}
+                            className="vb-cliq-currency-select"
+                          >
+                            <option value="INR">🇮🇳 INR ₹</option>
+                            <option value="USD">🇺🇸 USD $</option>
+                            <option value="EUR">🇪🇺 EUR €</option>
+                          </select>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            toggleTheme();
+                            setNotifMenuOpen(false);
+                          }}
+                        >
+                          {theme === 'dark' ? <Sun size={14} color="#fbbf24" /> : <Moon size={14} />}
+                          <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <button
                     type="button"
-                    onClick={() => {
-                      toggleTheme();
-                      setMoreMenuOpen(false);
-                    }}
+                    className="vb-cliq-icon-btn"
+                    onClick={() => requireAuthForPage('wishlist', 'Please sign in to view your saved wishlist.')}
+                    aria-label="Wishlist"
+                    title="Wishlist"
                   >
-                    {theme === 'dark' ? <Sun size={15} color="#f59e0b" /> : <Moon size={15} />}
-                    <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+                    <Heart size={20} strokeWidth={1.7} />
+                    {wishlistCount > 0 && <span className="vb-cliq-badge">{wishlistCount}</span>}
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      setActivePage('deals');
-                    }}
+                    className="vb-cliq-icon-btn"
+                    onClick={() => setIsCartOpen(true)}
+                    aria-label="Open Shopping Bag"
+                    title="Shopping Bag"
                   >
-                    <Bell size={15} /> Today&apos;s Notifications &amp; Deals
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      setActivePage('support');
-                    }}
-                  >
-                    <HelpCircle size={15} /> 24x7 Customer Care
+                    <ShoppingBag size={20} strokeWidth={1.7} />
+                    {cartCount > 0 && <span className="vb-cliq-badge vb-cliq-bag-badge">{cartCount}</span>}
                   </button>
                 </div>
-              )}
+              </div>
             </div>
-
-            {/* Mobile Account Quick Button (<= 768px) */}
-            <button
-              type="button"
-              className="vb-fk-mob-icon-btn"
-              onClick={() => (user ? requireAuthForPage('account') : goToAuth('login'))}
-              aria-label={user ? 'My Account' : 'Sign In'}
-            >
-              <User size={20} />
-            </button>
-
-            {/* Wishlist Icon */}
-            <button
-              type="button"
-              className="vb-fk-icon-action"
-              onClick={() => requireAuthForPage('wishlist', 'Please sign in to view your saved wishlist.')}
-              title="Wishlist"
-              aria-label="Wishlist"
-            >
-              <span className="vb-fk-badge-anchor">
-                <Heart size={20} />
-                {wishlistCount > 0 && <span className="vb-fk-count-pill">{wishlistCount}</span>}
-              </span>
-              <span className="vb-fk-desktop-label">Wishlist</span>
-            </button>
-
-            {/* Cart Icon with Live Count */}
-            <button
-              type="button"
-              className="vb-fk-icon-action vb-fk-cart-btn"
-              onClick={() => setIsCartOpen(true)}
-              aria-label="Open Shopping Cart"
-            >
-              <span className="vb-fk-badge-anchor">
-                <ShoppingCart size={21} />
-                <span className="vb-fk-count-pill vb-fk-cart-pill">{cartCount}</span>
-              </span>
-              <span className="vb-fk-desktop-label">Cart</span>
-            </button>
           </div>
-        </div>
-
-        {/* MOBILE SEARCH BAR ROW (Full-width white search inside Flipkart blue header) */}
-        <div className="vb-fk-mobile-search-row">
-          <SearchBar variant="mobile" />
-        </div>
-
-        {/* MOBILE COMPACT LOCATION & QUICK UTILITIES BAR */}
-        <div className="vb-fk-mobile-substrip">
-          <button
-            type="button"
-            className="vb-fk-mob-loc-btn"
-            onClick={() => setIsLocationModalOpen(true)}
-          >
-            <MapPin size={13} />
-            <span>
-              Deliver to{' '}
-              <b>
-                {deliveryLocation?.area && deliveryLocation.area !== deliveryLocation?.city
-                  ? `${deliveryLocation.area}, `
-                  : ''}
-                {deliveryLocation?.city || 'Jalgaon'} {deliveryLocation?.pincode || '425001'}
-              </b>
-            </span>
-            <ChevronDown size={13} />
-          </button>
-
-          <button
-            type="button"
-            className="vb-fk-mob-seller-chip"
-            onClick={() => setActivePage('admin')}
-          >
-            <Store size={12} /> Seller Studio
-          </button>
         </div>
       </div>
 
-      {/* 2. Flipkart-Inspired Horizontal Category Strip with Icons & Mega Menus */}
-      <nav className="vb-fk-catbar" ref={catBarRef} aria-label="Marketplace Categories">
-        <div className="vb-fk-catbar-inner">
-          {FK_CATEGORIES.map((cat) => {
-            const isSelected =
-              (cat.isDeals && activePage === 'deals') ||
-              (activePage === 'category' && selectedCategory === cat.slug) ||
-              (cat.isAllDrawer && activePage === 'home' && selectedCategory === 'all');
-            const isMegaOpen = openMegaId === cat.id;
+      {/* Mobile CLiQ Header (<= 768px) */}
+      <div className="vb-cliq-mobile-wrap">
+        <div className="vb-cliq-mob-top">
+          <div className="vb-cliq-mob-left">
+            <button
+              type="button"
+              className="vb-cliq-icon-btn"
+              onClick={() => setAllCategoriesDrawerOpen(true)}
+              aria-label="Open Menu"
+            >
+              <Menu size={21} />
+            </button>
+            <button type="button" className="vb-cliq-mob-brand" onClick={navigateHome}>
+              <img
+                src="/assets/images/logo/vibe-3d-logo.jpg"
+                alt="VibeBazzar"
+                className="vb-cliq-mob-logo"
+              />
+              <span>
+                Vibe<span className="vb-cliq-accent-b">Bazzar</span>
+                <span className="vb-cliq-accent-in">.in</span>
+              </span>
+            </button>
+          </div>
 
+          <div className="vb-cliq-mob-right">
+            <button
+              type="button"
+              className="vb-cliq-icon-btn"
+              onClick={() => (user ? requireAuthForPage('account') : goToAuth('login'))}
+              aria-label={user ? 'My Account' : 'Sign In'}
+            >
+              <User size={20} strokeWidth={1.8} />
+            </button>
+            <button
+              type="button"
+              className="vb-cliq-icon-btn"
+              onClick={() => requireAuthForPage('wishlist', 'Please sign in to view your saved wishlist.')}
+              aria-label="Wishlist"
+            >
+              <Heart size={20} strokeWidth={1.8} />
+              {wishlistCount > 0 && <span className="vb-cliq-badge">{wishlistCount}</span>}
+            </button>
+            <button
+              type="button"
+              className="vb-cliq-icon-btn"
+              onClick={() => setIsCartOpen(true)}
+              aria-label="Open Shopping Bag"
+            >
+              <ShoppingBag size={20} strokeWidth={1.8} />
+              {cartCount > 0 && <span className="vb-cliq-badge vb-cliq-bag-badge">{cartCount}</span>}
+            </button>
+          </div>
+        </div>
+
+        <div className="vb-cliq-mob-search-row">
+          <SearchBar variant="mobile" />
+        </div>
+
+        <div className="vb-cliq-mob-util-strip">
+          <button type="button" onClick={() => setIsLocationModalOpen(true)}>
+            <MapPin size={12} />
+            <span>
+              {deliveryLocation?.city || 'Jalgaon'} {deliveryLocation?.pincode || '425001'} ▾
+            </span>
+          </button>
+          <div className="vb-cliq-mob-util-links">
+            <button type="button" onClick={() => setActivePage('admin')}>Seller</button>
+            <button type="button" onClick={() => setActivePage('support')}>VibeCare</button>
+            <button type="button" onClick={() => requireAuthForPage('orders')}>Orders</button>
+          </div>
+        </div>
+
+        <div className="vb-cliq-mob-cats">
+          {QUICK_MOBILE_CATS.map((c) => {
+            const act = c.isDeals ? activePage === 'deals' : activePage === 'category' && selectedCategory === c.slug;
             return (
-              <div
-                key={cat.id}
-                className="vb-fk-cat-item-wrap"
-                onMouseEnter={() => setOpenMegaId(cat.id)}
-                onMouseLeave={() => setOpenMegaId((cur) => (cur === cat.id ? null : cur))}
+              <button
+                key={c.slug}
+                type="button"
+                className={act ? 'active' : ''}
+                onClick={() => (c.isDeals ? setActivePage('deals') : openCategoryPage(c.slug))}
               >
-                <button
-                  type="button"
-                  className={`vb-fk-cat-item ${isSelected ? 'active' : ''}`}
-                  onClick={() => handleCategoryTrigger(cat)}
-                >
-                  <span className="vb-fk-cat-thumb-box">
-                    <img
-                      src={cat.image}
-                      alt={cat.label}
-                      className="vb-fk-cat-thumb"
-                      loading="lazy"
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                      }}
-                    />
-                    {cat.badge && <span className="vb-fk-cat-badge">{cat.badge}</span>}
-                  </span>
-                  <span className="vb-fk-cat-label">
-                    {cat.label}
-                    <ChevronDown size={12} className="vb-fk-cat-caret" />
-                  </span>
-                </button>
-
-                {/* Desktop Hover Mega Menu */}
-                {isMegaOpen && Array.isArray(cat.subLinks) && cat.subLinks.length > 0 && (
-                  <div className="vb-fk-megamenu" role="menu">
-                    <div className="vb-fk-mega-title">
-                      {cat.isDeals ? <Flame size={14} color="#f59e0b" /> : null}
-                      <span>Explore {cat.label}</span>
-                    </div>
-                    {cat.subLinks.map((sub) => (
-                      <button
-                        key={sub.label}
-                        type="button"
-                        className="vb-fk-mega-link"
-                        onClick={() => handleMegaSubClick(sub)}
-                      >
-                        <span>{sub.label}</span>
-                        <ArrowRight size={13} />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+                {c.label}
+              </button>
             );
           })}
         </div>
-      </nav>
+      </div>
 
-      {/* Mobile / All Categories Slide-Over Drawer */}
+      {/* Mobile / Full Slide-Over Navigation Drawer */}
       {allCategoriesDrawerOpen && (
         <div className="vb-drawer-backdrop" onClick={() => setAllCategoriesDrawerOpen(false)}>
           <aside className="vb-categories-drawer" onClick={(e) => e.stopPropagation()}>
-            <div className="vb-drawer-top vb-fk-drawer-top">
+            <div className="vb-drawer-top vb-cliq-drawer-top">
               <div className="vb-drawer-user">
                 <User size={18} />
                 <span>Hello, {user ? (user.fullName || user.username) : 'Sign in'}</span>
@@ -690,21 +622,15 @@ export const Header = () => {
                 type="button"
                 className="vb-drawer-close"
                 onClick={() => setAllCategoriesDrawerOpen(false)}
-                aria-label="Close categories menu"
+                aria-label="Close menu"
               >
                 <X size={20} />
               </button>
             </div>
 
             <div className="vb-drawer-body">
-              <h4>Shop By Category (12 Departments)</h4>
-              <button
-                type="button"
-                onClick={() => {
-                  setAllCategoriesDrawerOpen(false);
-                  openCategoryPage('all');
-                }}
-              >
+              <h4>Departments (12 Categories)</h4>
+              <button type="button" onClick={() => { setAllCategoriesDrawerOpen(false); openCategoryPage('all'); }}>
                 All Products (Storefront)
               </button>
               {ALL_CATEGORIES_META.map((cat) => (
@@ -721,30 +647,30 @@ export const Header = () => {
               ))}
 
               <hr />
-              <h4>Account &amp; Utilities</h4>
+              <h4>VibeBazzar Services</h4>
               <button type="button" onClick={() => { setActivePage('deals'); setAllCategoriesDrawerOpen(false); }}>
-                Today&apos;s Deals
+                VibeBazzar Luxe &amp; Today&apos;s Deals
               </button>
               <button type="button" onClick={() => { setAllCategoriesDrawerOpen(false); requireAuthForPage('account'); }}>
                 My Profile &amp; Account
               </button>
               <button type="button" onClick={() => { setAllCategoriesDrawerOpen(false); requireAuthForPage('orders'); }}>
-                My Orders &amp; Tracking
+                Track Orders
               </button>
               <button type="button" onClick={() => { setAllCategoriesDrawerOpen(false); requireAuthForPage('wishlist'); }}>
-                My Wishlist ({wishlistCount})
+                Saved Wishlist ({wishlistCount})
               </button>
               <button type="button" onClick={() => { setAllCategoriesDrawerOpen(false); setIsLocationModalOpen(true); }}>
                 Delivery Location ({deliveryLocation?.pincode || '425001'})
               </button>
-              <button type="button" onClick={() => { toggleTheme(); }}>
+              <button type="button" onClick={() => toggleTheme()}>
                 Theme: {theme === 'dark' ? 'Dark Mode' : 'Light Mode'}
               </button>
               <button type="button" onClick={() => { setActivePage('support'); setAllCategoriesDrawerOpen(false); }}>
-                24x7 Customer Service
+                VibeCare (24x7 Support)
               </button>
               <button type="button" onClick={() => { setActivePage('admin'); setAllCategoriesDrawerOpen(false); }}>
-                Become a Seller / Studio
+                Seller &amp; Admin Studio
               </button>
             </div>
           </aside>
