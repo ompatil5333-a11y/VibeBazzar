@@ -63,8 +63,87 @@ const createInitialMemoryState = () => ({
 
 let mem = createInitialMemoryState();
 
+const STATE_BUCKET = 'reloved-state';
+const STATE_OBJECT_KEY = 'marketplace-db.json';
+let stateBucketEnsured = false;
+let lastHydratedAt = 0;
+let hydrateInFlight = null;
+
 export const resetRelovedMemoryStoreForTests = () => {
   mem = createInitialMemoryState();
+  lastHydratedAt = 0;
+};
+
+const ensureStateBucket = async (supabase) => {
+  if (stateBucketEnsured) return true;
+  try {
+    const { data: buckets } = await supabase.storage.listBuckets();
+    const exists = Array.isArray(buckets) && buckets.some((b) => b.name === STATE_BUCKET);
+    if (!exists) {
+      await supabase.storage.createBucket(STATE_BUCKET, { public: false });
+    }
+    stateBucketEnsured = true;
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const ensureRelovedStateLoaded = async (force = false) => {
+  if (isTestRuntime()) return;
+  const supabase = getSupabaseClient();
+  if (!supabase) return;
+  if (!force && Date.now() - lastHydratedAt < 1500) return;
+  if (hydrateInFlight) return hydrateInFlight;
+
+  hydrateInFlight = (async () => {
+    try {
+      const ok = await ensureStateBucket(supabase);
+      if (!ok) return;
+      const { data, error } = await supabase.storage.from(STATE_BUCKET).download(STATE_OBJECT_KEY);
+      if (error || !data) {
+        lastHydratedAt = Date.now();
+        return;
+      }
+      const rawText = await data.text();
+      const parsed = JSON.parse(rawText);
+      if (parsed && typeof parsed === 'object') {
+        const base = createInitialMemoryState();
+        mem = {
+          ...base,
+          ...parsed,
+          categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : base.categories,
+          sellers: Array.isArray(parsed.sellers) && parsed.sellers.length ? parsed.sellers : base.sellers,
+          listings: Array.isArray(parsed.listings) && parsed.listings.length ? parsed.listings : base.listings
+        };
+      }
+      lastHydratedAt = Date.now();
+    } catch {
+      lastHydratedAt = Date.now();
+    } finally {
+      hydrateInFlight = null;
+    }
+  })();
+
+  return hydrateInFlight;
+};
+
+export const flushRelovedState = async () => {
+  if (isTestRuntime()) return;
+  const supabase = getSupabaseClient();
+  if (!supabase) return;
+  try {
+    const ok = await ensureStateBucket(supabase);
+    if (!ok) return;
+    const payload = Buffer.from(JSON.stringify(mem), 'utf8');
+    await supabase.storage.from(STATE_BUCKET).upload(STATE_OBJECT_KEY, payload, {
+      contentType: 'application/json',
+      upsert: true
+    });
+    lastHydratedAt = Date.now();
+  } catch {
+    // Keep non-fatal fallback if remote storage temporarily fails
+  }
 };
 
 const ensureKnownUser = (reqUser) => {
@@ -276,8 +355,21 @@ export const deleteCategory = (adminUser, slug) => {
 // ---------------------------------------------------------------------------
 // Sellers (1 per user, explicit verification workflow)
 // ---------------------------------------------------------------------------
-export const getSellerByUserId = (userId) =>
-  mem.sellers.find((s) => Number(s.userId) === Number(userId)) || null;
+export const getSellerByUserId = (userIdOrUser) => {
+  if (!userIdOrUser) return null;
+  const uid = typeof userIdOrUser === 'object' ? userIdOrUser.id : userIdOrUser;
+  const email =
+    typeof userIdOrUser === 'object' && userIdOrUser.email
+      ? String(userIdOrUser.email).trim().toLowerCase()
+      : '';
+  return (
+    mem.sellers.find(
+      (s) =>
+        (uid !== undefined && uid !== null && String(s.userId) === String(uid)) ||
+        (email && s.userEmail && String(s.userEmail).toLowerCase() === email)
+    ) || null
+  );
+};
 
 export const getSellerById = (sellerId) =>
   mem.sellers.find((s) => s.id === sellerId || String(s.userId) === String(sellerId)) || null;
@@ -297,11 +389,13 @@ export const registerOrUpdateSeller = (reqUser, payload) => {
     return { ok: false, status: 400, message: 'City is required to become a seller.' };
   }
 
-  const existing = getSellerByUserId(reqUser.id);
+  const existing = getSellerByUserId(reqUser);
   if (existing) {
     if (existing.verificationStatus === 'suspended') {
       return { ok: false, status: 403, message: 'Your seller account is suspended. Contact ReLoved Support.' };
     }
+    existing.userId = reqUser.id;
+    if (reqUser.email) existing.userEmail = String(reqUser.email).trim().toLowerCase();
     existing.sellerName = sellerName;
     existing.city = city;
     existing.state = state || existing.state;
@@ -320,6 +414,7 @@ export const registerOrUpdateSeller = (reqUser, payload) => {
   const newSeller = {
     id: genId('seller'),
     userId: reqUser.id,
+    userEmail: reqUser.email ? String(reqUser.email).trim().toLowerCase() : '',
     sellerName,
     profileImage: payload.profileImage || '/assets/images/logo/vibe-3d-logo.jpg',
     mobileNumber,
@@ -373,7 +468,7 @@ const containsProhibitedContent = (text) => {
 
 export const createListing = (reqUser, payload) => {
   ensureKnownUser(reqUser);
-  const seller = getSellerByUserId(reqUser.id);
+  const seller = getSellerByUserId(reqUser);
   if (!seller) {
     return {
       ok: false,
@@ -1503,11 +1598,13 @@ export const createReport = (reqUser, payload) => {
 // Seller Analytics & Buyer ReLoved Hub Summary
 // ---------------------------------------------------------------------------
 export const getSellerAnalytics = (reqUser) => {
-  const seller = getSellerByUserId(reqUser.id);
+  const seller = getSellerByUserId(reqUser);
   if (!seller) {
     return { ok: true, hasSellerProfile: false, seller: null };
   }
-  const myListings = mem.listings.filter((l) => Number(l.sellerUserId) === Number(reqUser.id));
+  const myListings = mem.listings.filter(
+    (l) => l.sellerId === seller.id || String(l.sellerUserId) === String(reqUser.id)
+  );
   const myConvs = mem.conversations.filter((c) => Number(c.sellerUserId) === Number(reqUser.id));
   const myOffers = mem.offers.filter((o) => Number(o.sellerUserId) === Number(reqUser.id));
   const myTx = mem.transactions.filter((t) => Number(t.sellerUserId) === Number(reqUser.id));

@@ -1,23 +1,37 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, ImagePlus, ShieldCheck, Star, Trash2, UploadCloud } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  ImagePlus,
+  ShieldCheck,
+  Star,
+  Trash2,
+  UploadCloud
+} from 'lucide-react';
 import { useShop } from '../../context/ShopContext';
 import {
   compressImageFileToDataUrl,
   relovedRequest,
+  showRelovedToast,
   updateRelovedSeoTags
 } from '../../utils/relovedApi';
 
 const CONDITIONS = ['Like New', 'Excellent', 'Good', 'Fair', 'For Parts / Repair'];
 
 export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChange }) => {
-  const { user, token, navigateReloved, setToast } = useShop();
+  const { user, token, navigateReloved, setActivePage, setToast } = useShop();
   const params = new URLSearchParams(searchString || '');
   const editListingId = params.get('edit') || '';
+
+  const sellerFileRef = useRef(null);
+  const listingFileRef = useRef(null);
+  const errorBannerRef = useRef(null);
 
   const [seller, setSeller] = useState(null);
   const [loadingSeller, setLoadingSeller] = useState(true);
 
-  // Become Seller Form
   const [sellerForm, setSellerForm] = useState({
     sellerName: user?.fullName || user?.username || '',
     profileImage: user?.profileImage || '/assets/images/logo/vibe-3d-logo.jpg',
@@ -29,7 +43,6 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
     requestVerification: true
   });
 
-  // Dynamic Listing Form
   const [form, setForm] = useState({
     title: '',
     categorySlug: 'mobiles',
@@ -55,27 +68,37 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
   const [uploadingImg, setUploadingImg] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submittedNote, setSubmittedNote] = useState('');
+  const [formError, setFormError] = useState('');
 
   useEffect(() => {
     updateRelovedSeoTags(editListingId ? 'Edit Listing' : 'Sell Pre-Loved Product');
   }, [editListingId]);
 
-  useEffect(() => {
-    if (!token && !user) return;
+  const fetchSellerProfile = async () => {
+    if (!token && !user) {
+      setLoadingSeller(false);
+      return;
+    }
     setLoadingSeller(true);
-    relovedRequest('/sellers/me', { token })
-      .then((res) => {
-        setSeller(res.data || null);
-        if (res.data) {
-          setForm((prev) => ({
-            ...prev,
-            city: prev.city || res.data.city,
-            state: prev.state || res.data.state
-          }));
-        }
-      })
-      .catch(() => setSeller(null))
-      .finally(() => setLoadingSeller(false));
+    try {
+      const res = await relovedRequest('/sellers/me', { token });
+      setSeller(res.data || null);
+      if (res.data) {
+        setForm((prev) => ({
+          ...prev,
+          city: prev.city || res.data.city,
+          state: prev.state || res.data.state
+        }));
+      }
+    } catch {
+      setSeller(null);
+    } finally {
+      setLoadingSeller(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchSellerProfile();
   }, [token, user?.id]);
 
   useEffect(() => {
@@ -112,8 +135,24 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
 
   const activeCategory = categories.find((c) => c.slug === form.categorySlug) || categories[0] || null;
 
+  const reportError = (msg) => {
+    setFormError(msg);
+    showRelovedToast(setToast, { type: 'error', title: 'Could not complete action', message: msg });
+    setTimeout(() => {
+      errorBannerRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    }, 40);
+  };
+
   const handleRegisterSeller = async (e) => {
     e.preventDefault();
+    setFormError('');
+    if (!sellerForm.sellerName.trim() || sellerForm.sellerName.trim().length < 2) {
+      return reportError('Please enter your Seller Display Name (at least 2 characters).');
+    }
+    if (!sellerForm.city.trim()) {
+      return reportError('Please enter your City.');
+    }
+
     setSubmitting(true);
     try {
       const res = await relovedRequest('/sellers/register', {
@@ -123,9 +162,13 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
       });
       setSeller(res.seller || res.data);
       setForm((f) => ({ ...f, city: sellerForm.city, state: sellerForm.state }));
-      setToast?.({ type: 'success', message: 'Seller profile created! You can now post your first product.' });
+      showRelovedToast(setToast, {
+        type: 'success',
+        title: 'Seller Profile Active',
+        message: 'Seller profile created! You can now post your first product.'
+      });
     } catch (err) {
-      setToast?.({ type: 'error', message: err.message });
+      reportError(err.message);
     } finally {
       setSubmitting(false);
     }
@@ -135,6 +178,7 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadingImg(true);
+    setFormError('');
     try {
       const dataUrl = await compressImageFileToDataUrl(file, 640, 0.85);
       const res = await relovedRequest('/listings/upload-image', {
@@ -142,47 +186,69 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
         token,
         body: { imageData: dataUrl, scope: 'seller' }
       });
-      setSellerForm((prev) => ({ ...prev, profileImage: res.url }));
-      setToast?.({ type: 'success', message: 'Seller photo uploaded!' });
+      setSellerForm((prev) => ({ ...prev, profileImage: res.url || dataUrl }));
+      showRelovedToast(setToast, {
+        type: 'success',
+        title: 'Photo Uploaded',
+        message: 'Seller profile photo updated!'
+      });
     } catch (err) {
-      setToast?.({ type: 'error', message: err.message });
+      reportError(err.message);
     } finally {
       setUploadingImg(false);
+      e.target.value = '';
     }
   };
 
   const handleListingImagesSelected = async (e) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
+    setFormError('');
     if (images.length + files.length > 10) {
-      setToast?.({ type: 'error', message: 'Maximum 10 images allowed per listing.' });
-      return;
+      e.target.value = '';
+      return reportError('Maximum 10 images allowed per listing.');
     }
+
     setUploadingImg(true);
+    const uploaded = [];
+    const failedNames = [];
     try {
-      const uploaded = [];
       for (const file of files) {
-        const dataUrl = await compressImageFileToDataUrl(file, 1280, 0.84);
-        const res = await relovedRequest('/listings/upload-image', {
-          method: 'POST',
-          token,
-          body: { imageData: dataUrl, scope: 'listings' }
+        try {
+          const dataUrl = await compressImageFileToDataUrl(file, 1280, 0.84);
+          const res = await relovedRequest('/listings/upload-image', {
+            method: 'POST',
+            token,
+            body: { imageData: dataUrl, scope: 'listings' }
+          });
+          uploaded.push({
+            id: `up-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            imageUrl: res.url,
+            previewUrl: dataUrl,
+            storagePath: res.storagePath || '',
+            isCover: false
+          });
+        } catch (fileErr) {
+          failedNames.push(`${file.name} (${fileErr.message})`);
+        }
+      }
+
+      if (uploaded.length > 0) {
+        setImages((prev) => {
+          const merged = [...prev, ...uploaded].slice(0, 10);
+          if (merged.length && !merged.some((i) => i.isCover)) merged[0].isCover = true;
+          return merged;
         });
-        uploaded.push({
-          id: `up-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          imageUrl: res.url,
-          storagePath: res.storagePath || '',
-          isCover: false
+        showRelovedToast(setToast, {
+          type: 'success',
+          title: 'Photos Ready',
+          message: `${uploaded.length} photo(s) compressed and uploaded.`
         });
       }
-      setImages((prev) => {
-        const merged = [...prev, ...uploaded].slice(0, 10);
-        if (merged.length && !merged.some((i) => i.isCover)) merged[0].isCover = true;
-        return merged;
-      });
-      setToast?.({ type: 'success', message: `${uploaded.length} image(s) compressed and uploaded.` });
-    } catch (err) {
-      setToast?.({ type: 'error', message: err.message });
+
+      if (failedNames.length > 0) {
+        reportError(`Some photos failed to upload: ${failedNames.join('; ')}`);
+      }
     } finally {
       setUploadingImg(false);
       e.target.value = '';
@@ -212,16 +278,52 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
     });
   };
 
+  const validateBeforeSubmit = (saveAsDraft) => {
+    if (!form.title.trim() || form.title.trim().length < 4) {
+      return 'Product Title is required (minimum 4 characters).';
+    }
+    const priceNum = Number(form.sellingPrice);
+    if (!form.sellingPrice || !Number.isFinite(priceNum) || priceNum <= 0) {
+      return 'Please enter a valid Selling Price greater than ₹0.';
+    }
+    if (!saveAsDraft) {
+      if (!form.description.trim() || form.description.trim().length < 5) {
+        return 'Please add a Product Description (at least 5 characters).';
+      }
+      if (!form.city.trim()) {
+        return 'City is required so nearby buyers can find your listing.';
+      }
+      if (activeCategory?.spec_fields?.length) {
+        for (const spec of activeCategory.spec_fields) {
+          if (spec.required && !String(form.specs[spec.key] || '').trim()) {
+            return `Please fill required ${activeCategory.name} specification: ${spec.label}.`;
+          }
+        }
+      }
+    }
+    return '';
+  };
+
   const submitListing = async (saveAsDraft = false) => {
-    setSubmitting(true);
+    setFormError('');
     setSubmittedNote('');
+
+    const validationMsg = validateBeforeSubmit(saveAsDraft);
+    if (validationMsg) {
+      return reportError(validationMsg);
+    }
+
+    setSubmitting(true);
     try {
+      // Strip heavy client-only data-URL previewUrl before JSON submission so payload stays < 5 KB
+      const sanitizedImages = images.map(({ previewUrl, ...rest }) => rest);
+
       const payload = {
         ...form,
         sellingPrice: Number(form.sellingPrice),
         originalPrice: form.originalPrice ? Number(form.originalPrice) : null,
         purchaseYear: form.purchaseYear ? Number(form.purchaseYear) : null,
-        images,
+        images: sanitizedImages,
         saveAsDraft,
         submitForApproval: !saveAsDraft
       };
@@ -241,17 +343,26 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
       }
 
       onDataChange?.();
-      setSubmittedNote(
-        saveAsDraft
-          ? 'Saved as Draft inside your Seller Dashboard.'
-          : 'Submitted! Your listing is now Pending Approval and will go live once reviewed by a ReLoved Moderator.'
-      );
-      setToast?.({
+      const note = saveAsDraft
+        ? 'Saved as Draft inside your Seller Dashboard.'
+        : 'Submitted! Your listing is now Pending Approval and will go live once reviewed by a ReLoved Moderator.';
+      setSubmittedNote(note);
+      showRelovedToast(setToast, {
         type: 'success',
-        message: saveAsDraft ? 'Draft saved!' : 'Listing submitted for Admin approval!'
+        title: saveAsDraft ? 'Draft Saved' : 'Listing Submitted',
+        message: saveAsDraft ? 'Draft saved cleanly.' : 'Listing submitted for Admin approval!'
       });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      setToast?.({ type: 'error', message: err.message });
+      if (err.status === 401) {
+        reportError('Your session expired. Please sign in again to submit your listing.');
+        setActivePage('login');
+        return;
+      }
+      if (err.status === 403 && String(err.message || '').toLowerCase().includes('become a seller')) {
+        setSeller(null);
+      }
+      reportError(err.message || 'Could not submit listing. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -271,27 +382,46 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
   if (!seller) {
     return (
       <div className="rl-container" style={{ maxWidth: 780 }}>
-        <div className="rl-panel" style={{ marginTop: 24 }}>
+        <div className="rl-panel" style={{ marginTop: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
             <ShieldCheck size={24} color="#7655D9" />
-            <h1 style={{ margin: 0, fontSize: 24, color: '#151C2C' }}>Become a ReLoved Seller</h1>
+            <h1 style={{ margin: 0, fontSize: 22, color: '#151C2C' }}>Become a ReLoved Seller</h1>
           </div>
-          <p style={{ color: '#858585', marginTop: 0 }}>
+          <p style={{ color: '#858585', marginTop: 0, fontSize: 13.5 }}>
             Link a dedicated Seller Profile to your existing VibeBazzar account. Verification badges are granted after moderator review.
           </p>
 
-          <form onSubmit={handleRegisterSeller} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          {formError && (
+            <div ref={errorBannerRef} role="alert" className="rl-alert rl-alert--error">
+              <AlertCircle size={17} />
+              <span>{formError}</span>
+            </div>
+          )}
+
+          <form noValidate onSubmit={handleRegisterSeller} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
               <img
                 src={sellerForm.profileImage}
                 alt="Seller"
                 style={{ width: 64, height: 64, borderRadius: '50%', objectFit: 'cover', border: '2px solid #7655D9' }}
               />
               <div>
-                <label className="rl-btn-secondary" style={{ cursor: 'pointer', display: 'inline-flex', padding: '7px 14px', fontSize: 13 }}>
+                <button
+                  type="button"
+                  className="rl-btn-secondary"
+                  style={{ padding: '8px 14px', fontSize: 13 }}
+                  disabled={uploadingImg}
+                  onClick={() => sellerFileRef.current?.click()}
+                >
                   <ImagePlus size={15} /> {uploadingImg ? 'Uploading...' : 'Upload Seller Photo'}
-                  <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={handleSellerAvatarPick} />
-                </label>
+                </button>
+                <input
+                  ref={sellerFileRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  style={{ display: 'none' }}
+                  onChange={handleSellerAvatarPick}
+                />
               </div>
             </div>
 
@@ -300,7 +430,6 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
                 <label>Seller Display Name *</label>
                 <input
                   type="text"
-                  required
                   value={sellerForm.sellerName}
                   onChange={(e) => setSellerForm((s) => ({ ...s, sellerName: e.target.value }))}
                 />
@@ -309,7 +438,6 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
                 <label>Mobile Number *</label>
                 <input
                   type="tel"
-                  required
                   placeholder="+91 98XXXXXXXX"
                   value={sellerForm.mobileNumber}
                   onChange={(e) => setSellerForm((s) => ({ ...s, mobileNumber: e.target.value }))}
@@ -319,7 +447,6 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
                 <label>City *</label>
                 <input
                   type="text"
-                  required
                   value={sellerForm.city}
                   onChange={(e) => setSellerForm((s) => ({ ...s, city: e.target.value }))}
                 />
@@ -328,7 +455,6 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
                 <label>State *</label>
                 <input
                   type="text"
-                  required
                   value={sellerForm.state}
                   onChange={(e) => setSellerForm((s) => ({ ...s, state: e.target.value }))}
                 />
@@ -376,27 +502,31 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
   return (
     <div className="rl-container" style={{ maxWidth: 940 }}>
       <div className="rl-panel" style={{ marginTop: 20 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+        <div className="rl-sell-header">
           <div>
-            <h1 style={{ margin: 0, fontSize: 23, color: '#151C2C' }}>
+            <h1 style={{ margin: 0, fontSize: 22, color: '#151C2C' }}>
               {editListingId ? 'Edit ReLoved Listing' : 'Post a Pre-Loved Product'}
             </h1>
             <span style={{ fontSize: 12.5, color: '#858585' }}>
               Selling as <strong>{seller.sellerName}</strong> ({seller.verificationStatus.replace('_', ' ')})
             </span>
           </div>
-          <button type="button" className="rl-btn-secondary" onClick={() => navigateReloved('/reloved/seller/dashboard')}>
+          <button
+            type="button"
+            className="rl-btn-secondary"
+            onClick={() => navigateReloved('/reloved/seller/dashboard')}
+          >
             Go to Seller Dashboard
           </button>
         </div>
 
         {submittedNote && (
-          <div style={{ padding: 14, borderRadius: 12, background: '#ECFDF5', border: '1px solid #A7F3D0', color: '#065F46', marginBottom: 16 }}>
+          <div className="rl-alert rl-alert--success">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
               <CheckCircle2 size={18} />
               <span>{submittedNote}</span>
             </div>
-            <div style={{ marginTop: 10, display: 'flex', gap: 10 }}>
+            <div style={{ marginTop: 10, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               <button type="button" className="rl-btn-primary" onClick={() => navigateReloved('/reloved/seller/listings')}>
                 Track Approval Status
               </button>
@@ -408,11 +538,12 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
         )}
 
         <form
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
             submitListing(false);
           }}
-          style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
         >
           {/* Category + Subcategory */}
           <div className="rl-form-grid">
@@ -442,12 +573,10 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
           </div>
 
           <div className="rl-form-grid">
-            <div className="rl-field" style={{ gridColumn: '1 / -1' }}>
+            <div className="rl-field rl-field-full">
               <label>Product Title *</label>
               <input
                 type="text"
-                required
-                minLength={4}
                 placeholder="e.g., Apple iPhone 15 Pro 256GB Natural Titanium with Original Box"
                 value={form.title}
                 onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
@@ -476,7 +605,7 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
 
           {/* Dynamic Category-Specific Spec Fields */}
           {activeCategory?.spec_fields?.length > 0 && (
-            <div style={{ background: '#F5F3FC', border: '1px solid #E2DFF0', borderRadius: 14, padding: 14 }}>
+            <div className="rl-spec-box">
               <h3 style={{ margin: '0 0 10px', fontSize: 15, color: '#151C2C' }}>
                 {activeCategory.name} Specifications
               </h3>
@@ -486,7 +615,6 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
                     <label>{spec.label}{spec.required ? ' *' : ''}</label>
                     {spec.type === 'select' ? (
                       <select
-                        required={spec.required}
                         value={form.specs[spec.key] || ''}
                         onChange={(e) => setForm((f) => ({ ...f, specs: { ...f.specs, [spec.key]: e.target.value } }))}
                       >
@@ -498,7 +626,6 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
                     ) : (
                       <input
                         type={spec.type === 'number' ? 'number' : 'text'}
-                        required={spec.required}
                         placeholder={spec.placeholder || ''}
                         value={form.specs[spec.key] || ''}
                         onChange={(e) => setForm((f) => ({ ...f, specs: { ...f.specs, [spec.key]: e.target.value } }))}
@@ -535,8 +662,8 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
               <label>Selling Price (₹) *</label>
               <input
                 type="number"
-                required
                 min={1}
+                placeholder="e.g., 45000"
                 value={form.sellingPrice}
                 onChange={(e) => setForm((f) => ({ ...f, sellingPrice: e.target.value }))}
               />
@@ -546,14 +673,15 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
               <input
                 type="number"
                 min={0}
+                placeholder="e.g., 79900"
                 value={form.originalPrice}
                 onChange={(e) => setForm((f) => ({ ...f, originalPrice: e.target.value }))}
               />
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 13.5 }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div className="rl-checkbox-row">
+            <label>
               <input
                 type="checkbox"
                 checked={form.isNegotiable}
@@ -561,7 +689,7 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
               />
               Negotiable Price (Allow Offers)
             </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <label>
               <input
                 type="checkbox"
                 checked={form.pickupAvailable}
@@ -569,7 +697,7 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
               />
               Pickup Available
             </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <label>
               <input
                 type="checkbox"
                 checked={form.deliveryAvailable}
@@ -583,7 +711,6 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
             <label>Detailed Description &amp; Accessories Included *</label>
             <textarea
               rows={4}
-              required
               placeholder="Describe scratches/battery health/accessories, reason for selling, and inspection details."
               value={form.description}
               onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
@@ -596,7 +723,6 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
               <label>City *</label>
               <input
                 type="text"
-                required
                 value={form.city}
                 onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
               />
@@ -630,55 +756,79 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
           </div>
 
           {/* Up to 10 Image Uploader */}
-          <div style={{ border: '1.5px dashed #7655D9', borderRadius: 14, padding: 16, background: '#FAF9FE' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+          <div className="rl-upload-dropzone">
+            <div className="rl-upload-head">
               <div>
                 <strong style={{ color: '#151C2C' }}>Upload Product Photos ({images.length}/10)</strong>
-                <div style={{ fontSize: 12, color: '#858585' }}>
+                <div style={{ fontSize: 12, color: '#858585', marginTop: 2 }}>
                   JPG, PNG, or WEBP • Auto-compressed before upload to Supabase <code>reloved-images</code>
                 </div>
               </div>
-              <label className="rl-btn-primary" style={{ cursor: 'pointer', padding: '8px 14px', fontSize: 13 }}>
+              <button
+                type="button"
+                className="rl-btn-primary rl-upload-trigger-btn"
+                disabled={uploadingImg}
+                onClick={() => listingFileRef.current?.click()}
+              >
                 <UploadCloud size={16} />
-                <span>{uploadingImg ? 'Uploading...' : 'Select Photos'}</span>
-                <input
-                  type="file"
-                  multiple
-                  accept="image/jpeg,image/png,image/webp"
-                  hidden
-                  onChange={handleListingImagesSelected}
-                />
-              </label>
+                <span>{uploadingImg ? 'Uploading Photos...' : 'Select Photos'}</span>
+              </button>
+              <input
+                ref={listingFileRef}
+                type="file"
+                multiple
+                accept="image/jpeg,image/png,image/webp"
+                style={{ display: 'none' }}
+                onChange={handleListingImagesSelected}
+              />
             </div>
 
             {images.length > 0 && (
               <div className="rl-upload-grid">
                 {images.map((img, i) => (
                   <div key={img.id || i} className="rl-upload-tile">
-                    <img src={img.imageUrl} alt={`Upload ${i + 1}`} />
-                    <div style={{ padding: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <div className="rl-upload-thumb-wrap">
+                      <img
+                        src={img.previewUrl || img.imageUrl || '/assets/images/logo/vibe-3d-logo.jpg'}
+                        alt={`Upload ${i + 1}`}
+                        loading="eager"
+                        onError={(ev) => {
+                          if (img.previewUrl && ev.currentTarget.src !== img.previewUrl) {
+                            ev.currentTarget.src = img.previewUrl;
+                          } else {
+                            ev.currentTarget.src = '/assets/images/logo/vibe-3d-logo.jpg';
+                          }
+                        }}
+                      />
+                    </div>
+                    <div style={{ padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
                       <button
                         type="button"
                         className="rl-cat-pill"
                         style={{
-                          fontSize: 10.5,
-                          padding: '3px 6px',
+                          fontSize: 11,
+                          padding: '4px 8px',
                           background: img.isCover ? '#7655D9' : '#EAE7F5',
-                          color: img.isCover ? '#fff' : '#151C2C'
+                          color: img.isCover ? '#fff' : '#151C2C',
+                          width: '100%',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 4
                         }}
                         onClick={() => setCoverImage(i)}
                       >
-                        <Star size={10} /> {img.isCover ? 'Cover' : 'Set Cover'}
+                        <Star size={11} /> {img.isCover ? 'Cover' : 'Set Cover'}
                       </button>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 4 }}>
                         <button type="button" className="rl-search-clear" onClick={() => moveImage(i, -1)} aria-label="Move Left">
-                          <ArrowLeft size={13} />
+                          <ArrowLeft size={14} />
                         </button>
                         <button type="button" className="rl-search-clear" onClick={() => moveImage(i, 1)} aria-label="Move Right">
-                          <ArrowRight size={13} />
+                          <ArrowRight size={14} />
                         </button>
                         <button type="button" className="rl-search-clear" style={{ color: '#DC2626' }} onClick={() => removeImage(i)} aria-label="Remove">
-                          <Trash2 size={13} />
+                          <Trash2 size={14} />
                         </button>
                       </div>
                     </div>
@@ -688,9 +838,22 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
             )}
           </div>
 
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+          {formError && (
+            <div ref={errorBannerRef} role="alert" className="rl-alert rl-alert--error">
+              <AlertCircle size={17} />
+              <span>{formError}</span>
+            </div>
+          )}
+
+          <div className="rl-sell-submit-bar">
             <button type="submit" className="rl-btn-primary" disabled={submitting || uploadingImg}>
-              {submitting ? 'Submitting...' : editListingId ? 'Save Changes & Submit' : 'Submit Listing for Approval'}
+              {uploadingImg
+                ? 'Wait for Photo Upload...'
+                : submitting
+                ? 'Submitting Listing...'
+                : editListingId
+                ? 'Save Changes & Submit'
+                : 'Submit Listing for Approval'}
             </button>
             <button
               type="button"

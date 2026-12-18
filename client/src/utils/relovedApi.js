@@ -58,6 +58,24 @@ export async function relovedRequest(path, { method = 'GET', token = null, body 
   return data;
 }
 
+export const showRelovedToast = (setToast, { type = 'info', title = '', message = '' }) => {
+  if (!setToast) return;
+  setToast({
+    visible: true,
+    type,
+    title:
+      title ||
+      (type === 'error'
+        ? 'Action Required'
+        : type === 'success'
+        ? 'Done'
+        : 'VibeBazzar ReLoved'),
+    message,
+    image: '/assets/images/logo/vibe-3d-logo.jpg',
+    time: 'Just now'
+  });
+};
+
 const ALLOWED_CLIENT_IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
 const MAX_CLIENT_BYTES = 5 * 1024 * 1024;
 
@@ -76,31 +94,48 @@ export const compressImageFileToDataUrl = (file, maxSide = 1280, quality = 0.84)
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Could not read selected image file.'));
     reader.onload = () => {
+      const rawDataUrl = String(reader.result || '');
       const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image file.'));
-      img.onload = () => {
-        let { width, height } = img;
-        if (width > maxSide || height > maxSide) {
-          const ratio = Math.min(maxSide / width, maxSide / height);
-          width = Math.max(1, Math.round(width * ratio));
-          height = Math.max(1, Math.round(height * ratio));
+      img.onerror = () => reject(new Error('Invalid or corrupted image file.'));
+      img.onload = async () => {
+        try {
+          if (typeof img.decode === 'function') {
+            await img.decode().catch(() => {});
+          }
+          let { width, height } = img;
+          if (!width || !height) {
+            return resolve(rawDataUrl);
+          }
+          if (width > maxSide || height > maxSide) {
+            const ratio = Math.min(maxSide / width, maxSide / height);
+            width = Math.max(1, Math.round(width * ratio));
+            height = Math.max(1, Math.round(height * ratio));
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            return resolve(rawDataUrl);
+          }
+          // Fill neutral white backdrop so transparent PNG/WEBP never turn black or wash out
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+
+          let outUrl = canvas.toDataURL('image/jpeg', quality);
+          if (!outUrl || !outUrl.startsWith('data:image/') || outUrl.length < 64) {
+            outUrl = canvas.toDataURL('image/png');
+          }
+          if (!outUrl || !outUrl.startsWith('data:image/') || outUrl.length < 64) {
+            outUrl = rawDataUrl;
+          }
+          resolve(outUrl);
+        } catch {
+          resolve(rawDataUrl);
         }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          return resolve(String(reader.result));
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        const targetMime = mime === 'image/png' ? 'image/png' : 'image/webp';
-        let outUrl = canvas.toDataURL(targetMime, quality);
-        if (!outUrl.startsWith('data:image/')) {
-          outUrl = canvas.toDataURL('image/jpeg', quality);
-        }
-        resolve(outUrl);
       };
-      img.src = String(reader.result);
+      img.src = rawDataUrl;
     };
     reader.readAsDataURL(file);
   });

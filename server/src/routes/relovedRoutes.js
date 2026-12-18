@@ -47,8 +47,17 @@ import {
   getAdminLogs
 } from '../controllers/relovedController.js';
 import { verifyToken, optionalAuth, requireAdmin } from '../middlewares/authMiddleware.js';
+import { ensureRelovedStateLoaded } from '../services/relovedService.js';
 
 const router = express.Router();
+
+// Hydrate ReLoved durable storage state across serverless invocations before handling routes
+router.use(async (req, res, next) => {
+  try {
+    await ensureRelovedStateLoaded(req.method !== 'GET');
+  } catch {}
+  next();
+});
 
 // Public Marketplace Discovery (strictly filters active & non-suspended listings)
 router.get('/categories', getCategories);

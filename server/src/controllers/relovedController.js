@@ -2,12 +2,15 @@ import * as relovedService from '../services/relovedService.js';
 import { uploadRelovedImageToStorage } from '../services/relovedStorageService.js';
 import { RELOVED_CITIES, RELOVED_CONDITIONS } from '../data/relovedCategories.js';
 
-const sendResult = (res, result, successKey = null, statusOnOk = 200) => {
+const sendResult = async (res, result, successKey = null, statusOnOk = 200) => {
   if (!result.ok) {
     return res.status(result.status || 400).json({
       success: false,
       message: result.message || 'Operation failed'
     });
+  }
+  if (res.req && res.req.method !== 'GET') {
+    await relovedService.flushRelovedState();
   }
   const body = { success: true, ...result };
   delete body.ok;
@@ -80,7 +83,7 @@ export const getPublicSellerProfile = (req, res) => {
 
 // Authenticated Seller Onboarding & Studio
 export const getMySellerProfile = (req, res) => {
-  const seller = relovedService.getSellerByUserId(req.user.id);
+  const seller = relovedService.getSellerByUserId(req.user);
   return res.json({
     success: true,
     data: seller ? relovedService.serializeSeller(seller, req.user) : null
