@@ -50,8 +50,7 @@ export const ShopProvider = ({ children }) => {
     if (
       clean === '/reloved/sell' ||
       clean === '/reloved/messages' ||
-      clean === '/reloved/wishlist' ||
-      clean === '/reloved/admin'
+      clean === '/reloved/wishlist'
     ) {
       return true;
     }

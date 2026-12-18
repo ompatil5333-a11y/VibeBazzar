@@ -247,8 +247,21 @@ export const ReLovedSellerStudio = ({ subRoute = 'dashboard', onDataChange }) =>
                     <span className="rl-neg-pill">{l.status.replace('_', ' ').toUpperCase()}</span>
                     <span style={{ fontSize: 12, color: '#858585' }}>{l.viewsCount} views • {formatRelativeTime(l.createdAt)}</span>
                   </div>
-                  <h3 style={{ margin: '5px 0', fontSize: 16 }}>{l.title}</h3>
+                  <h3 style={{ margin: '5px 0', fontSize: 16, color: '#151C2C' }}>{l.title}</h3>
                   <strong style={{ color: '#151C2C' }}>{formatINR(l.sellingPrice)}</strong>
+                  {l.status === 'pending_approval' && (
+                    <div style={{ fontSize: 12, color: '#5B3CC4', marginTop: 4 }}>
+                      Awaiting moderator approval in <strong>ReLoved Admin</strong> (<code>/reloved/admin</code>).{' '}
+                      <button
+                        type="button"
+                        className="rl-view-all-btn"
+                        style={{ fontSize: 12 }}
+                        onClick={() => navigateReloved('/reloved/admin')}
+                      >
+                        Open Moderation Panel →
+                      </button>
+                    </div>
+                  )}
                   {l.moderationNote && (
                     <div style={{ fontSize: 12, color: '#991B1B', marginTop: 4 }}>
                       Moderator Note: {l.moderationNote}

@@ -1,11 +1,45 @@
 import React, { useEffect, useState } from 'react';
-import { Ban, CheckCircle2, Database, EyeOff, Flag, ShieldCheck, Sparkles, Users, XCircle } from 'lucide-react';
+import {
+  Ban,
+  CheckCircle2,
+  Database,
+  Eye,
+  EyeOff,
+  Flag,
+  Lock,
+  ShieldCheck,
+  Sparkles,
+  Users,
+  XCircle
+} from 'lucide-react';
 import { useShop } from '../../context/ShopContext';
-import { formatINR, formatRelativeTime, relovedRequest, updateRelovedSeoTags } from '../../utils/relovedApi';
+import {
+  formatINR,
+  formatRelativeTime,
+  relovedRequest,
+  showRelovedToast,
+  updateRelovedSeoTags
+} from '../../utils/relovedApi';
+
+const readStudioAuth = () => {
+  try {
+    const t = localStorage.getItem('vibe_admin_token') || sessionStorage.getItem('vibe_admin_token');
+    const rawU = localStorage.getItem('vibe_admin_user') || sessionStorage.getItem('vibe_admin_user');
+    const u = rawU ? JSON.parse(rawU) : null;
+    if (t && u && ['admin', 'super_admin'].includes(String(u.role || '').toLowerCase())) {
+      return { token: t, user: u };
+    }
+  } catch {}
+  return { token: null, user: null };
+};
 
 export const ReLovedAdminPanel = ({ onDataChange }) => {
   const { user, token, navigateReloved, setToast } = useShop();
-  const [tab, setTab] = useState('overview');
+  const [studioAuth, setStudioAuth] = useState(() => readStudioAuth());
+  const userIsAdmin = user && ['admin', 'super_admin'].includes(String(user.role || '').toLowerCase());
+  const effectiveToken = studioAuth.token || (userIsAdmin ? token : null);
+
+  const [tab, setTab] = useState('listings');
   const [overview, setOverview] = useState(null);
   const [listings, setListings] = useState([]);
   const [listingStatusFilter, setListingStatusFilter] = useState('pending_approval');
@@ -19,27 +53,39 @@ export const ReLovedAdminPanel = ({ onDataChange }) => {
   const [noteById, setNoteById] = useState({});
   const [newCatName, setNewCatName] = useState('');
   const [accessDenied, setAccessDenied] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(effectiveToken));
+
+  // Admin Login Form inside /reloved/admin
+  const [loginId, setLoginId] = useState('');
+  const [loginPass, setLoginPass] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginError, setLoginError] = useState('');
 
   useEffect(() => {
     updateRelovedSeoTags('ReLoved Marketplace Admin');
   }, []);
 
-  const loadAll = async () => {
-    if (!token && !user) return;
+  const loadAll = async (overrideToken = null) => {
+    const authTok = overrideToken || effectiveToken;
+    if (!authTok) {
+      setLoading(false);
+      setAccessDenied('Sign in with your Super Admin or Admin account to review and approve ReLoved listings.');
+      return;
+    }
     setLoading(true);
     setAccessDenied('');
     try {
       const [ov, ls, sl, ct, rp, rv, dp, us, lg] = await Promise.all([
-        relovedRequest('/admin/overview', { token }),
-        relovedRequest(`/admin/listings?status=${encodeURIComponent(listingStatusFilter)}`, { token }),
-        relovedRequest('/admin/sellers', { token }),
-        relovedRequest('/admin/categories', { token }),
-        relovedRequest('/admin/reports', { token }),
-        relovedRequest('/admin/reviews', { token }),
-        relovedRequest('/admin/disputes', { token }),
-        relovedRequest('/admin/users', { token }),
-        relovedRequest('/admin/logs', { token })
+        relovedRequest('/admin/overview', { token: authTok }),
+        relovedRequest(`/admin/listings?status=${encodeURIComponent(listingStatusFilter)}`, { token: authTok }),
+        relovedRequest('/admin/sellers', { token: authTok }),
+        relovedRequest('/admin/categories', { token: authTok }),
+        relovedRequest('/admin/reports', { token: authTok }),
+        relovedRequest('/admin/reviews', { token: authTok }),
+        relovedRequest('/admin/disputes', { token: authTok }),
+        relovedRequest('/admin/users', { token: authTok }),
+        relovedRequest('/admin/logs', { token: authTok })
       ]);
       setOverview(ov.data || null);
       setListings(ls.data || []);
@@ -52,7 +98,7 @@ export const ReLovedAdminPanel = ({ onDataChange }) => {
       setLogs(lg.data || []);
     } catch (err) {
       if (err.status === 401 || err.status === 403) {
-        setAccessDenied('Admin privileges required. Ordinary customer and seller accounts cannot access /reloved/admin.');
+        setAccessDenied('Admin privileges required. Ordinary customer and seller accounts cannot moderate ReLoved listings.');
       } else {
         setAccessDenied(err.message || 'Could not load ReLoved Admin.');
       }
@@ -63,20 +109,65 @@ export const ReLovedAdminPanel = ({ onDataChange }) => {
 
   useEffect(() => {
     loadAll();
-  }, [token, user?.id, listingStatusFilter]);
+  }, [effectiveToken, listingStatusFilter]);
+
+  const handleAdminSignIn = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    setLoginLoading(true);
+    try {
+      const res = await fetch('/api/auth/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ loginId: loginId.trim(), password: loginPass })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.token) {
+        setLoginError(data.message || 'Invalid Admin credentials.');
+        setLoginLoading(false);
+        return;
+      }
+      if (!['admin', 'super_admin'].includes(String(data.user?.role || '').toLowerCase())) {
+        setLoginError('Only Super Admin or Admin accounts can moderate ReLoved.');
+        setLoginLoading(false);
+        return;
+      }
+      try {
+        localStorage.setItem('vibe_admin_token', data.token);
+        localStorage.setItem('vibe_admin_user', JSON.stringify(data.user));
+      } catch {}
+      setStudioAuth({ token: data.token, user: data.user });
+      setLoginPass('');
+      showRelovedToast(setToast, {
+        type: 'success',
+        title: 'Admin Signed In',
+        message: 'Welcome to VibeBazzar ReLoved Moderation!'
+      });
+      await loadAll(data.token);
+    } catch {
+      setLoginError('Network error while signing in.');
+    } finally {
+      setLoginLoading(false);
+    }
+  };
 
   const moderateListing = async (id, action) => {
     try {
       await relovedRequest(`/admin/listings/${encodeURIComponent(id)}/moderate`, {
         method: 'PATCH',
-        token,
+        token: effectiveToken,
         body: { action, note: noteById[id] || '' }
       });
-      setToast?.({ type: 'success', message: `Listing action "${action}" completed.` });
+      showRelovedToast(setToast, {
+        type: 'success',
+        title: 'Listing Updated',
+        message: `Listing action "${action}" completed.`
+      });
       onDataChange?.();
       loadAll();
     } catch (err) {
-      setToast?.({ type: 'error', message: err.message });
+      showRelovedToast(setToast, { type: 'error', message: err.message });
     }
   };
 
@@ -84,14 +175,18 @@ export const ReLovedAdminPanel = ({ onDataChange }) => {
     try {
       await relovedRequest(`/admin/sellers/${encodeURIComponent(sellerId)}/status`, {
         method: 'PATCH',
-        token,
+        token: effectiveToken,
         body: { verificationStatus, note: noteById[sellerId] || '' }
       });
-      setToast?.({ type: 'success', message: `Seller marked ${verificationStatus}` });
+      showRelovedToast(setToast, {
+        type: 'success',
+        title: 'Seller Updated',
+        message: `Seller marked ${verificationStatus}`
+      });
       onDataChange?.();
       loadAll();
     } catch (err) {
-      setToast?.({ type: 'error', message: err.message });
+      showRelovedToast(setToast, { type: 'error', message: err.message });
     }
   };
 
@@ -99,13 +194,13 @@ export const ReLovedAdminPanel = ({ onDataChange }) => {
     try {
       await relovedRequest(`/admin/reports/${encodeURIComponent(reportId)}`, {
         method: 'PATCH',
-        token,
+        token: effectiveToken,
         body: { status, resolutionNote: noteById[reportId] || '' }
       });
-      setToast?.({ type: 'success', message: `Report marked ${status}` });
+      showRelovedToast(setToast, { type: 'success', message: `Report marked ${status}` });
       loadAll();
     } catch (err) {
-      setToast?.({ type: 'error', message: err.message });
+      showRelovedToast(setToast, { type: 'error', message: err.message });
     }
   };
 
@@ -113,13 +208,13 @@ export const ReLovedAdminPanel = ({ onDataChange }) => {
     try {
       await relovedRequest(`/admin/reviews/${encodeURIComponent(review.id)}/visibility`, {
         method: 'PATCH',
-        token,
+        token: effectiveToken,
         body: { isHidden: !review.isHidden, reason: 'Moderated by ReLoved Admin' }
       });
-      setToast?.({ type: 'success', message: review.isHidden ? 'Review restored' : 'Review hidden' });
+      showRelovedToast(setToast, { type: 'success', message: review.isHidden ? 'Review restored' : 'Review hidden' });
       loadAll();
     } catch (err) {
-      setToast?.({ type: 'error', message: err.message });
+      showRelovedToast(setToast, { type: 'error', message: err.message });
     }
   };
 
@@ -129,26 +224,80 @@ export const ReLovedAdminPanel = ({ onDataChange }) => {
     try {
       await relovedRequest('/admin/categories', {
         method: 'POST',
-        token,
+        token: effectiveToken,
         body: { name: newCatName.trim(), icon: 'Tag' }
       });
       setNewCatName('');
-      setToast?.({ type: 'success', message: 'Category created!' });
+      showRelovedToast(setToast, { type: 'success', message: 'Category created!' });
       onDataChange?.();
       loadAll();
     } catch (err) {
-      setToast?.({ type: 'error', message: err.message });
+      showRelovedToast(setToast, { type: 'error', message: err.message });
     }
   };
 
   if (accessDenied) {
     return (
-      <div className="rl-container" style={{ maxWidth: 660 }}>
-        <div className="rl-panel" style={{ marginTop: 32, textAlign: 'center', padding: 36, borderColor: '#FECACA' }}>
-          <Ban size={36} color="#DC2626" style={{ marginBottom: 10 }} />
-          <h1 style={{ margin: '0 0 8px', color: '#151C2C' }}>Restricted Marketplace Admin Area</h1>
-          <p style={{ color: '#858585', marginBottom: 20 }}>{accessDenied}</p>
-          <button type="button" className="rl-btn-primary" onClick={() => navigateReloved('/reloved')}>
+      <div className="rl-container" style={{ maxWidth: 480 }}>
+        <div className="rl-panel" style={{ marginTop: 28, padding: 28 }}>
+          <div style={{ textAlign: 'center', marginBottom: 16 }}>
+            <span className="rl-verified-chip" style={{ background: '#EAE7F5', color: '#5B3CC4', borderColor: '#D5CEF0' }}>
+              <ShieldCheck size={13} /> Restricted Moderation Area
+            </span>
+            <h1 style={{ margin: '10px 0 6px', fontSize: 22 }}>ReLoved Admin Sign In</h1>
+            <p style={{ color: '#858585', margin: 0, fontSize: 13 }}>{accessDenied}</p>
+          </div>
+
+          {loginError && (
+            <div className="rl-alert rl-alert--error" style={{ marginBottom: 14 }}>
+              <Ban size={16} />
+              <span>{loginError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleAdminSignIn} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="rl-field">
+              <label>Admin Email or Username</label>
+              <input
+                type="text"
+                required
+                placeholder="admin@vibebazzar.com"
+                value={loginId}
+                onChange={(e) => setLoginId(e.target.value)}
+              />
+            </div>
+            <div className="rl-field">
+              <label>Admin Password</label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  type={showPass ? 'text' : 'password'}
+                  required
+                  placeholder="Enter admin password"
+                  value={loginPass}
+                  onChange={(e) => setLoginPass(e.target.value)}
+                  style={{ paddingRight: 40 }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPass((v) => !v)}
+                  style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 'none', cursor: 'pointer', color: '#858585' }}
+                  aria-label="Toggle password"
+                >
+                  {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+            </div>
+            <button type="submit" className="rl-btn-primary" disabled={loginLoading}>
+              <Lock size={15} /> {loginLoading ? 'Verifying Admin...' : 'Sign In to ReLoved Admin'}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            className="rl-btn-secondary"
+            style={{ width: '100%', marginTop: 12 }}
+            onClick={() => navigateReloved('/reloved')}
+          >
             Return to ReLoved Marketplace
           </button>
         </div>
@@ -164,7 +313,7 @@ export const ReLovedAdminPanel = ({ onDataChange }) => {
             <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#C7BAFF' }}>
               Dedicated Classified Moderation &amp; Governance
             </span>
-            <h1 style={{ margin: '4px 0 0', fontSize: 23 }}>VibeBazzar ReLoved — Marketplace Admin</h1>
+            <h1 style={{ margin: '4px 0 0', fontSize: 23, color: '#FFFFFF' }}>VibeBazzar ReLoved — Marketplace Admin</h1>
           </div>
           <button type="button" className="rl-btn-secondary" onClick={() => navigateReloved('/reloved')}>
             Back to ReLoved Frontpage

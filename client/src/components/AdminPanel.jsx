@@ -97,7 +97,7 @@ const ORDER_BADGES = {
 };
 
 export const AdminPanel = () => {
-  const { formatPrice, setActivePage } = useShop();
+  const { formatPrice, setActivePage, navigateReloved } = useShop();
 
   // Authentication & Session Persistence
   const [adminToken, setAdminToken] = useState(() => readStoredStudioToken());
@@ -1231,6 +1231,18 @@ export const AdminPanel = () => {
             </div>
           )}
 
+          {(isSuperAdmin || isAdminOnly) && (
+            <button
+              type="button"
+              onClick={() => navigateReloved('/reloved/admin')}
+              className="vb-adm-nav-btn"
+              style={{ color: '#C4B5FD' }}
+              title="Open ReLoved Marketplace Admin & Listing Approvals"
+            >
+              <ShieldCheck size={17} />
+              {!sidebarCollapsed && <span>ReLoved Moderation</span>}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setActivePage('home')}

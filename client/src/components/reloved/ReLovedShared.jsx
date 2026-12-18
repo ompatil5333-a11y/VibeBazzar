@@ -117,7 +117,18 @@ export const ReLovedHeader = ({
     navigateReloved(`/reloved/search${params.toString() ? `?${params.toString()}` : ''}`);
   };
 
-  const isAdminUser = user && ['admin', 'super_admin'].includes(String(user.role || '').toLowerCase());
+  const studioUser = (() => {
+    try {
+      const raw = localStorage.getItem('vibe_admin_user') || sessionStorage.getItem('vibe_admin_user');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const isAdminUser =
+    (user && ['admin', 'super_admin'].includes(String(user.role || '').toLowerCase())) ||
+    (studioUser && ['admin', 'super_admin'].includes(String(studioUser.role || '').toLowerCase()));
 
   return (
     <header className="rl-header">
