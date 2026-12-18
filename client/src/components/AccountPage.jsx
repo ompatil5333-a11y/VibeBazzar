@@ -4,6 +4,7 @@ import { OrdersPage } from './OrdersPage';
 import { WishlistPage } from './WishlistPage';
 import { SupportPage } from './SupportPage';
 import { ProfilePhotoCropModal } from './ProfilePhotoCropModal';
+import { ReLovedAccountSection } from './reloved/ReLovedAccountSection';
 import {
   OrderAnalyticsSection,
   ShoppingAssistantCard,
@@ -877,7 +878,8 @@ export const AccountPage = ({ initialTab = 'overview', products = [], loadingPro
         { key: 'cart', label: 'My Cart', Icon: ShoppingBag, badge: cartCount },
         { key: 'addresses', label: 'Saved Addresses', Icon: MapPin, badge: addresses.length },
         { key: 'coupons', label: 'My Coupons & Rewards', Icon: TicketPercent, badge: null },
-        { key: 'recent', label: 'Recently Viewed', Icon: Clock, badge: recentlyViewed.length }
+        { key: 'recent', label: 'Recently Viewed', Icon: Clock, badge: recentlyViewed.length },
+        { key: 'reloved', label: 'ReLoved Activity', Icon: Sparkles, badge: null }
       ]
     },
     {
@@ -1555,6 +1557,12 @@ export const AccountPage = ({ initialTab = 'overview', products = [], loadingPro
                   <p>Follow real-time dispatch stages, courier status, and delivery receipts.</p>
                 </div>
                 <OrdersPage embedded prefetchedOrders={orders} prefetchedLoading={ordersLoading} />
+              </div>
+            )}
+
+            {activeTab === 'reloved' && (
+              <div key="tab-reloved" className="vb-vd-card vb-vd-stage-anim">
+                <ReLovedAccountSection />
               </div>
             )}
 

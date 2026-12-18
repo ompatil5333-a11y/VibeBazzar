@@ -45,26 +45,55 @@ export const ShopProvider = ({ children }) => {
   });
 
   const PROTECTED_PAGES = ['account', 'orders', 'wishlist', 'addresses'];
+  const isRelovedProtectedPath = (pathStr) => {
+    const clean = String(pathStr || '').toLowerCase().split('?')[0].replace(/\/+$/, '');
+    if (
+      clean === '/reloved/sell' ||
+      clean === '/reloved/messages' ||
+      clean === '/reloved/wishlist' ||
+      clean === '/reloved/admin'
+    ) {
+      return true;
+    }
+    return [
+      '/reloved/seller/dashboard',
+      '/reloved/seller/listings',
+      '/reloved/seller/messages',
+      '/reloved/seller/offers'
+    ].some((p) => clean === p || clean.startsWith(`${p}/`));
+  };
 
-  // Helper to parse current browser URL route (/category/:slug, /search?q=..., /product/:id)
+  // Helper to parse current browser URL route (/category/:slug, /search?q=..., /product/:id, /reloved/*)
   const parseLocationRoute = () => {
     try {
       const rawPath = window.location.pathname.replace(/\/+$/, '') || '/';
       const lower = rawPath.toLowerCase();
       const params = new URLSearchParams(window.location.search);
 
+      if (lower === '/reloved' || lower.startsWith('/reloved/')) {
+        return {
+          page: 'reloved',
+          relovedPath: rawPath,
+          relovedQuery: window.location.search || '',
+          categorySlug: 'all',
+          productId: null,
+          query: ''
+        };
+      }
       if (lower.startsWith('/category/')) {
         const slug = decodeURIComponent(lower.slice('/category/'.length)) || 'all';
-        return { page: 'category', categorySlug: slug, productId: null, query: '' };
+        return { page: 'category', relovedPath: '/reloved', relovedQuery: '', categorySlug: slug, productId: null, query: '' };
       }
       if (lower.startsWith('/product/')) {
         const rawKey = decodeURIComponent(rawPath.slice('/product/'.length)).split('/')[0];
         const pid = /^\d+$/.test(rawKey) ? parseInt(rawKey, 10) : rawKey;
-        return { page: pid ? 'product' : 'home', categorySlug: 'all', productId: pid || null, query: '' };
+        return { page: pid ? 'product' : 'home', relovedPath: '/reloved', relovedQuery: '', categorySlug: 'all', productId: pid || null, query: '' };
       }
       if (lower === '/search') {
         return {
           page: 'search',
+          relovedPath: '/reloved',
+          relovedQuery: '',
           categorySlug: (params.get('category') || 'all').toLowerCase(),
           productId: null,
           query: params.get('q') || ''
@@ -73,14 +102,14 @@ export const ShopProvider = ({ children }) => {
 
       const clean = lower.replace(/^\//, '');
       if (clean === 'signup' || clean === 'register') {
-        return { page: 'login', categorySlug: 'all', productId: null, query: '' };
+        return { page: 'login', relovedPath: '/reloved', relovedQuery: '', categorySlug: 'all', productId: null, query: '' };
       }
       if (['login', 'admin', 'deals', 'orders', 'wishlist', 'support', 'account', 'addresses'].includes(clean)) {
-        return { page: clean, categorySlug: 'all', productId: null, query: '' };
+        return { page: clean, relovedPath: '/reloved', relovedQuery: '', categorySlug: 'all', productId: null, query: '' };
       }
-      return { page: 'home', categorySlug: 'all', productId: null, query: '' };
+      return { page: 'home', relovedPath: '/reloved', relovedQuery: '', categorySlug: 'all', productId: null, query: '' };
     } catch {
-      return { page: 'home', categorySlug: 'all', productId: null, query: '' };
+      return { page: 'home', relovedPath: '/reloved', relovedQuery: '', categorySlug: 'all', productId: null, query: '' };
     }
   };
 
@@ -88,19 +117,25 @@ export const ShopProvider = ({ children }) => {
 
   // 4. Navigation View / Pages with URL Synchronization
   const [activePage, setActivePageState] = useState(() => {
-    if (!user && !token && PROTECTED_PAGES.includes(initialRoute.page)) {
+    if (!user && !token && (PROTECTED_PAGES.includes(initialRoute.page) || (initialRoute.page === 'reloved' && isRelovedProtectedPath(initialRoute.relovedPath)))) {
       return 'login';
     }
     return initialRoute.page;
   });
+  const [relovedPath, setRelovedPath] = useState(initialRoute.relovedPath || '/reloved');
+  const [relovedQuery, setRelovedQuery] = useState(initialRoute.relovedQuery || '');
   const [activeCategorySlug, setActiveCategorySlug] = useState(initialRoute.categorySlug);
   const [activeProductId, setActiveProductId] = useState(initialRoute.productId);
   const [submittedSearchQuery, setSubmittedSearchQuery] = useState(initialRoute.query);
 
   // Save initial protected deep-link redirect target & handle Supabase email confirmation / password recovery callbacks
   useEffect(() => {
-    if (!user && !token && PROTECTED_PAGES.includes(initialRoute.page)) {
-      setPendingAuthRedirect({ type: 'page', page: initialRoute.page });
+    if (!user && !token && (PROTECTED_PAGES.includes(initialRoute.page) || (initialRoute.page === 'reloved' && isRelovedProtectedPath(initialRoute.relovedPath)))) {
+      setPendingAuthRedirect(
+        initialRoute.page === 'reloved'
+          ? { type: 'reloved', relovedUrl: `${initialRoute.relovedPath}${initialRoute.relovedQuery || ''}` }
+          : { type: 'page', page: initialRoute.page }
+      );
       setAuthPromptMessage('Please login with your email and password to view your account.');
       if (typeof window !== 'undefined') {
         window.history.replaceState({ page: 'login' }, '', '/login');
@@ -159,6 +194,36 @@ export const ShopProvider = ({ children }) => {
         });
     }
   }, []);
+
+  const navigateReloved = (targetUrl = '/reloved', customAuthMsg = '') => {
+    const raw = String(targetUrl || '/reloved');
+    const [rawPathOnly, rawSearch = ''] = raw.split('?');
+    const cleanPath = rawPathOnly.replace(/\/+$/, '') || '/reloved';
+    const fullUrl = rawSearch ? `${cleanPath}?${rawSearch}` : cleanPath;
+
+    if (isRelovedProtectedPath(cleanPath) && !user) {
+      setPendingAuthRedirect({ type: 'reloved', relovedUrl: fullUrl });
+      setAuthPromptMessage(customAuthMsg || 'Please sign in with your VibeBazzar account to continue on ReLoved.');
+      setActivePageState('login');
+      if (typeof window !== 'undefined') {
+        window.history.pushState({ page: 'login' }, '', '/login');
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return false;
+    }
+
+    setRelovedPath(cleanPath);
+    setRelovedQuery(rawSearch ? `?${rawSearch}` : '');
+    setActivePageState('reloved');
+    setAuthPromptMessage('');
+    if (typeof window !== 'undefined') {
+      if (`${window.location.pathname}${window.location.search}` !== fullUrl) {
+        window.history.pushState({ page: 'reloved', relovedUrl: fullUrl }, '', fullUrl);
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return true;
+  };
 
   const setActivePage = (page, updateUrl = true) => {
     if (PROTECTED_PAGES.includes(page) && !user) {
@@ -241,13 +306,21 @@ export const ShopProvider = ({ children }) => {
   useEffect(() => {
     const handlePopState = () => {
       const next = parseLocationRoute();
-      if (PROTECTED_PAGES.includes(next.page) && !user) {
-        setPendingAuthRedirect({ type: 'page', page: next.page });
+      if ((PROTECTED_PAGES.includes(next.page) || (next.page === 'reloved' && isRelovedProtectedPath(next.relovedPath))) && !user) {
+        setPendingAuthRedirect(
+          next.page === 'reloved'
+            ? { type: 'reloved', relovedUrl: `${next.relovedPath}${next.relovedQuery || ''}` }
+            : { type: 'page', page: next.page }
+        );
         setAuthPromptMessage('Please login with your email to continue.');
         setActivePageState('login');
         return;
       }
       setActivePageState(next.page);
+      if (next.page === 'reloved') {
+        setRelovedPath(next.relovedPath || '/reloved');
+        setRelovedQuery(next.relovedQuery || '');
+      }
       setActiveCategorySlug(next.categorySlug);
       setActiveProductId(next.productId);
       setSubmittedSearchQuery(next.query);
@@ -404,6 +477,19 @@ export const ShopProvider = ({ children }) => {
         window.history.pushState({ page: destPage }, '', destUrl);
       }
       setIsCheckoutOpen(true);
+      return;
+    }
+
+    if (target?.type === 'reloved' && target.relovedUrl) {
+      const raw = String(target.relovedUrl);
+      const [pOnly, sOnly = ''] = raw.split('?');
+      setRelovedPath(pOnly || '/reloved');
+      setRelovedQuery(sOnly ? `?${sOnly}` : '');
+      setActivePageState('reloved');
+      if (typeof window !== 'undefined') {
+        window.history.pushState({ page: 'reloved', relovedUrl: raw }, '', raw);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -814,6 +900,9 @@ export const ShopProvider = ({ children }) => {
         formatPrice,
         activePage,
         setActivePage,
+        relovedPath,
+        relovedQuery,
+        navigateReloved,
         accountTab,
         setAccountTab,
         openAccountTab,

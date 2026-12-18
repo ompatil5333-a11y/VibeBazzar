@@ -70,6 +70,7 @@ export const Header = () => {
     setCurrency,
     activePage,
     setActivePage,
+    navigateReloved,
     setAuthMode,
     requireAuthForPage,
     openAccountTab,
@@ -171,6 +172,14 @@ export const Header = () => {
                   >
                     <Sparkles size={12} color="#ff3b7f" />
                     <span>VibeBazzar Luxe</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="vb-cliq-top-link"
+                    style={{ color: '#c4b5fd', fontWeight: 700 }}
+                    onClick={() => navigateReloved('/reloved')}
+                  >
+                    <span>VibeBazzar ReLoved</span>
                   </button>
                   <button
                     type="button"
@@ -629,6 +638,13 @@ export const Header = () => {
             </div>
 
             <div className="vb-drawer-body">
+              <button
+                type="button"
+                style={{ background: '#151C2C', color: '#FFFFFF', fontWeight: 700, borderRadius: '10px', marginBottom: '12px' }}
+                onClick={() => { setAllCategoriesDrawerOpen(false); navigateReloved('/reloved'); }}
+              >
+                ✨ VibeBazzar ReLoved (Buy & Sell Used)
+              </button>
               <h4>Departments (12 Categories)</h4>
               <button type="button" onClick={() => { setAllCategoriesDrawerOpen(false); openCategoryPage('all'); }}>
                 All Products (Storefront)

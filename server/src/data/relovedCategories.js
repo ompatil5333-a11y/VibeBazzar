@@ -1,0 +1,722 @@
+export const RELOVED_CONDITIONS = [
+  'Like New',
+  'Excellent',
+  'Good',
+  'Fair',
+  'For Parts / Repair'
+];
+
+export const RELOVED_LISTING_STATUSES = [
+  'draft',
+  'pending_approval',
+  'active',
+  'rejected',
+  'paused',
+  'sold',
+  'expired'
+];
+
+export const RELOVED_VERIFICATION_STATUSES = [
+  'not_verified',
+  'verification_pending',
+  'verified',
+  'suspended'
+];
+
+export const RELOVED_SELLER_TYPES = ['individual', 'business'];
+
+export const RELOVED_CITIES = [
+  { city: 'All India', state: '', pincode: '' },
+  { city: 'Mumbai', state: 'Maharashtra', pincode: '400001' },
+  { city: 'Pune', state: 'Maharashtra', pincode: '411001' },
+  { city: 'Jalgaon', state: 'Maharashtra', pincode: '425001' },
+  { city: 'Bengaluru', state: 'Karnataka', pincode: '560001' },
+  { city: 'Delhi', state: 'Delhi', pincode: '110001' },
+  { city: 'Hyderabad', state: 'Telangana', pincode: '500001' },
+  { city: 'Chennai', state: 'Tamil Nadu', pincode: '600001' },
+  { city: 'Ahmedabad', state: 'Gujarat', pincode: '380001' }
+];
+
+export const PROHIBITED_KEYWORDS = [
+  'weapon',
+  'firearm',
+  'ammunition',
+  'explosive',
+  'narcotic',
+  'counterfeit',
+  'stolen',
+  'fake id',
+  'prescription drug'
+];
+
+export const RELOVED_CATEGORIES = [
+  {
+    id: 1,
+    slug: 'cars',
+    name: 'Cars',
+    icon: 'Car',
+    description: 'Pre-owned hatchbacks, sedans, SUVs, and EVs inspected locally.',
+    subcategories: ['Hatchbacks', 'Sedans', 'SUVs & MUVs', 'Electric Vehicles', 'Luxury Cars'],
+    spec_fields: [
+      { key: 'brand', label: 'Brand', type: 'text', placeholder: 'e.g., Maruti Suzuki, Hyundai, Tata', required: true },
+      { key: 'model', label: 'Model & Variant', type: 'text', placeholder: 'e.g., Swift ZXi+', required: true },
+      { key: 'manufacturingYear', label: 'Manufacturing Year', type: 'number', placeholder: 'e.g., 2021', required: true },
+      { key: 'kilometresDriven', label: 'Kilometres Driven', type: 'number', placeholder: 'e.g., 28500', required: true },
+      { key: 'fuelType', label: 'Fuel Type', type: 'select', options: ['Petrol', 'Diesel', 'CNG', 'Electric', 'Hybrid'], required: true },
+      { key: 'transmission', label: 'Transmission', type: 'select', options: ['Manual', 'Automatic'], required: true },
+      { key: 'ownership', label: 'Ownership', type: 'select', options: ['1st Owner', '2nd Owner', '3rd Owner', '4th+ Owner'], required: true }
+    ],
+    sort_order: 1,
+    is_active: true
+  },
+  {
+    id: 2,
+    slug: 'bikes-scooters',
+    name: 'Bikes & Scooters',
+    icon: 'Bike',
+    description: 'Commuter motorcycles, cruisers, sports bikes, and electric scooters.',
+    subcategories: ['Motorcycles', 'Scooters', 'Electric Two-Wheelers', 'Cruisers & Sports'],
+    spec_fields: [
+      { key: 'brand', label: 'Brand', type: 'text', placeholder: 'e.g., Royal Enfield, Honda, Ola', required: true },
+      { key: 'model', label: 'Model', type: 'text', placeholder: 'e.g., Classic 350', required: true },
+      { key: 'manufacturingYear', label: 'Manufacturing Year', type: 'number', placeholder: 'e.g., 2022', required: true },
+      { key: 'kilometresDriven', label: 'Kilometres Driven', type: 'number', placeholder: 'e.g., 14200', required: true },
+      { key: 'ownership', label: 'Ownership', type: 'select', options: ['1st Owner', '2nd Owner', '3rd Owner'], required: true },
+      { key: 'fuelType', label: 'Fuel Type', type: 'select', options: ['Petrol', 'Electric'], required: true }
+    ],
+    sort_order: 2,
+    is_active: true
+  },
+  {
+    id: 3,
+    slug: 'mobiles',
+    name: 'Mobiles',
+    icon: 'Smartphone',
+    description: 'Verified pre-owned iPhones, Galaxy flagships, OnePlus, and 5G smartphones.',
+    subcategories: ['iPhones', 'Android Smartphones', 'Foldables', '5G Phones', 'Feature Phones'],
+    spec_fields: [
+      { key: 'brand', label: 'Brand', type: 'text', placeholder: 'e.g., Apple, Samsung, OnePlus', required: true },
+      { key: 'model', label: 'Model', type: 'text', placeholder: 'e.g., iPhone 15 Pro', required: true },
+      { key: 'storage', label: 'Storage', type: 'select', options: ['64 GB', '128 GB', '256 GB', '512 GB', '1 TB'], required: true },
+      { key: 'ram', label: 'RAM', type: 'select', options: ['4 GB', '6 GB', '8 GB', '12 GB', '16 GB'], required: false },
+      { key: 'purchaseYear', label: 'Purchase Year', type: 'number', placeholder: 'e.g., 2024', required: true },
+      { key: 'warrantyStatus', label: 'Warranty Status', type: 'select', options: ['In Brand Warranty', 'Seller Testing Warranty', 'Out of Warranty'], required: true }
+    ],
+    sort_order: 3,
+    is_active: true
+  },
+  {
+    id: 4,
+    slug: 'tablets',
+    name: 'Tablets',
+    icon: 'Tablet',
+    description: 'iPads, Galaxy Tabs, e-readers, and drawing tablets.',
+    subcategories: ['iPads', 'Android Tablets', 'E-Readers', '2-in-1 Detachables'],
+    spec_fields: [
+      { key: 'brand', label: 'Brand', type: 'text', placeholder: 'e.g., Apple, Samsung, Lenovo', required: true },
+      { key: 'model', label: 'Model', type: 'text', placeholder: 'e.g., iPad Air M2', required: true },
+      { key: 'storage', label: 'Storage', type: 'select', options: ['64 GB', '128 GB', '256 GB', '512 GB', '1 TB'], required: true },
+      { key: 'connectivity', label: 'Connectivity', type: 'select', options: ['Wi-Fi Only', 'Wi-Fi + Cellular'], required: true },
+      { key: 'purchaseYear', label: 'Purchase Year', type: 'number', placeholder: 'e.g., 2024', required: true }
+    ],
+    sort_order: 4,
+    is_active: true
+  },
+  {
+    id: 5,
+    slug: 'laptops',
+    name: 'Laptops',
+    icon: 'Laptop',
+    description: 'MacBooks, ThinkPads, ultrabooks, and high-FPS gaming laptops.',
+    subcategories: ['Ultrabooks', 'MacBooks', 'Gaming Laptops', 'Business Laptops', 'Student Laptops'],
+    spec_fields: [
+      { key: 'brand', label: 'Brand', type: 'text', placeholder: 'e.g., Apple, Dell, HP, Lenovo', required: true },
+      { key: 'model', label: 'Model', type: 'text', placeholder: 'e.g., MacBook Air M2', required: true },
+      { key: 'processor', label: 'Processor', type: 'text', placeholder: 'e.g., Apple M2 / Intel Core i7', required: true },
+      { key: 'ram', label: 'RAM', type: 'select', options: ['8 GB', '16 GB', '32 GB', '64 GB'], required: true },
+      { key: 'storage', label: 'SSD Storage', type: 'select', options: ['256 GB SSD', '512 GB SSD', '1 TB SSD', '2 TB SSD'], required: true },
+      { key: 'purchaseYear', label: 'Purchase Year', type: 'number', placeholder: 'e.g., 2023', required: true }
+    ],
+    sort_order: 5,
+    is_active: true
+  },
+  {
+    id: 6,
+    slug: 'computers',
+    name: 'Computers',
+    icon: 'Monitor',
+    description: 'Custom gaming rigs, desktop PCs, 4K monitors, GPUs, and peripherals.',
+    subcategories: ['Desktops & iMacs', 'Gaming Rigs', 'Monitors', 'Graphics Cards & Parts', 'Keyboards & Mice'],
+    spec_fields: [
+      { key: 'brand', label: 'Brand', type: 'text', placeholder: 'e.g., Custom / Dell / LG', required: true },
+      { key: 'model', label: 'Component / Setup', type: 'text', placeholder: 'e.g., RTX 4070 Ryzen 7 Build', required: true },
+      { key: 'ram', label: 'RAM', type: 'text', placeholder: 'e.g., 32 GB DDR5', required: false },
+      { key: 'storage', label: 'Storage', type: 'text', placeholder: 'e.g., 1 TB NVMe', required: false },
+      { key: 'purchaseYear', label: 'Purchase Year', type: 'number', placeholder: 'e.g., 2023', required: true }
+    ],
+    sort_order: 6,
+    is_active: true
+  },
+  {
+    id: 7,
+    slug: 'electronics',
+    name: 'Electronics',
+    icon: 'Headphones',
+    description: 'ANC headphones, DSLR cameras, speakers, TVs, and smart gadgets.',
+    subcategories: ['Headphones & Audio', 'Cameras & Lenses', 'Smart TVs', 'Drones & Action Cams', 'Printers & Routers'],
+    spec_fields: [
+      { key: 'brand', label: 'Brand', type: 'text', placeholder: 'e.g., Sony, JBL, Canon, Marshall', required: true },
+      { key: 'model', label: 'Model', type: 'text', placeholder: 'e.g., WH-1000XM5', required: true },
+      { key: 'purchaseYear', label: 'Purchase Year', type: 'number', placeholder: 'e.g., 2024', required: true },
+      { key: 'warranty', label: 'Warranty', type: 'select', options: ['Brand Warranty Active', 'Box + Bill Available', 'No Warranty'], required: true },
+      { key: 'conditionDetail', label: 'Cosmetic Note', type: 'text', placeholder: 'e.g., Scratchless earpads, original case', required: false }
+    ],
+    sort_order: 7,
+    is_active: true
+  },
+  {
+    id: 8,
+    slug: 'furniture',
+    name: 'Furniture',
+    icon: 'Armchair',
+    description: 'Solid wood beds, ergonomic office chairs, sofas, and study desks.',
+    subcategories: ['Sofas & Loungers', 'Office Chairs & Desks', 'Beds & Wardrobes', 'Dining Sets', 'Bookshelves'],
+    spec_fields: [
+      { key: 'material', label: 'Primary Material', type: 'select', options: ['Teak / Sheesham Wood', 'Engineered Wood', 'Metal & Mesh', 'Fabric / Leatherette'], required: true },
+      { key: 'dimensions', label: 'Approx Dimensions', type: 'text', placeholder: 'e.g., 6ft x 3ft', required: false },
+      { key: 'ageYears', label: 'Age (Years)', type: 'number', placeholder: 'e.g., 1', required: true }
+    ],
+    sort_order: 8,
+    is_active: true
+  },
+  {
+    id: 9,
+    slug: 'home-appliances',
+    name: 'Home Appliances',
+    icon: 'Refrigerator',
+    description: 'Inverter ACs, front-load washing machines, refrigerators, and purifiers.',
+    subcategories: ['Air Conditioners', 'Refrigerators', 'Washing Machines', 'Microwave & Kitchen', 'Air & Water Purifiers'],
+    spec_fields: [
+      { key: 'brand', label: 'Brand', type: 'text', placeholder: 'e.g., LG, Samsung, Daikin, Dyson', required: true },
+      { key: 'capacity', label: 'Capacity / Rating', type: 'text', placeholder: 'e.g., 1.5 Ton 5-Star / 7 Kg', required: true },
+      { key: 'purchaseYear', label: 'Purchase Year', type: 'number', placeholder: 'e.g., 2023', required: true }
+    ],
+    sort_order: 9,
+    is_active: true
+  },
+  {
+    id: 10,
+    slug: 'fashion',
+    name: 'Fashion',
+    icon: 'Shirt',
+    description: 'Authentic pre-loved sneakers, denim jackets, handbags, and designer wear.',
+    subcategories: ['Sneakers & Footwear', 'Jackets & Streetwear', 'Handbags & Totes', 'Ethnic & Occasion Wear', 'Sunglasses'],
+    spec_fields: [
+      { key: 'brand', label: 'Brand', type: 'text', placeholder: 'e.g., Nike, Levi’s, Zara, Coach', required: true },
+      { key: 'size', label: 'Size', type: 'text', placeholder: 'e.g., M / UK 9', required: true },
+      { key: 'authenticityNote', label: 'Authenticity / Tags', type: 'select', options: ['Original Box & Tag', 'Original Bill Available', 'Pre-owned Gently Worn'], required: true }
+    ],
+    sort_order: 10,
+    is_active: true
+  },
+  {
+    id: 11,
+    slug: 'watches',
+    name: 'Watches',
+    icon: 'Watch',
+    description: 'Automatic chronographs, Apple Watches, Garmin, and vintage timepieces.',
+    subcategories: ['Smartwatches', 'Automatic & Mechanical', 'Chronographs', 'Vintage Timepieces'],
+    spec_fields: [
+      { key: 'brand', label: 'Brand', type: 'text', placeholder: 'e.g., Seiko, Tissot, Apple, Casio', required: true },
+      { key: 'movement', label: 'Type / Movement', type: 'select', options: ['Smartwatch', 'Automatic', 'Quartz', 'Solar'], required: true },
+      { key: 'caseSize', label: 'Case / Strap Size', type: 'text', placeholder: 'e.g., 44mm', required: false }
+    ],
+    sort_order: 11,
+    is_active: true
+  },
+  {
+    id: 12,
+    slug: 'gaming',
+    name: 'Gaming',
+    icon: 'Gamepad2',
+    description: 'PS5, Xbox Series X, Nintendo Switch, controllers, and boxed games.',
+    subcategories: ['PlayStation & Xbox', 'Handheld Consoles', 'VR Headsets', 'Game Discs & Accessories'],
+    spec_fields: [
+      { key: 'platform', label: 'Platform', type: 'select', options: ['PlayStation 5', 'PlayStation 4', 'Xbox Series X/S', 'Nintendo Switch', 'PC / VR'], required: true },
+      { key: 'storage', label: 'Edition / Storage', type: 'text', placeholder: 'e.g., Disc Edition 825 GB', required: true },
+      { key: 'controllersCount', label: 'Controllers Included', type: 'number', placeholder: 'e.g., 2', required: false }
+    ],
+    sort_order: 12,
+    is_active: true
+  },
+  {
+    id: 13,
+    slug: 'books',
+    name: 'Books',
+    icon: 'BookOpen',
+    description: 'UPSC & JEE textbooks, hardcover fiction sets, comics, and design books.',
+    subcategories: ['Academic & Competitive', 'Fiction & Literature', 'Business & Tech', 'Comics & Manga'],
+    spec_fields: [
+      { key: 'authorPublisher', label: 'Author / Publisher', type: 'text', placeholder: 'e.g., O’Reilly / Penguin', required: true },
+      { key: 'editionYear', label: 'Edition / Year', type: 'text', placeholder: 'e.g., 2024 Hardcover', required: false }
+    ],
+    sort_order: 13,
+    is_active: true
+  },
+  {
+    id: 14,
+    slug: 'sports-equipment',
+    name: 'Sports Equipment',
+    icon: 'Dumbbell',
+    description: 'Road bicycles, home gym racks, cricket kits, tennis racquets, and dumbbells.',
+    subcategories: ['Fitness & Gym', 'Cycling', 'Cricket & Badminton', 'Camping & Trekking'],
+    spec_fields: [
+      { key: 'brand', label: 'Brand', type: 'text', placeholder: 'e.g., Decathlon, Yonex, Bowflex', required: true },
+      { key: 'usageLevel', label: 'Usage', type: 'select', options: ['Unused Gift', 'Light Home Use', 'Regular Club Use'], required: true }
+    ],
+    sort_order: 14,
+    is_active: true
+  },
+  {
+    id: 15,
+    slug: 'commercial-equipment',
+    name: 'Commercial Equipment',
+    icon: 'Briefcase',
+    description: 'Office workstations, espresso machines, POS terminals, and studio lighting.',
+    subcategories: ['Cafe & Kitchen Setup', 'Studio & Production', 'Office & Retail Gear', 'Tools & Machinery'],
+    spec_fields: [
+      { key: 'brand', label: 'Brand / Manufacturer', type: 'text', placeholder: 'e.g., Godox, Breville, Epson', required: true },
+      { key: 'purchaseYear', label: 'Purchase Year', type: 'number', placeholder: 'e.g., 2023', required: true }
+    ],
+    sort_order: 15,
+    is_active: true
+  },
+  {
+    id: 16,
+    slug: 'other-products',
+    name: 'Other Products',
+    icon: 'Package',
+    description: 'Musical instruments, collectibles, baby gear, and everyday pre-loved finds.',
+    subcategories: ['Musical Instruments', 'Collectibles & Art', 'Baby & Kids Gear', 'Miscellaneous'],
+    spec_fields: [
+      { key: 'brand', label: 'Brand / Maker', type: 'text', placeholder: 'e.g., Yamaha, Fender, Chicco', required: false },
+      { key: 'notes', label: 'Key Highlights', type: 'text', placeholder: 'e.g., Comes with padded gig bag', required: false }
+    ],
+    sort_order: 16,
+    is_active: true
+  }
+];
+
+export const INITIAL_RELOVED_SELLERS = [
+  {
+    id: 'seller-vb-101',
+    userId: 900101,
+    sellerName: 'Aarav Tech Exchange',
+    profileImage: '/assets/images/logo/vibe-3d-logo.jpg',
+    mobileNumber: '+91 98201 44210',
+    city: 'Mumbai',
+    state: 'Maharashtra',
+    sellerType: 'business',
+    description: 'Curated Apple, Sony, and console pre-loved storefront with 48-hour inspection guarantee.',
+    verificationStatus: 'verified',
+    showContact: false,
+    ratingAvg: 4.9,
+    ratingCount: 38,
+    completedSales: 46,
+    responseTimeLabel: 'Usually replies in 15 mins',
+    createdAt: '2025-11-12T09:00:00.000Z'
+  },
+  {
+    id: 'seller-vb-102',
+    userId: 900102,
+    sellerName: 'Meera Kapoor',
+    profileImage: '/images/products/fashion/womens-pleated-midi-dress.webp',
+    mobileNumber: '+91 98112 77309',
+    city: 'Pune',
+    state: 'Maharashtra',
+    sellerType: 'individual',
+    description: 'Decluttering gently used home studio gear, Kindle, and solid teak furniture.',
+    verificationStatus: 'verified',
+    showContact: false,
+    ratingAvg: 4.8,
+    ratingCount: 14,
+    completedSales: 19,
+    responseTimeLabel: 'Usually replies within 1 hr',
+    createdAt: '2026-01-18T11:30:00.000Z'
+  },
+  {
+    id: 'seller-vb-103',
+    userId: 900103,
+    sellerName: 'Rohan Auto & Rides',
+    profileImage: '/assets/images/logo/vibe-3d-logo.jpg',
+    mobileNumber: '+91 97654 11890',
+    city: 'Jalgaon',
+    state: 'Maharashtra',
+    sellerType: 'business',
+    description: 'Direct owner-inspected bikes, scooters, and pre-owned city cars.',
+    verificationStatus: 'not_verified',
+    showContact: false,
+    ratingAvg: 4.5,
+    ratingCount: 7,
+    completedSales: 11,
+    responseTimeLabel: 'Usually replies within 3 hrs',
+    createdAt: '2026-02-05T08:15:00.000Z'
+  }
+];
+
+export const INITIAL_RELOVED_LISTINGS = [
+  {
+    id: 'rl-1001',
+    sellerId: 'seller-vb-101',
+    sellerUserId: 900101,
+    title: 'Apple iPhone 15 Pro 256GB Natural Titanium (Box + Bill)',
+    slug: 'apple-iphone-15-pro-256gb-natural-titanium',
+    categorySlug: 'mobiles',
+    subcategory: 'iPhones',
+    brand: 'Apple',
+    model: 'iPhone 15 Pro',
+    description: '89% battery health, zero dents, always used with tempered glass and MagSafe case. Original Type-C braided cable and box included.',
+    sellingPrice: 76500,
+    originalPrice: 134900,
+    isNegotiable: true,
+    condition: 'Like New',
+    purchaseYear: 2024,
+    warrantyInfo: 'AppleCare+ active till Nov 2026',
+    specs: { brand: 'Apple', model: 'iPhone 15 Pro', storage: '256 GB', ram: '8 GB', purchaseYear: 2024, warrantyStatus: 'In Brand Warranty' },
+    city: 'Mumbai',
+    state: 'Maharashtra',
+    locality: 'Bandra West',
+    pincode: '400050',
+    deliveryAvailable: true,
+    pickupAvailable: true,
+    coverImage: '/images/products/mobiles/iphone-15.webp',
+    images: [
+      { id: 'img-1001-1', imageUrl: '/images/products/mobiles/iphone-15.webp', displayOrder: 0, isCover: true },
+      { id: 'img-1001-2', imageUrl: '/images/products/mobiles/iphone-15-alt.webp', displayOrder: 1, isCover: false }
+    ],
+    status: 'active',
+    isFeatured: true,
+    viewsCount: 412,
+    favoritesCount: 29,
+    inquiriesCount: 11,
+    createdAt: '2026-12-10T10:00:00.000Z'
+  },
+  {
+    id: 'rl-1002',
+    sellerId: 'seller-vb-101',
+    sellerUserId: 900101,
+    title: 'Sony WH-1000XM5 Wireless Noise Cancelling Headphones',
+    slug: 'sony-wh-1000xm5-wireless-anc-headphones',
+    categorySlug: 'electronics',
+    subcategory: 'Headphones & Audio',
+    brand: 'Sony',
+    model: 'WH-1000XM5',
+    description: 'Clean headband and ear cushions, flagship ANC performance, hard travel case and flight adapter intact.',
+    sellingPrice: 16900,
+    originalPrice: 29990,
+    isNegotiable: true,
+    condition: 'Excellent',
+    purchaseYear: 2025,
+    warrantyInfo: '3-month seller testing warranty',
+    specs: { brand: 'Sony', model: 'WH-1000XM5', purchaseYear: 2025, warranty: 'Box + Bill Available', conditionDetail: 'Fresh earpads' },
+    city: 'Mumbai',
+    state: 'Maharashtra',
+    locality: 'Andheri East',
+    pincode: '400069',
+    deliveryAvailable: true,
+    pickupAvailable: true,
+    coverImage: '/images/products/electronics/sony-anc-headphones.webp',
+    images: [
+      { id: 'img-1002-1', imageUrl: '/images/products/electronics/sony-anc-headphones.webp', displayOrder: 0, isCover: true },
+      { id: 'img-1002-2', imageUrl: '/images/products/electronics/sony-anc-headphones-alt.webp', displayOrder: 1, isCover: false }
+    ],
+    status: 'active',
+    isFeatured: true,
+    viewsCount: 289,
+    favoritesCount: 22,
+    inquiriesCount: 8,
+    createdAt: '2026-12-12T12:20:00.000Z'
+  },
+  {
+    id: 'rl-1003',
+    sellerId: 'seller-vb-102',
+    sellerUserId: 900102,
+    title: 'MacBook Air M2 13.6" 16GB / 512GB Space Grey',
+    slug: 'macbook-air-m2-16gb-512gb',
+    categorySlug: 'laptops',
+    subcategory: 'MacBooks',
+    brand: 'Apple',
+    model: 'MacBook Air M2',
+    description: 'Only 64 battery cycles, spotless Retina display, MagSafe 3 charger and original box included.',
+    sellingPrice: 68000,
+    originalPrice: 114900,
+    isNegotiable: true,
+    condition: 'Like New',
+    purchaseYear: 2024,
+    warrantyInfo: 'Original Apple India invoice',
+    specs: { brand: 'Apple', model: 'MacBook Air M2', processor: 'Apple M2 8-Core', ram: '16 GB', storage: '512 GB SSD', purchaseYear: 2024 },
+    city: 'Pune',
+    state: 'Maharashtra',
+    locality: 'Kothrud',
+    pincode: '411038',
+    deliveryAvailable: true,
+    pickupAvailable: true,
+    coverImage: '/images/products/electronics/hp-pavilion-laptop.webp',
+    images: [
+      { id: 'img-1003-1', imageUrl: '/images/products/electronics/hp-pavilion-laptop.webp', displayOrder: 0, isCover: true },
+      { id: 'img-1003-2', imageUrl: '/images/products/electronics/dell-inspiron-laptop.webp', displayOrder: 1, isCover: false }
+    ],
+    status: 'active',
+    isFeatured: true,
+    viewsCount: 534,
+    favoritesCount: 41,
+    inquiriesCount: 14,
+    createdAt: '2026-12-13T09:15:00.000Z'
+  },
+  {
+    id: 'rl-1004',
+    sellerId: 'seller-vb-103',
+    sellerUserId: 900103,
+    title: 'Royal Enfield Classic 350 Signals Edition (ABS)',
+    slug: 'royal-enfield-classic-350-signals',
+    categorySlug: 'bikes-scooters',
+    subcategory: 'Cruisers & Sports',
+    brand: 'Royal Enfield',
+    model: 'Classic 350 Signals',
+    description: 'Single-owner bike with complete authorized service history, zero accident record, valid comprehensive insurance.',
+    sellingPrice: 148000,
+    originalPrice: 218000,
+    isNegotiable: true,
+    condition: 'Excellent',
+    purchaseYear: 2023,
+    warrantyInfo: 'Extended engine warranty active',
+    specs: { brand: 'Royal Enfield', model: 'Classic 350', manufacturingYear: 2023, kilometresDriven: 11400, ownership: '1st Owner', fuelType: 'Petrol' },
+    city: 'Jalgaon',
+    state: 'Maharashtra',
+    locality: 'Ganesh Colony',
+    pincode: '425001',
+    deliveryAvailable: false,
+    pickupAvailable: true,
+    coverImage: '/images/products/home-kitchen/thermosteel-vacuum-flask.webp',
+    images: [
+      { id: 'img-1004-1', imageUrl: '/images/products/home-kitchen/thermosteel-vacuum-flask.webp', displayOrder: 0, isCover: true }
+    ],
+    status: 'active',
+    isFeatured: true,
+    viewsCount: 318,
+    favoritesCount: 19,
+    inquiriesCount: 9,
+    createdAt: '2026-12-14T15:00:00.000Z'
+  },
+  {
+    id: 'rl-1005',
+    sellerId: 'seller-vb-103',
+    sellerUserId: 900103,
+    title: 'Hyundai i20 Asta 1.2 Petrol Manual 2022',
+    slug: 'hyundai-i20-asta-petrol-2022',
+    categorySlug: 'cars',
+    subcategory: 'Hatchbacks',
+    brand: 'Hyundai',
+    model: 'i20 Asta',
+    description: 'Well maintained 1st owner car, Bose 7-speaker sound system, wireless charging, rear camera & clean interiors.',
+    sellingPrice: 685000,
+    originalPrice: 960000,
+    isNegotiable: true,
+    condition: 'Good',
+    purchaseYear: 2022,
+    warrantyInfo: 'Hyundai Shield Plan',
+    specs: { brand: 'Hyundai', model: 'i20 Asta', manufacturingYear: 2022, kilometresDriven: 29400, fuelType: 'Petrol', transmission: 'Manual', ownership: '1st Owner' },
+    city: 'Jalgaon',
+    state: 'Maharashtra',
+    locality: 'Ring Road',
+    pincode: '425001',
+    deliveryAvailable: false,
+    pickupAvailable: true,
+    coverImage: '/images/products/electronics/jbl-portable-speaker.webp',
+    images: [
+      { id: 'img-1005-1', imageUrl: '/images/products/electronics/jbl-portable-speaker.webp', displayOrder: 0, isCover: true }
+    ],
+    status: 'active',
+    isFeatured: false,
+    viewsCount: 245,
+    favoritesCount: 16,
+    inquiriesCount: 6,
+    createdAt: '2026-12-14T17:10:00.000Z'
+  },
+  {
+    id: 'rl-1006',
+    sellerId: 'seller-vb-102',
+    sellerUserId: 900102,
+    title: 'Solid Sheesham 3-Seater Sofa with Linen Cushions',
+    slug: 'solid-sheesham-3-seater-sofa',
+    categorySlug: 'furniture',
+    subcategory: 'Sofas & Loungers',
+    brand: 'Urban Craft',
+    model: 'Sheesham Classic',
+    description: 'Termite-treated solid Sheesham wood frame with removable washable cream linen covers. Moving out sale.',
+    sellingPrice: 18500,
+    originalPrice: 39990,
+    isNegotiable: true,
+    condition: 'Excellent',
+    purchaseYear: 2024,
+    warrantyInfo: 'Frame intact',
+    specs: { material: 'Teak / Sheesham Wood', dimensions: '74in x 32in', ageYears: 2 },
+    city: 'Pune',
+    state: 'Maharashtra',
+    locality: 'Baner',
+    pincode: '411045',
+    deliveryAvailable: false,
+    pickupAvailable: true,
+    coverImage: '/images/products/home-kitchen/opalware-dinner-set.webp',
+    images: [
+      { id: 'img-1006-1', imageUrl: '/images/products/home-kitchen/opalware-dinner-set.webp', displayOrder: 0, isCover: true }
+    ],
+    status: 'active',
+    isFeatured: false,
+    viewsCount: 174,
+    favoritesCount: 12,
+    inquiriesCount: 4,
+    createdAt: '2026-12-15T08:40:00.000Z'
+  },
+  {
+    id: 'rl-1007',
+    sellerId: 'seller-vb-101',
+    sellerUserId: 900101,
+    title: 'PlayStation 5 Disc Edition 825GB + 2 DualSense Controllers',
+    slug: 'playstation-5-disc-edition-2-controllers',
+    categorySlug: 'gaming',
+    subcategory: 'PlayStation & Xbox',
+    brand: 'Sony',
+    model: 'PlayStation 5 Disc',
+    description: 'Quiet fan unit, vertical stand, HDMI 2.1 cable, and Spider-Man 2 disc included.',
+    sellingPrice: 39500,
+    originalPrice: 54990,
+    isNegotiable: false,
+    condition: 'Like New',
+    purchaseYear: 2024,
+    warrantyInfo: 'Tested on pickup',
+    specs: { platform: 'PlayStation 5', storage: 'Disc Edition 825 GB', controllersCount: 2 },
+    city: 'Bengaluru',
+    state: 'Karnataka',
+    locality: 'Indiranagar',
+    pincode: '560038',
+    deliveryAvailable: true,
+    pickupAvailable: true,
+    coverImage: '/images/products/electronics/lenovo-slim-laptop.webp',
+    images: [
+      { id: 'img-1007-1', imageUrl: '/images/products/electronics/lenovo-slim-laptop.webp', displayOrder: 0, isCover: true }
+    ],
+    status: 'active',
+    isFeatured: true,
+    viewsCount: 478,
+    favoritesCount: 37,
+    inquiriesCount: 15,
+    createdAt: '2026-12-16T11:10:00.000Z'
+  },
+  {
+    id: 'rl-1008',
+    sellerId: 'seller-vb-102',
+    sellerUserId: 900102,
+    title: 'Nike Air Max Running Sneakers UK 9 (Worn Twice)',
+    slug: 'nike-air-max-running-sneakers-uk9',
+    categorySlug: 'fashion',
+    subcategory: 'Sneakers & Footwear',
+    brand: 'Nike',
+    model: 'Air Max Stride',
+    description: 'Original box included, crisp outsole, worn indoors twice for treadmill walking.',
+    sellingPrice: 4200,
+    originalPrice: 9995,
+    isNegotiable: true,
+    condition: 'Like New',
+    purchaseYear: 2025,
+    warrantyInfo: 'Original receipt available',
+    specs: { brand: 'Nike', size: 'UK 9', authenticityNote: 'Original Box & Tag' },
+    city: 'Pune',
+    state: 'Maharashtra',
+    locality: 'Viman Nagar',
+    pincode: '411014',
+    deliveryAvailable: true,
+    pickupAvailable: true,
+    coverImage: '/images/products/footwear/all-terrain-running-shoes.webp',
+    images: [
+      { id: 'img-1008-1', imageUrl: '/images/products/footwear/all-terrain-running-shoes.webp', displayOrder: 0, isCover: true }
+    ],
+    status: 'active',
+    isFeatured: false,
+    viewsCount: 196,
+    favoritesCount: 18,
+    inquiriesCount: 5,
+    createdAt: '2026-12-17T09:30:00.000Z'
+  },
+  {
+    id: 'rl-1009',
+    sellerId: 'seller-vb-101',
+    sellerUserId: 900101,
+    title: 'Samsung Watch6 Classic 47mm Stainless LTE + Charger',
+    slug: 'samsung-watch6-classic-47mm-lte',
+    categorySlug: 'watches',
+    subcategory: 'Smartwatches',
+    brand: 'Samsung',
+    model: 'Galaxy Watch6 Classic',
+    description: 'Rotating bezel in clean silver steel, sapphire crystal unscratched.',
+    sellingPrice: 17500,
+    originalPrice: 36999,
+    isNegotiable: true,
+    condition: 'Excellent',
+    purchaseYear: 2025,
+    warrantyInfo: 'Box & magnetic puck charger',
+    specs: { brand: 'Samsung', movement: 'Smartwatch', caseSize: '47mm' },
+    city: 'Mumbai',
+    state: 'Maharashtra',
+    locality: 'Powai',
+    pincode: '400076',
+    deliveryAvailable: true,
+    pickupAvailable: true,
+    coverImage: '/images/products/accessories/midnight-square-smartwatch.webp',
+    images: [
+      { id: 'img-1009-1', imageUrl: '/images/products/accessories/midnight-square-smartwatch.webp', displayOrder: 0, isCover: true }
+    ],
+    status: 'active',
+    isFeatured: false,
+    viewsCount: 162,
+    favoritesCount: 11,
+    inquiriesCount: 3,
+    createdAt: '2026-12-17T14:20:00.000Z'
+  },
+  {
+    id: 'rl-1010',
+    sellerId: 'seller-vb-102',
+    sellerUserId: 900102,
+    title: 'LG 1.5 Ton 5-Star Dual Inverter Split AC (Copper Condenser)',
+    slug: 'lg-1-5-ton-5-star-inverter-ac',
+    categorySlug: 'home-appliances',
+    subcategory: 'Air Conditioners',
+    brand: 'LG',
+    model: 'RS-Q19ENZE',
+    description: 'Professionally uninstalled with gas locked safely inside outdoor compressor.',
+    sellingPrice: 23500,
+    originalPrice: 46990,
+    isNegotiable: true,
+    condition: 'Good',
+    purchaseYear: 2023,
+    warrantyInfo: '10-yr compressor brand warranty',
+    specs: { brand: 'LG', capacity: '1.5 Ton 5-Star', purchaseYear: 2023 },
+    city: 'Bengaluru',
+    state: 'Karnataka',
+    locality: 'HSR Layout',
+    pincode: '560102',
+    deliveryAvailable: false,
+    pickupAvailable: true,
+    coverImage: '/images/products/appliances/dual-inverter-split-ac.webp',
+    images: [
+      { id: 'img-1010-1', imageUrl: '/images/products/appliances/dual-inverter-split-ac.webp', displayOrder: 0, isCover: true },
+      { id: 'img-1010-2', imageUrl: '/images/products/appliances/dual-inverter-split-ac-alt.webp', displayOrder: 1, isCover: false }
+    ],
+    status: 'active',
+    isFeatured: false,
+    viewsCount: 141,
+    favoritesCount: 9,
+    inquiriesCount: 4,
+    createdAt: '2026-12-18T08:00:00.000Z'
+  }
+];

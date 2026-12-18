@@ -33,6 +33,7 @@ import { DealsPage } from './components/DealsPage';
 import { OrdersPage } from './components/OrdersPage';
 import { WishlistPage } from './components/WishlistPage';
 import { SupportPage } from './components/SupportPage';
+import { ReLovedApp } from './components/reloved/ReLovedApp';
 import { LoginPage } from './components/LoginPage';
 import { AccountPage } from './components/AccountPage';
 import { AdminPanel } from './components/AdminPanel';
@@ -98,6 +99,16 @@ export function App() {
   const womensFashionProducts = products.filter((p) => matchesCategoryFilter(p, 'womens-fashion')).slice(0, 10);
   const kitchenProducts = products.filter((p) => matchesCategoryFilter(p, 'home-kitchen')).slice(0, 10);
   const beautyProducts = products.filter((p) => matchesCategoryFilter(p, 'beauty-personal-care')).slice(0, 10);
+
+  if (activePage === 'reloved') {
+    return (
+      <div className="anon-app-root vb-marketplace-root reloved-shell-root">
+        <ReLovedApp />
+        <Footer />
+        <NotificationToast />
+      </div>
+    );
+  }
 
   return (
     <div className="anon-app-root vb-marketplace-root">

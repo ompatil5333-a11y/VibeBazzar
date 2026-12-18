@@ -116,11 +116,16 @@ export const runMigrations = async () => {
 
   const schemaPath = path.resolve(__dirname, '../../schema.sql');
   const sql = fs.readFileSync(schemaPath, 'utf8');
+  const relovedSchemaPath = path.resolve(__dirname, '../../reloved_schema.sql');
+  const relovedSql = fs.existsSync(relovedSchemaPath) ? fs.readFileSync(relovedSchemaPath, 'utf8') : '';
 
   try {
     await pool.query(sql);
+    if (relovedSql) {
+      await pool.query(relovedSql);
+    }
     await seedCatalogData(pool);
-    console.log('✅ Tables, 12 categories, and 60 products seeded/verified in PostgreSQL.');
+    console.log('✅ Tables, ReLoved marketplace schema, 12 store categories, and catalog seeded/verified in PostgreSQL.');
 
     // Seed / update admin or super_admin user from environment variables if configured
     if (process.env.SUPER_ADMIN_EMAIL && process.env.SUPER_ADMIN_PASSWORD) {

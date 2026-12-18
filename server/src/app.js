@@ -12,6 +12,7 @@ import paymentRoutes from './routes/paymentRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import locationRoutes from './routes/locationRoutes.js';
 import assistantRoutes from './routes/assistantRoutes.js';
+import relovedRoutes from './routes/relovedRoutes.js';
 import { getExternalAiProviderStatus } from './services/aiAssistantService.js';
 import { pool } from './config/db.js';
 
@@ -37,6 +38,7 @@ app.use((req, res, next) => {
 });
 
 app.use('/api/auth/profile-photo', express.json({ limit: '8mb' }));
+app.use('/api/reloved/listings/upload-image', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '1mb' }));
 
 // Static Public & Dist Assets (Dist first for compiled bundles)
@@ -100,6 +102,7 @@ app.use('/api/payment', paymentRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/location', locationRoutes);
 app.use('/api/assistant', assistantRoutes);
+app.use('/api/reloved', relovedRoutes);
 
 // SPA fallback for HTML5 routing
 app.get('*', (req, res, next) => {
