@@ -10,10 +10,19 @@ import { ReLovedSellerStudio } from './ReLovedSellerStudio';
 import { ReLovedMessagesPage } from './ReLovedMessagesPage';
 import { ReLovedSellerPublicProfile, ReLovedWishlistPage } from './ReLovedBuyerPages';
 import { ReLovedAdminPanel } from './ReLovedAdminPanel';
+import { ReLovedAuthPage } from './ReLovedAuthPage';
+import { ReLovedAccountPage } from './ReLovedAccountPage';
 import '../../styles/reloved.css';
 
 export const ReLovedApp = () => {
-  const { user, token, relovedPath, relovedQuery, setActivePage, setToast } = useShop();
+  const {
+    relovedUser: user,
+    relovedToken: token,
+    relovedPath,
+    relovedQuery,
+    navigateReloved,
+    setToast
+  } = useShop();
   const [categories, setCategories] = useState([]);
   const [selectedCity, setSelectedCity] = useState('All India');
   const [unreadCount, setUnreadCount] = useState(0);
@@ -46,8 +55,8 @@ export const ReLovedApp = () => {
 
   const handleToggleWishlist = async (listingId) => {
     if (!user) {
-      setToast?.({ type: 'info', message: 'Please sign in to save ReLoved items to your wishlist.' });
-      setActivePage('login');
+      setToast?.({ type: 'info', message: 'Please sign in to your ReLoved account to save items.' });
+      navigateReloved('/reloved/login', 'Please sign in or create a ReLoved account to save favorites.');
       return;
     }
     try {
@@ -72,6 +81,15 @@ export const ReLovedApp = () => {
   const rawParts = String(relovedPath || '/reloved').split('/').filter(Boolean);
 
   const renderRoute = () => {
+    if (cleanPath === '/reloved/login') {
+      return <ReLovedAuthPage initialMode="login" />;
+    }
+    if (cleanPath === '/reloved/register' || cleanPath === '/reloved/signup') {
+      return <ReLovedAuthPage initialMode="register" />;
+    }
+    if (cleanPath === '/reloved/account') {
+      return <ReLovedAccountPage />;
+    }
     if (cleanPath === '/reloved/admin') {
       return <ReLovedAdminPanel onDataChange={bumpRefresh} />;
     }

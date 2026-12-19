@@ -5,15 +5,18 @@ import { formatINR, formatRelativeTime, relovedRequest } from '../../utils/relov
 import '../../styles/reloved.css';
 
 export const ReLovedAccountSection = () => {
-  const { user, token, navigateReloved, setToast } = useShop();
+  const { relovedUser: user, relovedToken: token, navigateReloved, setToast } = useShop();
   const [summary, setSummary] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(token || user));
   const [reviewTx, setReviewTx] = useState(null);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
 
   const loadSummary = () => {
-    if (!token && !user) return;
+    if (!token && !user) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     relovedRequest('/account/summary', { token })
       .then((res) => setSummary(res.data || null))
@@ -60,6 +63,42 @@ export const ReLovedAccountSection = () => {
       setToast?.({ type: 'error', message: err.message });
     }
   };
+
+  if (!user) {
+    return (
+      <div
+        style={{
+          background: 'linear-gradient(135deg, #151C2C 0%, #3E2D79 100%)',
+          color: '#FFFFFF',
+          borderRadius: 18,
+          padding: 24,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 14
+        }}
+      >
+        <div>
+          <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#C7BAFF' }}>
+            Separate ReLoved Account System
+          </span>
+          <h3 style={{ margin: '4px 0', fontSize: 20 }}>VibeBazzar ReLoved Uses Its Own Login</h3>
+          <p style={{ margin: 0, fontSize: 13, color: '#EAE7F5' }}>
+            Create or sign in to your dedicated VibeBazzar ReLoved account for second-hand buying, chatting, and selling.
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button type="button" className="rl-btn-primary" onClick={() => navigateReloved('/reloved/login')}>
+            Sign In / Create ReLoved Account <ArrowUpRight size={15} />
+          </button>
+          <button type="button" className="rl-btn-secondary" onClick={() => navigateReloved('/reloved')}>
+            Browse ReLoved
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return <div style={{ padding: 28, textAlign: 'center' }}>Loading your ReLoved Marketplace activity...</div>;

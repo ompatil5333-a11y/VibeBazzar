@@ -1,6 +1,110 @@
+import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import * as relovedService from '../services/relovedService.js';
 import { uploadRelovedImageToStorage } from '../services/relovedStorageService.js';
 import { RELOVED_CITIES, RELOVED_CONDITIONS } from '../data/relovedCategories.js';
+import {
+  getJwtSecret,
+  RELOVED_SESSION_COOKIE,
+  revokeTokenJti,
+  extractRelovedToken
+} from '../middlewares/authMiddleware.js';
+
+const signRelovedJwt = (user, rememberMe = true) => {
+  const jti = `rl-${crypto.randomBytes(10).toString('hex')}`;
+  return jwt.sign(
+    {
+      id: user.id,
+      username: user.email,
+      fullName: user.fullName,
+      email: user.email,
+      phone: user.phone || '',
+      role: 'reloved_user',
+      scope: 'reloved',
+      jti
+    },
+    getJwtSecret(),
+    { expiresIn: rememberMe ? '7d' : '1d' }
+  );
+};
+
+const setRelovedCookie = (res, token, rememberMe = true) => {
+  res.cookie(RELOVED_SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: (rememberMe ? 7 : 1) * 24 * 60 * 60 * 1000
+  });
+};
+
+// Separate VibeBazzar ReLoved User Authentication
+export const signUpReloved = async (req, res) => {
+  const result = await relovedService.signUpRelovedUser(req.body || {});
+  if (!result.ok) {
+    return res.status(result.status || 400).json({ success: false, message: result.message });
+  }
+  await relovedService.flushRelovedState();
+  const rememberMe = req.body?.rememberMe !== false;
+  const token = signRelovedJwt(result.user, rememberMe);
+  setRelovedCookie(res, token, rememberMe);
+  return res.status(201).json({
+    success: true,
+    user: result.user,
+    token
+  });
+};
+
+export const signInReloved = async (req, res) => {
+  const result = await relovedService.signInRelovedUser(req.body || {});
+  if (!result.ok) {
+    return res.status(result.status || 401).json({ success: false, message: result.message });
+  }
+  const rememberMe = req.body?.rememberMe !== false;
+  const token = signRelovedJwt(result.user, rememberMe);
+  setRelovedCookie(res, token, rememberMe);
+  return res.json({
+    success: true,
+    user: result.user,
+    token
+  });
+};
+
+export const logoutReloved = async (req, res) => {
+  const rawToken = extractRelovedToken(req);
+  if (rawToken) {
+    try {
+      const decoded = jwt.verify(rawToken, getJwtSecret());
+      if (decoded?.jti) await revokeTokenJti(decoded.jti, decoded.exp);
+    } catch {}
+  }
+  res.clearCookie(RELOVED_SESSION_COOKIE, { path: '/' });
+  return res.json({ success: true, message: 'Signed out of VibeBazzar ReLoved cleanly.' });
+};
+
+export const getRelovedMe = (req, res) => {
+  const stored = relovedService.getRelovedUserById(req.user.id);
+  const profile = stored || {
+    id: req.user.id,
+    fullName: req.user.fullName || req.user.username || 'ReLoved Member',
+    username: req.user.username || req.user.email,
+    email: req.user.email || '',
+    phone: req.user.phone || '',
+    avatarUrl: '/assets/images/logo/vibe-3d-logo.jpg',
+    role: 'reloved_user'
+  };
+  return res.json({ success: true, user: profile });
+};
+
+export const updateRelovedProfile = (req, res) => {
+  const result = relovedService.updateRelovedUserProfile(req.user.id, req.body || {});
+  return sendResult(res, result, 'user');
+};
+
+export const changeRelovedPassword = async (req, res) => {
+  const result = await relovedService.changeRelovedUserPassword(req.user.id, req.body || {});
+  return sendResult(res, result);
+};
 
 const sendResult = async (res, result, successKey = null, statusOnOk = 200) => {
   if (!result.ok) {

@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 import { pool } from '../config/db.js';
 import { getSupabaseClient } from '../config/supabase.js';
 import {
@@ -54,6 +55,8 @@ const createInitialMemoryState = () => ({
   reports: [],
   views: [],
   moderationLogs: [],
+  relovedUsers: [],
+  nextRelovedUserId: 800001,
   usersRegistry: [
     { id: 900101, fullName: 'Aarav Mehta', email: 'aarav.tech@vibebazzar.in', role: 'customer' },
     { id: 900102, fullName: 'Meera Kapoor', email: 'meera.k@vibebazzar.in', role: 'customer' },
@@ -89,23 +92,32 @@ const ensureStateBucket = async (supabase) => {
   }
 };
 
+const withTimeout = (promise, ms = 4500) =>
+  Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve({ timedOut: true }), ms))
+  ]);
+
 export const ensureRelovedStateLoaded = async (force = false) => {
   if (isTestRuntime()) return;
   const supabase = getSupabaseClient();
   if (!supabase) return;
-  if (!force && Date.now() - lastHydratedAt < 1500) return;
+  if (!force && lastHydratedAt > 0 && Date.now() - lastHydratedAt < 20000) return;
   if (hydrateInFlight) return hydrateInFlight;
 
   hydrateInFlight = (async () => {
     try {
-      const ok = await ensureStateBucket(supabase);
-      if (!ok) return;
-      const { data, error } = await supabase.storage.from(STATE_BUCKET).download(STATE_OBJECT_KEY);
-      if (error || !data) {
+      const ok = await withTimeout(ensureStateBucket(supabase), 3000);
+      if (ok !== true) {
         lastHydratedAt = Date.now();
         return;
       }
-      const rawText = await data.text();
+      const dl = await withTimeout(supabase.storage.from(STATE_BUCKET).download(STATE_OBJECT_KEY), 4500);
+      if (!dl || dl.timedOut || dl.error || !dl.data) {
+        lastHydratedAt = Date.now();
+        return;
+      }
+      const rawText = await dl.data.text();
       const parsed = JSON.parse(rawText);
       if (parsed && typeof parsed === 'object') {
         const base = createInitialMemoryState();
@@ -114,7 +126,9 @@ export const ensureRelovedStateLoaded = async (force = false) => {
           ...parsed,
           categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : base.categories,
           sellers: Array.isArray(parsed.sellers) && parsed.sellers.length ? parsed.sellers : base.sellers,
-          listings: Array.isArray(parsed.listings) && parsed.listings.length ? parsed.listings : base.listings
+          listings: Array.isArray(parsed.listings) && parsed.listings.length ? parsed.listings : base.listings,
+          relovedUsers: Array.isArray(parsed.relovedUsers) ? parsed.relovedUsers : [],
+          nextRelovedUserId: Number(parsed.nextRelovedUserId) || 800001
         };
       }
       lastHydratedAt = Date.now();
@@ -133,13 +147,16 @@ export const flushRelovedState = async () => {
   const supabase = getSupabaseClient();
   if (!supabase) return;
   try {
-    const ok = await ensureStateBucket(supabase);
-    if (!ok) return;
+    const ok = await withTimeout(ensureStateBucket(supabase), 2500);
+    if (ok !== true) return;
     const payload = Buffer.from(JSON.stringify(mem), 'utf8');
-    await supabase.storage.from(STATE_BUCKET).upload(STATE_OBJECT_KEY, payload, {
-      contentType: 'application/json',
-      upsert: true
-    });
+    await withTimeout(
+      supabase.storage.from(STATE_BUCKET).upload(STATE_OBJECT_KEY, payload, {
+        contentType: 'application/json',
+        upsert: true
+      }),
+      4500
+    );
     lastHydratedAt = Date.now();
   } catch {
     // Keep non-fatal fallback if remote storage temporarily fails
@@ -1809,3 +1826,130 @@ export const listUsersForAdmin = () => {
 };
 
 export const getModerationLogs = () => mem.moderationLogs;
+
+// ---------------------------------------------------------------------------
+// Separate VibeBazzar ReLoved User Accounts (Isolated from Storefront users)
+// ---------------------------------------------------------------------------
+export const serializeRelovedUser = (u) => {
+  if (!u) return null;
+  return {
+    id: u.id,
+    fullName: u.fullName,
+    username: u.email,
+    email: u.email,
+    phone: u.phone || '',
+    city: u.city || '',
+    state: u.state || '',
+    avatarUrl: u.avatarUrl || '/assets/images/logo/vibe-3d-logo.jpg',
+    role: 'reloved_user',
+    createdAt: u.createdAt
+  };
+};
+
+export const signUpRelovedUser = async (payload = {}) => {
+  const fullName = String(payload.fullName || '').trim();
+  const email = String(payload.email || '').trim().toLowerCase();
+  const phone = String(payload.phone || '').trim();
+  const password = String(payload.password || '');
+  const confirmPassword = payload.confirmPassword !== undefined ? String(payload.confirmPassword) : password;
+
+  if (fullName.length < 2) {
+    return { ok: false, status: 400, message: 'Full name must be at least 2 characters.' };
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { ok: false, status: 400, message: 'Please enter a valid email address.' };
+  }
+  if (password.length < 6) {
+    return { ok: false, status: 400, message: 'Password must be at least 6 characters.' };
+  }
+  if (password !== confirmPassword) {
+    return { ok: false, status: 400, message: 'Passwords do not match.' };
+  }
+
+  const existing = (mem.relovedUsers || []).find((u) => u.email === email);
+  if (existing) {
+    return {
+      ok: false,
+      status: 409,
+      message: 'A VibeBazzar ReLoved account with this email already exists. Please sign in.'
+    };
+  }
+
+  const passwordHash = await bcrypt.hash(password, 10);
+  const id = Number(mem.nextRelovedUserId || 800001);
+  mem.nextRelovedUserId = id + 1;
+  const now = new Date().toISOString();
+
+  const newUser = {
+    id,
+    fullName,
+    email,
+    phone,
+    city: String(payload.city || '').trim(),
+    state: String(payload.state || '').trim(),
+    avatarUrl: '/assets/images/logo/vibe-3d-logo.jpg',
+    passwordHash,
+    role: 'reloved_user',
+    createdAt: now,
+    updatedAt: now
+  };
+  if (!Array.isArray(mem.relovedUsers)) mem.relovedUsers = [];
+  mem.relovedUsers.push(newUser);
+  ensureKnownUser(serializeRelovedUser(newUser));
+  return { ok: true, user: serializeRelovedUser(newUser) };
+};
+
+export const signInRelovedUser = async ({ email, password }) => {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const pwd = String(password || '');
+  if (!cleanEmail || !pwd) {
+    return { ok: false, status: 400, message: 'Email and password are required.' };
+  }
+  const found = (mem.relovedUsers || []).find((u) => u.email === cleanEmail);
+  if (!found) {
+    return { ok: false, status: 401, message: 'Invalid ReLoved email or password.' };
+  }
+  const valid = await bcrypt.compare(pwd, found.passwordHash);
+  if (!valid) {
+    return { ok: false, status: 401, message: 'Invalid ReLoved email or password.' };
+  }
+  ensureKnownUser(serializeRelovedUser(found));
+  return { ok: true, user: serializeRelovedUser(found) };
+};
+
+export const getRelovedUserById = (userId) => {
+  const found = (mem.relovedUsers || []).find((u) => String(u.id) === String(userId));
+  return found ? serializeRelovedUser(found) : null;
+};
+
+export const updateRelovedUserProfile = (userId, payload = {}) => {
+  const found = (mem.relovedUsers || []).find((u) => String(u.id) === String(userId));
+  if (!found) {
+    return { ok: false, status: 404, message: 'ReLoved account not found.' };
+  }
+  if (payload.fullName !== undefined) {
+    const n = String(payload.fullName || '').trim();
+    if (n.length < 2) return { ok: false, status: 400, message: 'Full name must be at least 2 characters.' };
+    found.fullName = n;
+  }
+  if (payload.phone !== undefined) found.phone = String(payload.phone || '').trim();
+  if (payload.city !== undefined) found.city = String(payload.city || '').trim();
+  if (payload.state !== undefined) found.state = String(payload.state || '').trim();
+  if (payload.avatarUrl) found.avatarUrl = String(payload.avatarUrl);
+  found.updatedAt = new Date().toISOString();
+  ensureKnownUser(serializeRelovedUser(found));
+  return { ok: true, user: serializeRelovedUser(found) };
+};
+
+export const changeRelovedUserPassword = async (userId, { currentPassword, newPassword }) => {
+  const found = (mem.relovedUsers || []).find((u) => String(u.id) === String(userId));
+  if (!found) return { ok: false, status: 404, message: 'ReLoved account not found.' };
+  const okCurr = await bcrypt.compare(String(currentPassword || ''), found.passwordHash);
+  if (!okCurr) return { ok: false, status: 400, message: 'Current password is incorrect.' };
+  if (String(newPassword || '').length < 6) {
+    return { ok: false, status: 400, message: 'New password must be at least 6 characters.' };
+  }
+  found.passwordHash = await bcrypt.hash(String(newPassword), 10);
+  found.updatedAt = new Date().toISOString();
+  return { ok: true, message: 'ReLoved password updated successfully.' };
+};

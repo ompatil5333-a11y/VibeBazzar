@@ -23,6 +23,19 @@ export const ShopProvider = ({ children }) => {
 
   const [token, setToken] = useState(() => readStoredItem('vibe_token'));
 
+  // 1b. Completely Separate VibeBazzar ReLoved User Auth & Session State
+  const [relovedUser, setRelovedUser] = useState(() => {
+    try {
+      const saved = readStoredItem('reloved_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [relovedToken, setRelovedToken] = useState(() => readStoredItem('reloved_token'));
+  const [relovedAuthPrompt, setRelovedAuthPrompt] = useState('');
+  const [pendingRelovedRedirect, setPendingRelovedRedirect] = useState(null);
+
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState(() => {
     try {
@@ -50,7 +63,8 @@ export const ShopProvider = ({ children }) => {
     if (
       clean === '/reloved/sell' ||
       clean === '/reloved/messages' ||
-      clean === '/reloved/wishlist'
+      clean === '/reloved/wishlist' ||
+      clean === '/reloved/account'
     ) {
       return true;
     }
@@ -116,12 +130,17 @@ export const ShopProvider = ({ children }) => {
 
   // 4. Navigation View / Pages with URL Synchronization
   const [activePage, setActivePageState] = useState(() => {
-    if (!user && !token && (PROTECTED_PAGES.includes(initialRoute.page) || (initialRoute.page === 'reloved' && isRelovedProtectedPath(initialRoute.relovedPath)))) {
+    if (!user && !token && PROTECTED_PAGES.includes(initialRoute.page)) {
       return 'login';
     }
     return initialRoute.page;
   });
-  const [relovedPath, setRelovedPath] = useState(initialRoute.relovedPath || '/reloved');
+  const [relovedPath, setRelovedPath] = useState(() => {
+    if (initialRoute.page === 'reloved' && !relovedUser && !relovedToken && isRelovedProtectedPath(initialRoute.relovedPath)) {
+      return '/reloved/login';
+    }
+    return initialRoute.relovedPath || '/reloved';
+  });
   const [relovedQuery, setRelovedQuery] = useState(initialRoute.relovedQuery || '');
   const [activeCategorySlug, setActiveCategorySlug] = useState(initialRoute.categorySlug);
   const [activeProductId, setActiveProductId] = useState(initialRoute.productId);
@@ -129,15 +148,22 @@ export const ShopProvider = ({ children }) => {
 
   // Save initial protected deep-link redirect target & handle Supabase email confirmation / password recovery callbacks
   useEffect(() => {
-    if (!user && !token && (PROTECTED_PAGES.includes(initialRoute.page) || (initialRoute.page === 'reloved' && isRelovedProtectedPath(initialRoute.relovedPath)))) {
-      setPendingAuthRedirect(
-        initialRoute.page === 'reloved'
-          ? { type: 'reloved', relovedUrl: `${initialRoute.relovedPath}${initialRoute.relovedQuery || ''}` }
-          : { type: 'page', page: initialRoute.page }
-      );
+    if (!user && !token && PROTECTED_PAGES.includes(initialRoute.page)) {
+      setPendingAuthRedirect({ type: 'page', page: initialRoute.page });
       setAuthPromptMessage('Please login with your email and password to view your account.');
       if (typeof window !== 'undefined') {
         window.history.replaceState({ page: 'login' }, '', '/login');
+      }
+    } else if (
+      initialRoute.page === 'reloved' &&
+      !relovedUser &&
+      !relovedToken &&
+      isRelovedProtectedPath(initialRoute.relovedPath)
+    ) {
+      setPendingRelovedRedirect(`${initialRoute.relovedPath}${initialRoute.relovedQuery || ''}`);
+      setRelovedAuthPrompt('Please sign in or create your separate ReLoved account to continue.');
+      if (typeof window !== 'undefined') {
+        window.history.replaceState({ page: 'reloved', relovedUrl: '/reloved/login' }, '', '/reloved/login');
       }
     }
 
@@ -200,12 +226,16 @@ export const ShopProvider = ({ children }) => {
     const cleanPath = rawPathOnly.replace(/\/+$/, '') || '/reloved';
     const fullUrl = rawSearch ? `${cleanPath}?${rawSearch}` : cleanPath;
 
-    if (isRelovedProtectedPath(cleanPath) && !user) {
-      setPendingAuthRedirect({ type: 'reloved', relovedUrl: fullUrl });
-      setAuthPromptMessage(customAuthMsg || 'Please sign in with your VibeBazzar account to continue on ReLoved.');
-      setActivePageState('login');
+    if (isRelovedProtectedPath(cleanPath) && !relovedUser) {
+      setPendingRelovedRedirect(fullUrl);
+      setRelovedAuthPrompt(
+        customAuthMsg || 'Please sign in or create your separate VibeBazzar ReLoved account to continue.'
+      );
+      setRelovedPath('/reloved/login');
+      setRelovedQuery('');
+      setActivePageState('reloved');
       if (typeof window !== 'undefined') {
-        window.history.pushState({ page: 'login' }, '', '/login');
+        window.history.pushState({ page: 'reloved', relovedUrl: '/reloved/login' }, '', '/reloved/login');
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return false;
@@ -214,7 +244,7 @@ export const ShopProvider = ({ children }) => {
     setRelovedPath(cleanPath);
     setRelovedQuery(rawSearch ? `?${rawSearch}` : '');
     setActivePageState('reloved');
-    setAuthPromptMessage('');
+    setRelovedAuthPrompt('');
     if (typeof window !== 'undefined') {
       if (`${window.location.pathname}${window.location.search}` !== fullUrl) {
         window.history.pushState({ page: 'reloved', relovedUrl: fullUrl }, '', fullUrl);
@@ -305,14 +335,18 @@ export const ShopProvider = ({ children }) => {
   useEffect(() => {
     const handlePopState = () => {
       const next = parseLocationRoute();
-      if ((PROTECTED_PAGES.includes(next.page) || (next.page === 'reloved' && isRelovedProtectedPath(next.relovedPath))) && !user) {
-        setPendingAuthRedirect(
-          next.page === 'reloved'
-            ? { type: 'reloved', relovedUrl: `${next.relovedPath}${next.relovedQuery || ''}` }
-            : { type: 'page', page: next.page }
-        );
+      if (PROTECTED_PAGES.includes(next.page) && !user) {
+        setPendingAuthRedirect({ type: 'page', page: next.page });
         setAuthPromptMessage('Please login with your email to continue.');
         setActivePageState('login');
+        return;
+      }
+      if (next.page === 'reloved' && isRelovedProtectedPath(next.relovedPath) && !relovedUser) {
+        setPendingRelovedRedirect(`${next.relovedPath}${next.relovedQuery || ''}`);
+        setRelovedAuthPrompt('Please sign in with your ReLoved account to continue.');
+        setRelovedPath('/reloved/login');
+        setRelovedQuery('');
+        setActivePageState('reloved');
         return;
       }
       setActivePageState(next.page);
@@ -333,7 +367,101 @@ export const ShopProvider = ({ children }) => {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [user]);
+  }, [user, relovedUser]);
+
+  // Verify separate ReLoved session via reloved_token OR vb_reloved_session cookie (NEVER Storefront vb_session)
+  useEffect(() => {
+    const headers = relovedToken ? { Authorization: `Bearer ${relovedToken}` } : {};
+    fetch('/api/reloved/auth/me', {
+      credentials: 'include',
+      headers
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.success && data.user) {
+          setRelovedUser(data.user);
+          try {
+            if (sessionStorage.getItem('reloved_token') && !localStorage.getItem('reloved_token')) {
+              sessionStorage.setItem('reloved_user', JSON.stringify(data.user));
+            } else {
+              localStorage.setItem('reloved_user', JSON.stringify(data.user));
+            }
+          } catch {}
+        } else if (relovedUser || relovedToken) {
+          setRelovedUser(null);
+          setRelovedToken(null);
+          try {
+            localStorage.removeItem('reloved_user');
+            localStorage.removeItem('reloved_token');
+            sessionStorage.removeItem('reloved_user');
+            sessionStorage.removeItem('reloved_token');
+          } catch {}
+        }
+      })
+      .catch(() => {});
+  }, [relovedToken]);
+
+  const loginReloved = (userData, authTok, rememberMe = true) => {
+    setRelovedUser(userData);
+    setRelovedToken(authTok);
+    setRelovedAuthPrompt('');
+    try {
+      localStorage.removeItem('reloved_user');
+      localStorage.removeItem('reloved_token');
+      sessionStorage.removeItem('reloved_user');
+      sessionStorage.removeItem('reloved_token');
+      const targetStorage = rememberMe ? localStorage : sessionStorage;
+      targetStorage.setItem('reloved_user', JSON.stringify(userData));
+      if (authTok) targetStorage.setItem('reloved_token', authTok);
+    } catch {}
+
+    const dest = pendingRelovedRedirect || '/reloved/account';
+    setPendingRelovedRedirect(null);
+    const [pOnly, sOnly = ''] = String(dest).split('?');
+    setRelovedPath(pOnly || '/reloved/account');
+    setRelovedQuery(sOnly ? `?${sOnly}` : '');
+    setActivePageState('reloved');
+    if (typeof window !== 'undefined') {
+      window.history.pushState({ page: 'reloved', relovedUrl: dest }, '', dest);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const updateRelovedUser = (nextUser) => {
+    setRelovedUser(nextUser);
+    try {
+      if (sessionStorage.getItem('reloved_user') && !localStorage.getItem('reloved_user')) {
+        sessionStorage.setItem('reloved_user', JSON.stringify(nextUser));
+      } else {
+        localStorage.setItem('reloved_user', JSON.stringify(nextUser));
+      }
+    } catch {}
+  };
+
+  const logoutReloved = (redirectUrl = '/reloved') => {
+    const activeTok = relovedToken;
+    fetch('/api/reloved/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+      headers: activeTok ? { Authorization: `Bearer ${activeTok}` } : {}
+    }).catch(() => {});
+    setRelovedUser(null);
+    setRelovedToken(null);
+    try {
+      localStorage.removeItem('reloved_user');
+      localStorage.removeItem('reloved_token');
+      sessionStorage.removeItem('reloved_user');
+      sessionStorage.removeItem('reloved_token');
+    } catch {}
+    if (redirectUrl) {
+      setRelovedPath(redirectUrl);
+      setRelovedQuery('');
+      setActivePageState('reloved');
+      if (typeof window !== 'undefined') {
+        window.history.pushState({ page: 'reloved', relovedUrl: redirectUrl }, '', redirectUrl);
+      }
+    }
+  };
 
   const persistUserToActiveStorage = (nextUser) => {
     try {
@@ -881,6 +1009,13 @@ export const ShopProvider = ({ children }) => {
         loginUser,
         updateCurrentUser,
         logout,
+        relovedUser,
+        relovedToken,
+        loginReloved,
+        updateRelovedUser,
+        logoutReloved,
+        relovedAuthPrompt,
+        setRelovedAuthPrompt,
         requireAuthForPage,
         openProtectedCheckout,
         authPromptMessage,

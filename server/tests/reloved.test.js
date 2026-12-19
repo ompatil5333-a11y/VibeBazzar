@@ -383,4 +383,84 @@ describe('VibeBazzar ReLoved Classified Marketplace End-to-End Suite', () => {
     assert.equal(logsRes.status, 200);
     assert.ok(logsData.data.length >= 2);
   });
+
+  test('TEST 10: Separate ReLoved Auth — signup, signin, profile, password change, cookie isolation & logout', async () => {
+    const signupRes = await fetch(`${baseUrl}/api/reloved/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Riya ReLoved User',
+        email: 'riya.reloved@vb.test',
+        phone: '+91 98111 22334',
+        city: 'Pune',
+        password: 'RelovedPass#1',
+        confirmPassword: 'RelovedPass#1'
+      })
+    });
+    const signupData = await signupRes.json();
+    assert.equal(signupRes.status, 201);
+    assert.equal(signupData.user.role, 'reloved_user');
+    assert.ok(signupData.token);
+
+    // Cookie set on ReLoved auth MUST be vb_reloved_session (NEVER Storefront vb_session)
+    const setCookie = signupRes.headers.get('set-cookie') || '';
+    assert.ok(setCookie.includes('vb_reloved_session='), 'Expected separate vb_reloved_session cookie');
+    assert.ok(!setCookie.includes('vb_session='), 'Must not overwrite Storefront vb_session cookie');
+
+    // Duplicate ReLoved signup rejected 409
+    const dupRes = await fetch(`${baseUrl}/api/reloved/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Riya Dup',
+        email: 'riya.reloved@vb.test',
+        password: 'RelovedPass#1',
+        confirmPassword: 'RelovedPass#1'
+      })
+    });
+    assert.equal(dupRes.status, 409);
+
+    // Storefront vb_session cookie MUST NOT authenticate on /api/reloved/auth/me
+    const fakeStoreCookieMe = await fetch(`${baseUrl}/api/reloved/auth/me`, {
+      headers: { Cookie: `vb_session=${buyerBToken}` }
+    });
+    assert.equal(fakeStoreCookieMe.status, 401);
+
+    // Sign in with ReLoved credentials + update profile + change password + logout
+    const signinRes = await fetch(`${baseUrl}/api/reloved/auth/signin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'riya.reloved@vb.test', password: 'RelovedPass#1' })
+    });
+    const signinData = await signinRes.json();
+    assert.equal(signinRes.status, 200);
+    const rlToken = signinData.token;
+
+    const profRes = await fetch(`${baseUrl}/api/reloved/auth/profile`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${rlToken}` },
+      body: JSON.stringify({ fullName: 'Riya Updated', city: 'Mumbai' })
+    });
+    const profData = await profRes.json();
+    assert.equal(profRes.status, 200);
+    assert.equal(profData.data.city, 'Mumbai');
+
+    const pwdRes = await fetch(`${baseUrl}/api/reloved/auth/change-password`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${rlToken}` },
+      body: JSON.stringify({ currentPassword: 'RelovedPass#1', newPassword: 'RelovedNewPass#2' })
+    });
+    assert.equal(pwdRes.status, 200);
+
+    const logoutRes = await fetch(`${baseUrl}/api/reloved/auth/logout`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${rlToken}` }
+    });
+    assert.equal(logoutRes.status, 200);
+
+    const revokedMe = await fetch(`${baseUrl}/api/reloved/auth/me`, {
+      headers: { Authorization: `Bearer ${rlToken}` }
+    });
+    assert.equal(revokedMe.status, 401);
+  });
 });

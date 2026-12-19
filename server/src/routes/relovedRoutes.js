@@ -1,5 +1,11 @@
 import express from 'express';
 import {
+  signUpReloved,
+  signInReloved,
+  logoutReloved,
+  getRelovedMe,
+  updateRelovedProfile,
+  changeRelovedPassword,
   getCategories,
   getHomepage,
   searchListings,
@@ -46,7 +52,12 @@ import {
   getAdminUsers,
   getAdminLogs
 } from '../controllers/relovedController.js';
-import { verifyToken, optionalAuth, requireAdmin } from '../middlewares/authMiddleware.js';
+import {
+  verifyToken,
+  verifyRelovedToken,
+  optionalRelovedAuth,
+  requireAdmin
+} from '../middlewares/authMiddleware.js';
 import { ensureRelovedStateLoaded } from '../services/relovedService.js';
 
 const router = express.Router();
@@ -54,64 +65,72 @@ const router = express.Router();
 // Hydrate ReLoved durable storage state across serverless invocations before handling routes
 router.use(async (req, res, next) => {
   try {
-    await ensureRelovedStateLoaded(req.method !== 'GET');
+    await ensureRelovedStateLoaded(false);
   } catch {}
   next();
 });
 
+// Separate VibeBazzar ReLoved User Authentication
+router.post('/auth/signup', signUpReloved);
+router.post('/auth/signin', signInReloved);
+router.post('/auth/logout', logoutReloved);
+router.get('/auth/me', verifyRelovedToken, getRelovedMe);
+router.put('/auth/profile', verifyRelovedToken, updateRelovedProfile);
+router.put('/auth/change-password', verifyRelovedToken, changeRelovedPassword);
+
 // Public Marketplace Discovery (strictly filters active & non-suspended listings)
 router.get('/categories', getCategories);
-router.get('/homepage', optionalAuth, getHomepage);
-router.get('/listings', optionalAuth, searchListings);
+router.get('/homepage', optionalRelovedAuth, getHomepage);
+router.get('/listings', optionalRelovedAuth, searchListings);
 router.get('/listings/suggestions', getSuggestions);
-router.get('/listings/:id', optionalAuth, getListingDetail);
-router.get('/sellers/:id/public', optionalAuth, getPublicSellerProfile);
+router.get('/listings/:id', optionalRelovedAuth, getListingDetail);
+router.get('/sellers/:id/public', optionalRelovedAuth, getPublicSellerProfile);
 
-// Authenticated Seller Onboarding & Studio
-router.get('/sellers/me', verifyToken, getMySellerProfile);
-router.post('/sellers/register', verifyToken, registerOrUpdateSeller);
-router.put('/sellers/me', verifyToken, registerOrUpdateSeller);
-router.get('/seller/analytics', verifyToken, getSellerDashboard);
+// Authenticated Seller Onboarding & Studio (ReLoved user token)
+router.get('/sellers/me', verifyRelovedToken, getMySellerProfile);
+router.post('/sellers/register', verifyRelovedToken, registerOrUpdateSeller);
+router.put('/sellers/me', verifyRelovedToken, registerOrUpdateSeller);
+router.get('/seller/analytics', verifyRelovedToken, getSellerDashboard);
 
 // Authenticated Media Upload (dedicated reloved-images bucket)
-router.post('/listings/upload-image', verifyToken, uploadRelovedImage);
+router.post('/listings/upload-image', verifyRelovedToken, uploadRelovedImage);
 
 // Authenticated Listing Lifecycle
-router.post('/listings', verifyToken, createListing);
-router.put('/listings/:id', verifyToken, updateListing);
-router.patch('/listings/:id', verifyToken, updateListing);
-router.delete('/listings/:id', verifyToken, deleteListing);
+router.post('/listings', verifyRelovedToken, createListing);
+router.put('/listings/:id', verifyRelovedToken, updateListing);
+router.patch('/listings/:id', verifyRelovedToken, updateListing);
+router.delete('/listings/:id', verifyRelovedToken, deleteListing);
 
 // Authenticated Buyer Wishlist & Account Hub Summary
-router.get('/wishlist', verifyToken, getWishlist);
-router.post('/wishlist/:listingId', verifyToken, toggleWishlistItem);
-router.delete('/wishlist/:listingId', verifyToken, (req, res) => {
+router.get('/wishlist', verifyRelovedToken, getWishlist);
+router.post('/wishlist/:listingId', verifyRelovedToken, toggleWishlistItem);
+router.delete('/wishlist/:listingId', verifyRelovedToken, (req, res) => {
   req.body = { ...(req.body || {}), action: 'remove' };
   return toggleWishlistItem(req, res);
 });
-router.get('/account/summary', verifyToken, getBuyerAccountSummary);
+router.get('/account/summary', verifyRelovedToken, getBuyerAccountSummary);
 
 // Real-time Participant-only Conversations & Messages
-router.get('/conversations', verifyToken, getConversations);
-router.post('/conversations', verifyToken, startConversation);
-router.get('/conversations/:id/messages', verifyToken, getConversationMessages);
-router.post('/conversations/:id/messages', verifyToken, sendChatMessage);
-router.post('/conversations/:id/block', verifyToken, toggleBlockConversation);
+router.get('/conversations', verifyRelovedToken, getConversations);
+router.post('/conversations', verifyRelovedToken, startConversation);
+router.get('/conversations/:id/messages', verifyRelovedToken, getConversationMessages);
+router.post('/conversations/:id/messages', verifyRelovedToken, sendChatMessage);
+router.post('/conversations/:id/block', verifyRelovedToken, toggleBlockConversation);
 
 // Price Negotiation & Offers
-router.post('/offers', verifyToken, createOffer);
-router.get('/offers', verifyToken, getOffers);
-router.patch('/offers/:id', verifyToken, respondToOffer);
+router.post('/offers', verifyRelovedToken, createOffer);
+router.get('/offers', verifyRelovedToken, getOffers);
+router.patch('/offers/:id', verifyRelovedToken, respondToOffer);
 
 // Transactions & Verified Seller Reviews
-router.post('/transactions', verifyToken, createTransaction);
-router.get('/transactions', verifyToken, getTransactions);
-router.patch('/transactions/:id', verifyToken, updateTransaction);
-router.post('/reviews', verifyToken, createReview);
-router.patch('/reviews/:id/reply', verifyToken, replyReview);
+router.post('/transactions', verifyRelovedToken, createTransaction);
+router.get('/transactions', verifyRelovedToken, getTransactions);
+router.patch('/transactions/:id', verifyRelovedToken, updateTransaction);
+router.post('/reviews', verifyRelovedToken, createReview);
+router.patch('/reviews/:id/reply', verifyRelovedToken, replyReview);
 
 // Safety Reports
-router.post('/reports', verifyToken, createReport);
+router.post('/reports', verifyRelovedToken, createReport);
 
 // Dedicated Marketplace Admin Panel (/api/reloved/admin/*) — strict Admin / Super Admin only
 router.use('/admin', verifyToken, requireAdmin);

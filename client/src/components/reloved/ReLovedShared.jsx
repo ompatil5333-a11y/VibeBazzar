@@ -66,7 +66,7 @@ export const ReLovedHeader = ({
   unreadMessagesCount = 0,
   wishlistCount = 0
 }) => {
-  const { user, setActivePage, navigateReloved, relovedPath, setToast } = useShop();
+  const { relovedUser: user, setActivePage, navigateReloved, relovedPath, setToast } = useShop();
   const [searchInput, setSearchInput] = useState('');
   const [suggestions, setSuggestions] = useState(null);
   const [showSugg, setShowSugg] = useState(false);
@@ -326,11 +326,12 @@ export const ReLovedHeader = ({
           <button
             type="button"
             className="rl-nav-icon-btn"
-            onClick={() => (user ? setActivePage('account') : setActivePage('login'))}
+            onClick={() => navigateReloved(user ? '/reloved/account' : '/reloved/login')}
+            title={user ? 'My ReLoved Account' : 'ReLoved Login / Signup'}
           >
             <User size={17} />
             <span className="rl-desktop-only-label">
-              {user ? (user.fullName || user.username || 'Account').split(' ')[0] : 'Login'}
+              {user ? (user.fullName || user.email || 'ReLoved').split(' ')[0] : 'ReLoved Login'}
             </span>
           </button>
 
@@ -374,7 +375,7 @@ export const ReLovedHeader = ({
 };
 
 export const ReLovedMobileNav = ({ unreadCount = 0 }) => {
-  const { user, setActivePage, navigateReloved, relovedPath } = useShop();
+  const { relovedUser: user, navigateReloved, relovedPath } = useShop();
   const clean = String(relovedPath || '').toLowerCase();
 
   return (
@@ -415,11 +416,11 @@ export const ReLovedMobileNav = ({ unreadCount = 0 }) => {
       </button>
       <button
         type="button"
-        className="rl-mob-dock-btn"
-        onClick={() => (user ? setActivePage('account') : setActivePage('login'))}
+        className={`rl-mob-dock-btn ${clean === '/reloved/account' || clean === '/reloved/login' ? 'is-active' : ''}`}
+        onClick={() => navigateReloved(user ? '/reloved/account' : '/reloved/login')}
       >
         <User size={18} />
-        <span>Account</span>
+        <span>{user ? 'Account' : 'Sign In'}</span>
       </button>
     </nav>
   );

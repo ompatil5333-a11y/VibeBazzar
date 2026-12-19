@@ -10,7 +10,7 @@ import {
 } from '../../utils/relovedApi';
 
 export const ReLovedMessagesPage = ({ searchString = '', roleFilter = 'all', embedded = false, onUnreadSync }) => {
-  const { user, token, navigateReloved, setToast } = useShop();
+  const { relovedUser: user, relovedToken: token, navigateReloved, setToast } = useShop();
   const params = new URLSearchParams(searchString || '');
   const requestedConvId = params.get('conv') || '';
 

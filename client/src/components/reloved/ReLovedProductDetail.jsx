@@ -17,7 +17,7 @@ import { formatINR, formatRelativeTime, relovedRequest, updateRelovedSeoTags } f
 import { ReLovedListingCard, ReLovedSafetyBanner } from './ReLovedShared';
 
 export const ReLovedProductDetail = ({ listingId, onToggleWishlist, onDataChange }) => {
-  const { user, token, navigateReloved, setActivePage, setToast } = useShop();
+  const { relovedUser: user, relovedToken: token, navigateReloved, setToast } = useShop();
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -108,8 +108,8 @@ export const ReLovedProductDetail = ({ listingId, onToggleWishlist, onDataChange
 
   const requireLogin = () => {
     if (user) return true;
-    setToast?.({ type: 'info', message: 'Please sign in to chat, make offers, or save items.' });
-    setActivePage('login');
+    setToast?.({ type: 'info', message: 'Please sign in to your ReLoved account to chat or make offers.' });
+    navigateReloved('/reloved/login', 'Sign in with your ReLoved account to chat, make offers, or arrange pickup.');
     return false;
   };
 

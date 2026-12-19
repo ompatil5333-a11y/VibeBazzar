@@ -21,7 +21,7 @@ import {
 const CONDITIONS = ['Like New', 'Excellent', 'Good', 'Fair', 'For Parts / Repair'];
 
 export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChange }) => {
-  const { user, token, navigateReloved, setActivePage, setToast } = useShop();
+  const { relovedUser: user, relovedToken: token, navigateReloved, setToast } = useShop();
   const params = new URLSearchParams(searchString || '');
   const editListingId = params.get('edit') || '';
 
@@ -355,8 +355,8 @@ export const ReLovedSellForm = ({ categories = [], searchString = '', onDataChan
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       if (err.status === 401) {
-        reportError('Your session expired. Please sign in again to submit your listing.');
-        setActivePage('login');
+        reportError('Your ReLoved session expired. Please sign in again to submit your listing.');
+        navigateReloved('/reloved/login');
         return;
       }
       if (err.status === 403 && String(err.message || '').toLowerCase().includes('become a seller')) {

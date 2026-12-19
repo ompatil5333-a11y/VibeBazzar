@@ -5,7 +5,7 @@ import { formatINR, formatRelativeTime, relovedRequest, updateRelovedSeoTags } f
 import { ReLovedMessagesPage } from './ReLovedMessagesPage';
 
 export const ReLovedSellerStudio = ({ subRoute = 'dashboard', onDataChange }) => {
-  const { user, token, navigateReloved, setToast } = useShop();
+  const { relovedUser: user, relovedToken: token, navigateReloved, setToast } = useShop();
   const [tab, setTab] = useState(subRoute || 'dashboard');
   const [analytics, setAnalytics] = useState(null);
   const [offers, setOffers] = useState([]);

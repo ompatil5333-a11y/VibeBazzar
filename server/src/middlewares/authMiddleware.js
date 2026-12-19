@@ -10,6 +10,7 @@ let ephemeralDevSecret = null;
 const revokedJtiMemory = new Set();
 
 export const SESSION_COOKIE_NAME = 'vb_session';
+export const RELOVED_SESSION_COOKIE = 'vb_reloved_session';
 
 /**
  * Retrieve the JWT signing secret strictly from environment variables.
@@ -29,14 +30,14 @@ export const getJwtSecret = () => {
   return ephemeralDevSecret;
 };
 
-const parseSessionCookie = (req) => {
+const parseCookieByName = (req, targetName) => {
   const raw = req.headers?.cookie;
   if (!raw || typeof raw !== 'string') return null;
   for (const part of raw.split(';')) {
     const idx = part.indexOf('=');
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
-    if (key === SESSION_COOKIE_NAME) {
+    if (key === targetName) {
       try {
         return decodeURIComponent(part.slice(idx + 1).trim());
       } catch {
@@ -52,7 +53,16 @@ export const extractAuthToken = (req) => {
   if (authHeader && authHeader.startsWith('Bearer ')) {
     return authHeader.split(' ')[1];
   }
-  return parseSessionCookie(req);
+  return parseCookieByName(req, SESSION_COOKIE_NAME);
+};
+
+export const extractRelovedToken = (req) => {
+  const authHeader = req.headers?.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    return authHeader.split(' ')[1];
+  }
+  // Strictly read ReLoved's own cookie — NEVER Storefront's vb_session
+  return parseCookieByName(req, RELOVED_SESSION_COOKIE);
 };
 
 export const revokeTokenJti = async (jti, expSeconds) => {
@@ -178,6 +188,74 @@ export const optionalAuth = async (req, res, next) => {
       }
     } catch {
       // Invalid token on optional auth route -> treat as unauthenticated guest
+    }
+  }
+  next();
+};
+
+export const verifyRelovedToken = async (req, res, next) => {
+  const token = extractRelovedToken(req);
+  if (!token) {
+    return res.status(401).json({
+      success: false,
+      message: 'Please sign in to your VibeBazzar ReLoved account to continue.'
+    });
+  }
+  try {
+    const decoded = jwt.verify(token, getJwtSecret());
+    if (decoded.scope === 'store') {
+      return res.status(401).json({
+        success: false,
+        message: 'Storefront session cannot be used for ReLoved user actions. Please sign in to ReLoved.'
+      });
+    }
+    if (decoded.jti && (await isTokenRevoked(decoded.jti))) {
+      return res.status(401).json({
+        success: false,
+        message: 'Your ReLoved session has expired or logged out. Please sign in again.'
+      });
+    }
+    req.user = {
+      id: decoded.id,
+      username: decoded.username || decoded.email,
+      fullName: decoded.fullName || decoded.username || '',
+      email: decoded.email || '',
+      supabaseUid: decoded.supabaseUid || null,
+      phone: decoded.phone || '',
+      role: decoded.role || 'reloved_user',
+      scope: decoded.scope || 'reloved',
+      jti: decoded.jti || null,
+      exp: decoded.exp || null
+    };
+    next();
+  } catch {
+    return res.status(401).json({
+      success: false,
+      message: 'Your ReLoved session has expired. Please sign in again.'
+    });
+  }
+};
+
+export const optionalRelovedAuth = async (req, res, next) => {
+  const token = extractRelovedToken(req);
+  if (token) {
+    try {
+      const decoded = jwt.verify(token, getJwtSecret());
+      if (decoded.scope !== 'store' && (!decoded.jti || !(await isTokenRevoked(decoded.jti)))) {
+        req.user = {
+          id: decoded.id,
+          username: decoded.username || decoded.email,
+          fullName: decoded.fullName || decoded.username || '',
+          email: decoded.email || '',
+          supabaseUid: decoded.supabaseUid || null,
+          phone: decoded.phone || '',
+          role: decoded.role || 'reloved_user',
+          scope: decoded.scope || 'reloved',
+          jti: decoded.jti || null
+        };
+      }
+    } catch {
+      // Treat as guest on ReLoved
     }
   }
   next();

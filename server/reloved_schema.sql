@@ -1,6 +1,21 @@
 -- VibeBazzar ReLoved Classified Marketplace Schema & Storage Policies
 -- Run in Supabase SQL Editor or via server/src/config/migrate.js
 
+-- 0. ReLoved Marketplace Separate User Accounts (Independent from VibeBazzar Store users)
+CREATE TABLE IF NOT EXISTS reloved_users (
+  id SERIAL PRIMARY KEY,
+  full_name VARCHAR(150) NOT NULL,
+  email VARCHAR(180) UNIQUE NOT NULL,
+  phone VARCHAR(30) DEFAULT '',
+  password_hash TEXT NOT NULL,
+  city VARCHAR(100) DEFAULT '',
+  state VARCHAR(100) DEFAULT '',
+  avatar_url TEXT DEFAULT '/assets/images/logo/vibe-3d-logo.jpg',
+  role VARCHAR(30) NOT NULL DEFAULT 'reloved_user',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 1. ReLoved Categories (16 primary categories + dynamic attribute schemas)
 CREATE TABLE IF NOT EXISTS reloved_categories (
   id SERIAL PRIMARY KEY,

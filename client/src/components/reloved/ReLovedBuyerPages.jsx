@@ -5,7 +5,7 @@ import { relovedRequest, updateRelovedSeoTags } from '../../utils/relovedApi';
 import { ReLovedListingCard } from './ReLovedShared';
 
 export const ReLovedWishlistPage = ({ onToggleWishlist, refreshKey }) => {
-  const { token, user, navigateReloved } = useShop();
+  const { relovedToken: token, relovedUser: user, navigateReloved } = useShop();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -49,7 +49,7 @@ export const ReLovedWishlistPage = ({ onToggleWishlist, refreshKey }) => {
 };
 
 export const ReLovedSellerPublicProfile = ({ sellerId, onToggleWishlist }) => {
-  const { token, user, setToast } = useShop();
+  const { relovedToken: token, relovedUser: user, setToast } = useShop();
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
 
